@@ -876,13 +876,13 @@ createTopBar() {
     if (opts.tab !== undefined) this._activeTab = opts.tab;
     if (opts.friend !== undefined) this._pmFriend = opts.friend;
 
-    const PANEL_W = Math.min(540, width - 220);
-    const PANEL_H = Math.min(470, height - 120);
-    const PANEL_X = Math.round((width - PANEL_W) / 2) + 32;
-    const PANEL_Y = Math.max(24, Math.round((height - 70 - PANEL_H) / 2));
-    const SIDE_TAB_W = 148;
-    const SIDE_TAB_H = 44;
-    const SIDE_TAB_GAP = 10;
+    const TOP_TAB_W   = 168;
+    const TOP_TAB_H   = 40;
+    const TOP_TAB_GAP = 8;
+    const PANEL_W = Math.min(540, width - 160);
+    const PANEL_H = Math.min(450, height - 150);
+    const PANEL_X = Math.round((width - PANEL_W) / 2);
+    const PANEL_Y = Math.max(TOP_TAB_H + 18, Math.round((height - 60 - PANEL_H) / 2) + 16);
     const D       = 120; // thấp hơn FriendPanel (160) để FriendPanel đè lên trên
 
     const objs = [];
@@ -912,7 +912,7 @@ createTopBar() {
     push(this.add.zone(PANEL_X + PANEL_W / 2, PANEL_Y + PANEL_H / 2, PANEL_W, PANEL_H)
       .setInteractive().setDepth(D));
 
-    // ── Tabs gắn bên cạnh trái (PHÒNG TÁN GẪU / BẠN BÈ) ───────────
+    // ── Tabs gắn khớp mép trên khung chat (PHÒNG TÁN GẪU / BẠN BÈ) ──
     const tabs = ["PHÒNG TÁN GẪU", "BẠN BÈ"];
     this._activeTab = this._activeTab || 0;
     const tabObjs = [];
@@ -921,33 +921,39 @@ createTopBar() {
       tabObjs.forEach(o => { try { o?.destroy(); } catch(e){} });
       tabObjs.length = 0;
 
-      tabs.forEach((label, i) => {
-        const tx = PANEL_X - SIDE_TAB_W + 2;
-        const ty = PANEL_Y + 26 + i * (SIDE_TAB_H + SIDE_TAB_GAP);
-        const isActive = i === this._activeTab;
+      const tabsStartX = PANEL_X + 20;
 
-        const tg = this.add.graphics().setDepth(isActive ? D + 2 : D - 1);
+      tabs.forEach((label, i) => {
+        const isActive = i === this._activeTab;
+        const tx = tabsStartX + i * (TOP_TAB_W + TOP_TAB_GAP);
+        const tabH = isActive ? TOP_TAB_H + 4 : TOP_TAB_H;
+        const ty = PANEL_Y - tabH;
+
+        // Cả 2 tab đặt ở depth D - 1 (ngay sau viền sáng khung chính) giống tab Túi Đồ
+        // để đường viền trên của khung chat chạy thẳng tắp, không bị tab chen đè lên
+        const tg = this.add.graphics().setDepth(D - 1);
         if (isActive) {
           tg.fillGradientStyle(0x28c2ff, 0x28c2ff, 0x0284c7, 0x0284c7, 1);
-          tg.fillRoundedRect(tx, ty, SIDE_TAB_W, SIDE_TAB_H, { tl: 12, tr: 0, bl: 12, br: 0 });
-          tg.fillStyle(0xffffff, 0.25);
-          tg.fillRoundedRect(tx + 5, ty + 3, SIDE_TAB_W - 8, SIDE_TAB_H * 0.4, { tl: 8, tr: 0, bl: 4, br: 0 });
+          tg.fillRoundedRect(tx, ty, TOP_TAB_W, tabH + 4, { tl: 12, tr: 12, bl: 0, br: 0 });
+          tg.fillStyle(0xffffff, 0.24);
+          tg.fillRoundedRect(tx + 6, ty + 4, TOP_TAB_W - 12, Math.round(tabH * 0.34), 6);
           tg.lineStyle(1.8, 0x7dd3fc, 0.95);
-          tg.strokeRoundedRect(tx, ty, SIDE_TAB_W, SIDE_TAB_H, { tl: 12, tr: 0, bl: 12, br: 0 });
+          tg.strokeRoundedRect(tx, ty, TOP_TAB_W, tabH + 4, { tl: 12, tr: 12, bl: 0, br: 0 });
         } else {
-          tg.fillStyle(0x061d3a, 0.88);
-          tg.fillRoundedRect(tx + 8, ty, SIDE_TAB_W - 8, SIDE_TAB_H, { tl: 10, tr: 0, bl: 10, br: 0 });
-          tg.lineStyle(1.4, 0x2b6cb0, 0.7);
-          tg.strokeRoundedRect(tx + 8, ty, SIDE_TAB_W - 8, SIDE_TAB_H, { tl: 10, tr: 0, bl: 10, br: 0 });
+          tg.fillStyle(0x061d3a, 0.9);
+          tg.fillRoundedRect(tx, ty, TOP_TAB_W, tabH + 4, { tl: 10, tr: 10, bl: 0, br: 0 });
+          tg.lineStyle(1.4, 0x2b6cb0, 0.72);
+          tg.strokeRoundedRect(tx, ty, TOP_TAB_W, tabH + 4, { tl: 10, tr: 10, bl: 0, br: 0 });
         }
         tabObjs.push(tg);
 
-        const tt = this.add.text(tx + (isActive ? SIDE_TAB_W / 2 : (SIDE_TAB_W + 8) / 2), ty + SIDE_TAB_H / 2, label, {
-          fontFamily: "Signika", fontSize: "13.5px",
+        const tt = this.add.text(tx + TOP_TAB_W / 2, ty + tabH / 2, label, {
+          fontFamily: "Signika", fontSize: "14px",
           color: isActive ? "#ffffff" : "#89b7df",
           fontStyle: "bold",
           stroke: isActive ? "#034078" : "#021020",
           strokeThickness: isActive ? 3 : 2,
+          padding: { left: 4, right: 4, top: 6, bottom: 4 },
         }).setOrigin(0.5).setDepth(D + 3);
         tabObjs.push(tt);
 
@@ -956,8 +962,8 @@ createTopBar() {
           const unread = this._pmUnreadTotal || 0;
           if (unread > 0 && !isActive) {
             const bR = 9;
-            const bX = tx + 20;
-            const bY = ty + 8;
+            const bX = tx + TOP_TAB_W - 14;
+            const bY = ty + 10;
             const bG = this.add.graphics().setDepth(D + 4);
             bG.fillStyle(0xdd2222, 1);
             bG.fillCircle(bX, bY, bR);
@@ -969,7 +975,7 @@ createTopBar() {
           }
         }
 
-        const tz = this.add.zone(tx + SIDE_TAB_W / 2, ty + SIDE_TAB_H / 2, SIDE_TAB_W, SIDE_TAB_H)
+        const tz = this.add.zone(tx + TOP_TAB_W / 2, ty + tabH / 2, TOP_TAB_W, tabH)
           .setInteractive({ cursor: "pointer" }).setDepth(D + 5);
         tz.on("pointerdown", () => {
           if (this._activeTab === i) return;

@@ -141,5 +141,25 @@ export function mountBoardDemoSandbox(scene) {
   });
 
   document.body.appendChild(bar);
-  scene.events.once("shutdown", () => bar.remove());
+
+  // Phím F8: Ẩn / Hiện thanh công cụ Demo để quay video hoặc test toàn màn hình sạch sẽ
+  let isHidden = false;
+  const onToggleF8 = (e) => {
+    if (e.key === "F8") {
+      e.preventDefault();
+      isHidden = !isHidden;
+      bar.style.display = isHidden ? "none" : "flex";
+      scene._showToast?.(
+        isHidden ? "Đã ẩn thanh Demo (bấm F8 để hiện lại)" : "Đã hiện thanh Demo (F8)",
+        "#38bdf8",
+        1200
+      );
+    }
+  };
+  window.addEventListener("keydown", onToggleF8);
+
+  scene.events.once("shutdown", () => {
+    window.removeEventListener("keydown", onToggleF8);
+    bar.remove();
+  });
 }

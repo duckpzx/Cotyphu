@@ -2839,28 +2839,25 @@ this.socket.on("game:tarot_denied", (data) => {
       ? Number(diceResult.dice || ((diceResult.dice1 || 1) + (diceResult.dice2 || 1)))
       : Number(diceResult || 2);
 
-    // Hiện 2 diceSprite của scene với đúng mặt
-    this._showDiceSpriteResult(diceResult, () => {
-      // Sau khi diceSprite đã hiện → di chuyển
-      const target = (this.currentIndex + total) % this.boardPath.length;
-      this.showTargetArrow(target);
-      this._movePlayerSteps(total, () => {
-        // Di chuyển xong
-        this.diceSprite.setVisible(false);
-        this.diceShadow.setVisible(false);
-        if (this.diceSprite2) this.diceSprite2.setVisible(false);
-        if (this.diceShadow2) this.diceShadow2.setVisible(false);
+    // Ẩn hẳn xúc xắc 2D trắng cũ — chỉ dùng hệ thống xúc xắc 3D Hồng Ngọc mới
+    if (this.diceSprite)  this.diceSprite.setVisible(false);
+    if (this.diceShadow)  this.diceShadow.setVisible(false);
+    if (this.diceSprite2) this.diceSprite2.setVisible(false);
+    if (this.diceShadow2) this.diceShadow2.setVisible(false);
 
-        if (this.gameRoomId && this.gamePlayers.length > 0) {
-          this.socket.emit("game:move_done", {
-            room_id:    this.gameRoomId,
-            cell_index: this.currentIndex
-          });
-        } else {
-          this.canRoll = true;
-          this._updateTurnInfo();
-        }
-      });
+    // Di chuyển nhân vật ngay sau khi xúc xắc 3D dừng xong
+    const target = (this.currentIndex + total) % this.boardPath.length;
+    this.showTargetArrow(target);
+    this._movePlayerSteps(total, () => {
+      if (this.gameRoomId && this.gamePlayers.length > 0) {
+        this.socket.emit("game:move_done", {
+          room_id:    this.gameRoomId,
+          cell_index: this.currentIndex
+        });
+      } else {
+        this.canRoll = true;
+        this._updateTurnInfo();
+      }
     });
   }
 

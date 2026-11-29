@@ -467,8 +467,10 @@ export function createMatchChatBar({ socket, myUserId, containerId = "root-game"
     const hasInput = inputEl.value.length > 0 || document.activeElement === inputEl;
     if (hasInput || !messages.length) {
       previewEl.classList.add("hidden");
+      inputEl.placeholder = "Nhấn để chat...";
     } else {
       previewEl.classList.remove("hidden");
+      inputEl.placeholder = "";
     }
   }
 
