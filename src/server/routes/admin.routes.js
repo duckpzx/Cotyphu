@@ -8,6 +8,7 @@ import systemConsoleService from "../services/systemConsole.service.js";
 import payosService from "../services/payos.service.js";
 import audioConfigService from "../services/audioConfig.service.js";
 import weatherConfigService from "../services/weatherConfig.service.js";
+import diceConfigService from "../services/diceConfig.service.js";
 import supportService from "../services/support.service.js";
 import db from "../config/db.js";
 
@@ -870,6 +871,33 @@ export function createAdminRouter(deps) {
     } catch (err) {
       console.error("PUT /api/admin/weather error:", err);
       res.status(500).json({ success: false, message: "Lỗi lưu hiệu ứng thời tiết" });
+    }
+  });
+
+  // ── 3D DICE & ARCADE BUTTON STUDIO CONFIG ────────────────────────
+  router.get("/dice-config", async (_req, res) => {
+    try {
+      res.json(await diceConfigService.getConfig({ bypassCache: true }));
+    } catch {
+      res.status(500).json({ success: false, message: "Lỗi tải cấu hình xúc xắc 3D" });
+    }
+  });
+
+  router.put("/dice-config", async (req, res) => {
+    try {
+      const r = await diceConfigService.saveConfig(req.body || {}, { io: deps.io });
+      if (r.success) {
+        await adminRepo.logAudit(req.adminUser.id, "UPDATE_DICE_CONFIG", "dice_settings", 1, {
+          dice_skin: r.dice_skin,
+          btn_color_mid: r.btn_color_mid,
+          arc_color_start: r.arc_color_start,
+          arc_color_end: r.arc_color_end,
+        });
+      }
+      res.json(r);
+    } catch (err) {
+      console.error("PUT /api/admin/dice-config error:", err);
+      res.status(500).json({ success: false, message: "Lỗi lưu cấu hình xúc xắc 3D" });
     }
   });
 

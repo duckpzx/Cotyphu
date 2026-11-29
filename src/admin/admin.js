@@ -3,6 +3,14 @@
  * Giao tiếp với REST API /api/admin/* qua JWT Bearer Token.
  */
 import { WEATHER_MODES, createWeatherEngine } from "../utils/snowEffect.js";
+import {
+  DICE_SKINS,
+  DICE_BTN_PRESETS,
+  DICE_ARC_PRESETS,
+  DICE_THROW_DIRS,
+  DEFAULT_DICE_CONFIG,
+  createDiceStudioPreview,
+} from "../scenes/components/PowerDiceSystem.js";
 
 const TOKEN_KEY = "cotyphu_admin_token";
 let currentTab = "overview";
@@ -1439,6 +1447,7 @@ let skinStudioState = {
 };
 
 let _weatherPreviewEngine = null;
+let _dicePreviewEngine = null;
 
 function stopSpritePreview() {
   if (spritePreviewTimer) {
@@ -1448,6 +1457,10 @@ function stopSpritePreview() {
   if (_weatherPreviewEngine) {
     _weatherPreviewEngine.destroy();
     _weatherPreviewEngine = null;
+  }
+  if (_dicePreviewEngine) {
+    _dicePreviewEngine.destroy();
+    _dicePreviewEngine = null;
   }
 }
 
@@ -1511,6 +1524,7 @@ function studioSubTabsHtml() {
     { key: "scenes", label: "08. BXH & Nghiên Cứu" },
     { key: "audio", label: "09. Âm Thanh & Nhạc Nền" },
     { key: "weather", label: "10. Thời Tiết & Sự Kiện VN" },
+    { key: "dice", label: "11. Xúc Xắc 3D & Nút Tung" },
   ];
   return `
     <div class="subtab-bar">
@@ -1535,6 +1549,7 @@ async function renderSpriteStudio() {
   if (studioSubTab === "scenes") return renderStudioScenes();
   if (studioSubTab === "audio") return renderStudioAudio();
   if (studioSubTab === "weather") return renderStudioWeather();
+  if (studioSubTab === "dice") return renderStudioDice();
 }
 
 // ── SUB-TAB 1: NPC (QUÁI VẬT & THẦY GIÁO) ───────────────────────
@@ -3977,6 +3992,400 @@ async function renderStudioWeather() {
       }
     } catch (err) {
       showToast(err.message || "Lỗi lưu hiệu ứng thời tiết", "error");
+      btn.disabled = false;
+      btn.textContent = "LƯU & ÁP DỤNG TOÀN GAME";
+    }
+  });
+}
+
+// ── SUB-TAB 11: XÚC XẮC 3D & NÚT TUNG + THANH LỰC STUDIO ─────────
+async function renderStudioDice() {
+  stopSpritePreview();
+  const [res, mapRes] = await Promise.all([
+    api("/dice-config").catch(() => null),
+    api("/assets/maps").catch(() => null),
+  ]);
+
+  const saved = { ...DEFAULT_DICE_CONFIG, ...(res?.success ? res : {}) };
+  const draft = { ...saved };
+
+  const activeMap = (mapRes?.maps || []).find(m => m.id === mapRes?.active_map_id) || mapRes?.maps?.[0] || null;
+  const mapVer = activeMap?.version ? `?v=${activeMap.version}` : "";
+  const activeMapUrl = activeMap?.image_url ? `${activeMap.image_url}${mapVer}` : "/assets/ui/bg/0-ngocphumedia_0.png";
+
+  const skinList = [
+    ...Object.entries(DICE_SKINS).map(([id, s]) => ({ id, label: s.label, swatch: `linear-gradient(135deg,${s.bodyLight},${s.bodyMid},${s.bodyDark})` })),
+    { id: "custom", label: "Tự chọn màu", swatch: `linear-gradient(135deg,${draft.dice_custom_light},${draft.dice_custom_mid},${draft.dice_custom_dark})` },
+  ];
+
+  setTabHtml(`
+    ${studioSubTabsHtml()}
+
+    <div class="panel">
+      <div class="panel-head" style="flex-wrap:wrap;gap:10px">
+        <h3>[ STUDIO XÚC XẮC 3D &amp; NÚT TUNG — LIVE INTERACTIVE PREVIEW ]</h3>
+        <span class="muted">lưu MySQL dice_settings • đồng bộ real-time tới mọi trận đang chơi</span>
+      </div>
+
+      <div style="display:grid;grid-template-columns:minmax(310px, 390px) 1fr;gap:18px;align-items:start;">
+        <!-- Cột trái: Tùy chỉnh màu sắc (cuộn độc lập để không trôi mất Preview bên phải) -->
+        <div style="display:flex;flex-direction:column;gap:12px;max-height:calc(100vh - 210px);overflow-y:auto;padding-right:6px;">
+
+          <!-- I. SKIN XÚC XẮC 3D -->
+          <div class="hud-box" style="padding:12px;display:flex;flex-direction:column;gap:9px;">
+            <div style="font-size:11.5px;font-weight:700;color:var(--cyan);">I. MÀU SẮC / SKIN CỤC XÚC XẮC 3D</div>
+            <div style="display:grid;grid-template-columns:repeat(2,1fr);gap:6px;" id="diceSkinGrid">
+              ${skinList.map(s => `
+                <button type="button" class="btn ${draft.dice_skin === s.id ? "btn-primary" : "btn-ghost"} btn-sm" data-dice-skin="${s.id}" style="display:flex;align-items:center;gap:7px;justify-content:flex-start;padding:7px 9px;">
+                  <span style="width:16px;height:16px;border-radius:4px;background:${s.swatch};border:1px solid rgba(255,255,255,0.45);flex-shrink:0;"></span>
+                  <span>${esc(s.label)}</span>
+                </button>
+              `).join("")}
+            </div>
+
+            <div id="diceCustomColors" style="display:${draft.dice_skin === "custom" ? "grid" : "none"};grid-template-columns:repeat(4,1fr);gap:6px;padding-top:4px;border-top:1px dashed rgba(56,189,248,0.25);">
+              <label style="font-size:10.5px;color:var(--muted);display:flex;flex-direction:column;gap:3px;">Sáng
+                <input type="color" id="dcLight" value="${draft.dice_custom_light}" style="width:100%;height:28px;border:none;background:none;cursor:pointer;" />
+              </label>
+              <label style="font-size:10.5px;color:var(--muted);display:flex;flex-direction:column;gap:3px;">Giữa
+                <input type="color" id="dcMid" value="${draft.dice_custom_mid}" style="width:100%;height:28px;border:none;background:none;cursor:pointer;" />
+              </label>
+              <label style="font-size:10.5px;color:var(--muted);display:flex;flex-direction:column;gap:3px;">Tối
+                <input type="color" id="dcDark" value="${draft.dice_custom_dark}" style="width:100%;height:28px;border:none;background:none;cursor:pointer;" />
+              </label>
+              <label style="font-size:10.5px;color:var(--muted);display:flex;flex-direction:column;gap:3px;">Chấm
+                <input type="color" id="dcPip" value="${draft.dice_custom_pip}" style="width:100%;height:28px;border:none;background:none;cursor:pointer;" />
+              </label>
+            </div>
+          </div>
+
+          <!-- II. GRADIENT NÚT BẤM 3D -->
+          <div class="hud-box" style="padding:12px;display:flex;flex-direction:column;gap:8px;">
+            <div style="font-size:11.5px;font-weight:700;color:#f5c542;">II. MÀU GRADIENT NÚT BẤM TUNG 3D</div>
+            <div style="display:flex;flex-wrap:wrap;gap:5px;">
+              ${DICE_BTN_PRESETS.map(p => `
+                <button type="button" class="btn btn-ghost btn-sm" data-btn-preset="${p.id}" style="display:inline-flex;align-items:center;gap:5px;padding:5px 8px;font-size:11px;">
+                  <span style="width:12px;height:12px;border-radius:50%;background:linear-gradient(180deg,${p.top},${p.mid},${p.bot});border:1px solid rgba(255,255,255,0.5);"></span>
+                  ${esc(p.label)}
+                </button>
+              `).join("")}
+            </div>
+            <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:8px;">
+              <label style="font-size:10.5px;color:var(--muted);display:flex;flex-direction:column;gap:3px;">Đỉnh sáng
+                <input type="color" id="btnColTop" value="${draft.btn_color_top}" style="width:100%;height:28px;border:none;background:none;cursor:pointer;" />
+              </label>
+              <label style="font-size:10.5px;color:var(--muted);display:flex;flex-direction:column;gap:3px;">Thân giữa
+                <input type="color" id="btnColMid" value="${draft.btn_color_mid}" style="width:100%;height:28px;border:none;background:none;cursor:pointer;" />
+              </label>
+              <label style="font-size:10.5px;color:var(--muted);display:flex;flex-direction:column;gap:3px;">Đáy trụ
+                <input type="color" id="btnColBot" value="${draft.btn_color_bot}" style="width:100%;height:28px;border:none;background:none;cursor:pointer;" />
+              </label>
+            </div>
+          </div>
+
+          <!-- III. GRADIENT THANH TỤ LỰC -->
+          <div class="hud-box" style="padding:12px;display:flex;flex-direction:column;gap:8px;">
+            <div style="font-size:11.5px;font-weight:700;color:#34d399;">III. MÀU GRADIENT THANH TỤ LỰC CÁNH CUNG</div>
+            <div style="display:flex;flex-wrap:wrap;gap:5px;">
+              ${DICE_ARC_PRESETS.map(p => `
+                <button type="button" class="btn btn-ghost btn-sm" data-arc-preset="${p.id}" style="display:inline-flex;align-items:center;gap:5px;padding:5px 8px;font-size:11px;">
+                  <span style="width:22px;height:8px;border-radius:99px;background:linear-gradient(90deg,${p.start},${p.mid},${p.end});"></span>
+                  ${esc(p.label)}
+                </button>
+              `).join("")}
+            </div>
+            <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:8px;">
+              <label style="font-size:10.5px;color:var(--muted);display:flex;flex-direction:column;gap:3px;">Lực thấp
+                <input type="color" id="arcColStart" value="${draft.arc_color_start}" style="width:100%;height:28px;border:none;background:none;cursor:pointer;" />
+              </label>
+              <label style="font-size:10.5px;color:var(--muted);display:flex;flex-direction:column;gap:3px;">Lực giữa
+                <input type="color" id="arcColMid" value="${draft.arc_color_mid}" style="width:100%;height:28px;border:none;background:none;cursor:pointer;" />
+              </label>
+              <label style="font-size:10.5px;color:var(--muted);display:flex;flex-direction:column;gap:3px;">Lực mạnh
+                <input type="color" id="arcColEnd" value="${draft.arc_color_end}" style="width:100%;height:28px;border:none;background:none;cursor:pointer;" />
+              </label>
+            </div>
+          </div>
+
+          <!-- IV. HƯỚNG TUNG & VỊ TRÍ RƠI XÚC XẮC -->
+          <div class="hud-box" style="padding:12px;display:flex;flex-direction:column;gap:9px;">
+            <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;">
+              <span style="font-size:11.5px;font-weight:700;color:#38bdf8;">IV. HƯỚNG TUNG &amp; ĐIỂM RƠI TRÊN BẢN ĐỒ</span>
+              <button type="button" id="diceEditPlaceBtn" class="btn btn-ghost btn-sm" style="font-size:10.5px;padding:4px 8px;">Kéo Trên Map: TẮT</button>
+            </div>
+
+            <div style="display:grid;grid-template-columns:repeat(2,1fr);gap:5px;">
+              ${DICE_THROW_DIRS.map(d => `
+                <button type="button" class="btn ${draft.throw_dir === d.id ? "btn-primary" : "btn-ghost"} btn-sm" data-throw-dir="${d.id}" style="font-size:11px;padding:6px 8px;text-align:left;">
+                  ${esc(d.label)}
+                </button>
+              `).join("")}
+            </div>
+
+            <div style="display:flex;flex-direction:column;gap:6px;padding-top:4px;border-top:1px dashed rgba(56,189,248,0.22);">
+              <label style="font-size:11px;color:var(--muted);display:flex;flex-direction:column;gap:2px;">
+                <span style="display:flex;justify-content:space-between;"><span>Vị trí rơi ngang (X)</span><b id="diceLandXVal" class="cyan-val">${(draft.land_x * 100).toFixed(1)}%</b></span>
+                <input type="range" id="diceLandXRange" min="18" max="82" step="0.5" value="${(draft.land_x * 100).toFixed(1)}" style="width:100%;accent-color:var(--cyan)" />
+              </label>
+              <label style="font-size:11px;color:var(--muted);display:flex;flex-direction:column;gap:2px;">
+                <span style="display:flex;justify-content:space-between;"><span>Vị trí rơi dọc (Y)</span><b id="diceLandYVal" class="cyan-val">${(draft.land_y * 100).toFixed(1)}%</b></span>
+                <input type="range" id="diceLandYRange" min="22" max="78" step="0.5" value="${(draft.land_y * 100).toFixed(1)}" style="width:100%;accent-color:var(--cyan)" />
+              </label>
+              <label style="font-size:11px;color:var(--muted);display:flex;flex-direction:column;gap:2px;">
+                <span style="display:flex;justify-content:space-between;"><span>Kích thước xúc xắc</span><b id="diceScaleVal" class="cyan-val">${Math.round((draft.dice_scale || 1) * 100)}%</b></span>
+                <input type="range" id="diceScaleRange" min="65" max="160" step="5" value="${Math.round((draft.dice_scale || 1) * 100)}" style="width:100%;accent-color:var(--cyan)" />
+              </label>
+              <div style="display:flex;gap:5px;">
+                <button type="button" class="btn btn-ghost btn-sm" data-dice-scale="0.85" style="flex:1;padding:3px 6px;font-size:10.5px;">Nhỏ (85%)</button>
+                <button type="button" class="btn btn-ghost btn-sm" data-dice-scale="1.0"  style="flex:1;padding:3px 6px;font-size:10.5px;">Chuẩn (100%)</button>
+                <button type="button" class="btn btn-ghost btn-sm" data-dice-scale="1.25" style="flex:1;padding:3px 6px;font-size:10.5px;">Lớn (125%)</button>
+              </div>
+              <label style="font-size:11px;color:var(--muted);display:flex;flex-direction:column;gap:2px;">
+                <span style="display:flex;justify-content:space-between;"><span>Khoảng cách 2 viên</span><b id="diceSpreadVal" class="cyan-val">${draft.land_spread}px</b></span>
+                <input type="range" id="diceSpreadRange" min="22" max="80" step="1" value="${draft.land_spread}" style="width:100%;accent-color:var(--cyan)" />
+              </label>
+              <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;font-size:10.5px;color:#cbd5e1;background:rgba(15,23,42,0.6);padding:5px 8px;border-radius:6px;">
+                <span id="dicePerDieReadout">V1 (${draft.die1_dx}, ${draft.die1_dy}) • V2 (${draft.die2_dx}, ${draft.die2_dy})</span>
+                <button type="button" id="diceSymBtn" class="btn btn-ghost btn-sm" style="padding:2px 7px;font-size:10px;">Cân đối V1-V2</button>
+              </div>
+            </div>
+          </div>
+
+          <div style="display:flex;gap:8px;">
+            <button type="button" id="diceSaveBtn" class="btn btn-primary" style="flex:1">LƯU &amp; ÁP DỤNG TOÀN GAME</button>
+            <button type="button" id="diceResetBtn" class="btn btn-ghost btn-sm">Mặc định</button>
+          </div>
+          <div id="diceStatusHint" style="font-size:11.5px;color:var(--green);">
+            ✓ Đang đồng bộ với cấu hình trực tiếp trên Server (Skin: ${esc(saved.dice_skin)})
+          </div>
+        </div>
+
+        <!-- Cột phải: Live Interactive 3D Preview (luôn cố định sticky khi cuộn cột trái) -->
+        <div style="position:sticky;top:12px;">
+          <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:8px;">
+            <span style="font-size:12px;font-weight:700;color:var(--cyan)">[ LIVE 3D PREVIEW — NHẤN GIỮ NÚT ĐỂ TỤ LỰC &amp; TUNG THỬ ]</span>
+            <div style="display:flex;gap:6px;">
+              <button type="button" id="diceTestNormalBtn" class="btn btn-secondary btn-sm">Tung Thử Thường</button>
+              <button type="button" id="diceTestDoubleBtn" class="btn btn-primary btn-sm">Tung Thử Đôi 12</button>
+            </div>
+          </div>
+
+          <div id="dicePreviewStage" style="position:relative;width:100%;aspect-ratio:16/9;border-radius:10px;overflow:hidden;border:1px solid #1e3a52;background:#09131f url('${activeMapUrl}') center/cover no-repeat;box-shadow:0 8px 28px rgba(0,0,0,0.45);">
+            <canvas id="dicePreviewCanvas" style="position:absolute;inset:0;width:100%;height:100%;display:block;cursor:pointer;"></canvas>
+          </div>
+        </div>
+      </div>
+    </div>
+  `);
+
+  const canvas = $("dicePreviewCanvas");
+  const stage = $("dicePreviewStage");
+  const statusHint = $("diceStatusHint");
+
+  const updatePerDieReadout = () => {
+    if ($("dicePerDieReadout")) {
+      $("dicePerDieReadout").textContent = `V1 (${draft.die1_dx}, ${draft.die1_dy}) • V2 (${draft.die2_dx}, ${draft.die2_dy})`;
+    }
+  };
+
+  _dicePreviewEngine = createDiceStudioPreview(canvas, draft, {
+    onPickLanding: (patch) => {
+      Object.assign(draft, patch);
+      if (patch.land_x !== undefined) {
+        const xp = (draft.land_x * 100).toFixed(1);
+        if ($("diceLandXRange")) $("diceLandXRange").value = xp;
+        if ($("diceLandXVal")) $("diceLandXVal").textContent = `${xp}%`;
+      }
+      if (patch.land_y !== undefined) {
+        const yp = (draft.land_y * 100).toFixed(1);
+        if ($("diceLandYRange")) $("diceLandYRange").value = yp;
+        if ($("diceLandYVal")) $("diceLandYVal").textContent = `${yp}%`;
+      }
+      updatePerDieReadout();
+      if (statusHint) {
+        statusHint.style.color = "#f5c542";
+        statusHint.textContent = "● Đã kéo chỉnh vị trí trên Map — bấm 'Tung Thử' hoặc 'LƯU & ÁP DỤNG TOÀN GAME'.";
+      }
+    },
+  });
+  if (stage) {
+    const rect = stage.getBoundingClientRect();
+    _dicePreviewEngine.resize(rect.width || 720, rect.height || 405);
+  }
+
+  let editPlaceOn = false;
+  const setEditPlace = (on) => {
+    editPlaceOn = Boolean(on);
+    _dicePreviewEngine?.setEditPlacement(editPlaceOn);
+    const btn = $("diceEditPlaceBtn");
+    if (btn) {
+      btn.textContent = editPlaceOn ? "Kéo Trên Map: BẬT" : "Kéo Trên Map: TẮT";
+      btn.classList.toggle("btn-primary", editPlaceOn);
+      btn.classList.toggle("btn-ghost", !editPlaceOn);
+    }
+  };
+  $("diceEditPlaceBtn")?.addEventListener("click", () => setEditPlace(!editPlaceOn));
+
+  document.querySelectorAll("[data-throw-dir]").forEach(btn => {
+    btn.addEventListener("click", () => {
+      draft.throw_dir = btn.dataset.throwDir;
+      document.querySelectorAll("[data-throw-dir]").forEach(b => {
+        b.classList.toggle("btn-primary", b.dataset.throwDir === draft.throw_dir);
+        b.classList.toggle("btn-ghost", b.dataset.throwDir !== draft.throw_dir);
+      });
+      if (!editPlaceOn) setEditPlace(true);
+      syncDraft();
+    });
+  });
+
+  $("diceLandXRange")?.addEventListener("input", (e) => {
+    draft.land_x = Number((Number(e.target.value) / 100).toFixed(3));
+    if ($("diceLandXVal")) $("diceLandXVal").textContent = `${Number(e.target.value).toFixed(1)}%`;
+    if (!editPlaceOn) setEditPlace(true);
+    syncDraft();
+  });
+  $("diceLandYRange")?.addEventListener("input", (e) => {
+    draft.land_y = Number((Number(e.target.value) / 100).toFixed(3));
+    if ($("diceLandYVal")) $("diceLandYVal").textContent = `${Number(e.target.value).toFixed(1)}%`;
+    if (!editPlaceOn) setEditPlace(true);
+    syncDraft();
+  });
+  const applyScaleVal = (scaleNum) => {
+    draft.dice_scale = Number(Math.max(0.65, Math.min(1.6, scaleNum)).toFixed(2));
+    const pct = Math.round(draft.dice_scale * 100);
+    if ($("diceScaleRange")) $("diceScaleRange").value = pct;
+    if ($("diceScaleVal")) $("diceScaleVal").textContent = `${pct}%`;
+    if (!editPlaceOn) setEditPlace(true);
+    syncDraft();
+  };
+  $("diceScaleRange")?.addEventListener("input", (e) => applyScaleVal(Number(e.target.value) / 100));
+  document.querySelectorAll("[data-dice-scale]").forEach(btn => {
+    btn.addEventListener("click", () => applyScaleVal(Number(btn.dataset.diceScale)));
+  });
+
+  $("diceSpreadRange")?.addEventListener("input", (e) => {
+    draft.land_spread = Number(e.target.value);
+    draft.die1_dx = -draft.land_spread;
+    draft.die1_dy = -Math.round(draft.land_spread * 0.48);
+    draft.die2_dx = draft.land_spread;
+    draft.die2_dy = Math.round(draft.land_spread * 0.48);
+    if ($("diceSpreadVal")) $("diceSpreadVal").textContent = `${draft.land_spread}px`;
+    updatePerDieReadout();
+    if (!editPlaceOn) setEditPlace(true);
+    syncDraft();
+  });
+
+  $("diceSymBtn")?.addEventListener("click", () => {
+    const sp = Number(draft.land_spread || 36);
+    draft.die1_dx = -sp;
+    draft.die1_dy = -Math.round(sp * 0.48);
+    draft.die2_dx = sp;
+    draft.die2_dy = Math.round(sp * 0.48);
+    updatePerDieReadout();
+    if (!editPlaceOn) setEditPlace(true);
+    syncDraft();
+  });
+
+  const syncDraft = () => {
+    _dicePreviewEngine?.setConfig(draft);
+    if (statusHint) {
+      statusHint.style.color = "#f5c542";
+      statusHint.textContent = "● Đang xem trước thay đổi — bấm 'LƯU & ÁP DỤNG TOÀN GAME' để phát tới người chơi.";
+    }
+  };
+
+  document.querySelectorAll("[data-dice-skin]").forEach(btn => {
+    btn.addEventListener("click", () => {
+      draft.dice_skin = btn.dataset.diceSkin;
+      document.querySelectorAll("[data-dice-skin]").forEach(b => {
+        b.classList.toggle("btn-primary", b.dataset.diceSkin === draft.dice_skin);
+        b.classList.toggle("btn-ghost", b.dataset.diceSkin !== draft.dice_skin);
+      });
+      if ($("diceCustomColors")) {
+        $("diceCustomColors").style.display = draft.dice_skin === "custom" ? "grid" : "none";
+      }
+      syncDraft();
+    });
+  });
+
+  const bindColor = (id, key) => {
+    $(id)?.addEventListener("input", (e) => {
+      draft[key] = e.target.value;
+      syncDraft();
+    });
+  };
+  bindColor("dcLight", "dice_custom_light");
+  bindColor("dcMid",   "dice_custom_mid");
+  bindColor("dcDark",  "dice_custom_dark");
+  bindColor("dcPip",   "dice_custom_pip");
+  bindColor("btnColTop", "btn_color_top");
+  bindColor("btnColMid", "btn_color_mid");
+  bindColor("btnColBot", "btn_color_bot");
+  bindColor("arcColStart", "arc_color_start");
+  bindColor("arcColMid",   "arc_color_mid");
+  bindColor("arcColEnd",   "arc_color_end");
+
+  document.querySelectorAll("[data-btn-preset]").forEach(btn => {
+    btn.addEventListener("click", () => {
+      const p = DICE_BTN_PRESETS.find(x => x.id === btn.dataset.btnPreset);
+      if (!p) return;
+      draft.btn_color_top = p.top;
+      draft.btn_color_mid = p.mid;
+      draft.btn_color_bot = p.bot;
+      if ($("btnColTop")) $("btnColTop").value = p.top;
+      if ($("btnColMid")) $("btnColMid").value = p.mid;
+      if ($("btnColBot")) $("btnColBot").value = p.bot;
+      syncDraft();
+    });
+  });
+
+  document.querySelectorAll("[data-arc-preset]").forEach(btn => {
+    btn.addEventListener("click", () => {
+      const p = DICE_ARC_PRESETS.find(x => x.id === btn.dataset.arcPreset);
+      if (!p) return;
+      draft.arc_color_start = p.start;
+      draft.arc_color_mid   = p.mid;
+      draft.arc_color_end   = p.end;
+      if ($("arcColStart")) $("arcColStart").value = p.start;
+      if ($("arcColMid"))   $("arcColMid").value   = p.mid;
+      if ($("arcColEnd"))   $("arcColEnd").value   = p.end;
+      syncDraft();
+    });
+  });
+
+  $("diceTestNormalBtn")?.addEventListener("click", () => {
+    setEditPlace(false);
+    _dicePreviewEngine?.testRoll(false);
+  });
+  $("diceTestDoubleBtn")?.addEventListener("click", () => {
+    setEditPlace(false);
+    _dicePreviewEngine?.testRoll(true);
+  });
+
+  $("diceResetBtn")?.addEventListener("click", () => {
+    Object.assign(draft, DEFAULT_DICE_CONFIG);
+    renderStudioDice();
+  });
+
+  $("diceSaveBtn")?.addEventListener("click", async () => {
+    const btn = $("diceSaveBtn");
+    btn.disabled = true;
+    btn.textContent = "ĐANG LƯU...";
+    try {
+      const r = await api("/dice-config", {
+        method: "PUT",
+        body: JSON.stringify(draft),
+      });
+      if (r.success) {
+        showToast("Đã lưu & đồng bộ Xúc Xắc 3D + Nút Tung tới toàn bộ người chơi!");
+        renderStudioDice();
+      } else {
+        showToast(r.message || "Lỗi lưu cấu hình xúc xắc", "error");
+        btn.disabled = false;
+        btn.textContent = "LƯU & ÁP DỤNG TOÀN GAME";
+      }
+    } catch (err) {
+      showToast(err.message || "Lỗi lưu cấu hình xúc xắc", "error");
       btn.disabled = false;
       btn.textContent = "LƯU & ÁP DỤNG TOÀN GAME";
     }

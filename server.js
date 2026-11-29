@@ -37,6 +37,7 @@ import assetUploadService from "./src/server/services/assetUpload.service.js";
 import payosService, { TOPUP_PACKAGES } from "./src/server/services/payos.service.js";
 import audioConfigService from "./src/server/services/audioConfig.service.js";
 import weatherConfigService from "./src/server/services/weatherConfig.service.js";
+import diceConfigService from "./src/server/services/diceConfig.service.js";
 import supportService from "./src/server/services/support.service.js";
 import rankingService from "./src/server/services/ranking.service.js";
 import labService from "./src/server/services/lab.service.js";
@@ -4495,6 +4496,15 @@ app.get("/api/weather-config", async (req, res) => {
   }
 });
 
+// ── PUBLIC 3D DICE & ARCADE BUTTON CONFIG ────────────────────────
+app.get("/api/dice-config", async (_req, res) => {
+  try {
+    res.json(await diceConfigService.getConfig());
+  } catch {
+    res.json({ success: true, dice_skin: "ruby" });
+  }
+});
+
 // ── THÔNG BÁO CHẠY CHỮ CHAT THẾ GIỚI (ADMIN BROADCAST) ──────────────
 const DEFAULT_WORLD_ANNOUNCEMENT = "🔥 [HỆ THỐNG] CHÀO MỪNG ĐẾN VỚI CHAT THẾ GIỚI — CỜ TỶ PHÚ ONLINE • GIAO LƯU VĂN MINH & CHÚC BẠN CHƠI VUI! 🔥";
 app.get("/api/world-announcement", async (_req, res) => {
@@ -4831,6 +4841,7 @@ server.listen(3000, "0.0.0.0", async () => {
     payosService.ensurePaymentSchema(),
     audioConfigService.ensureAudioSchema(),
     weatherConfigService.ensureWeatherSchema(),
+    diceConfigService.ensureDiceSchema(),
     supportService.ensureSupportSchema(),
     rankingService.ensureRankingSchema(),
     labService.ensureLabSchema(),

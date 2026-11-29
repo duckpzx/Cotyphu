@@ -112,8 +112,85 @@ function convexHull(points) {
   return lower.concat(upper);
 }
 
-function buildDiceFaceTextures(skinKey) {
-  const s = DICE_SKINS[skinKey] || DICE_SKINS.ruby;
+export const DICE_BTN_PRESETS = [
+  { id: "gold",   label: "Vàng Hoàng Kim",  top: "#fff799", mid: "#ffd426", bot: "#cc7400" },
+  { id: "cyan",   label: "Xanh Ngọc Cyan",  top: "#a5f3fc", mid: "#22d3ee", bot: "#0369a1" },
+  { id: "ruby",   label: "Đỏ Hồng Ngọc",    top: "#fecaca", mid: "#ef4444", bot: "#991b1b" },
+  { id: "violet", label: "Tím Vũ Trụ",      top: "#e9d5ff", mid: "#a855f7", bot: "#581c87" },
+  { id: "jade",   label: "Xanh Ngọc Bích",  top: "#a7f3d0", mid: "#10b981", bot: "#065f46" },
+];
+
+export const DICE_ARC_PRESETS = [
+  { id: "classic", label: "Chuẩn (Xanh → Vàng → Đỏ)", start: "#34d399", mid: "#facc15", end: "#f43f5e" },
+  { id: "frost",   label: "Băng Tuyết (Cyan → Tím)",  start: "#67e8f9", mid: "#3b82f6", end: "#a855f7" },
+  { id: "flame",   label: "Hỏa Long (Vàng → Cam → Đỏ)", start: "#fde047", mid: "#fb923c", end: "#dc2626" },
+  { id: "neon",    label: "Neon (Hồng → Tím → Cyan)", start: "#f472b6", mid: "#a855f7", end: "#22d3ee" },
+];
+
+export const DICE_THROW_DIRS = [
+  { id: "top_right",     label: "Trên-Phải → Giữa",   s1: [0.88, 0.12], s2: [0.94, 0.20] },
+  { id: "top_left",      label: "Trên-Trái → Giữa",   s1: [0.12, 0.12], s2: [0.06, 0.20] },
+  { id: "bottom_right",  label: "Dưới-Phải → Giữa",   s1: [0.88, 0.84], s2: [0.94, 0.76] },
+  { id: "bottom_left",   label: "Dưới-Trái → Giữa",   s1: [0.12, 0.84], s2: [0.06, 0.76] },
+  { id: "bottom_center", label: "Từ Dưới Bay Lên",     s1: [0.45, 0.88], s2: [0.55, 0.88] },
+];
+
+export const DEFAULT_DICE_CONFIG = {
+  dice_skin: "ruby",
+  dice_custom_light: "#ff9b70",
+  dice_custom_mid: "#ef233c",
+  dice_custom_dark: "#800f2f",
+  dice_custom_pip: "#fff8f0",
+  btn_color_top: "#fff799",
+  btn_color_mid: "#ffd426",
+  btn_color_bot: "#cc7400",
+  arc_color_start: "#34d399",
+  arc_color_mid: "#facc15",
+  arc_color_end: "#f43f5e",
+  throw_dir: "top_right",
+  land_x: 0.508,
+  land_y: 0.435,
+  land_spread: 36,
+  die1_dx: -36,
+  die1_dy: -18,
+  die2_dx: 36,
+  die2_dy: 18,
+  dice_scale: 1.0,
+};
+
+function darkenHex(hex, factor = 0.65) {
+  const m = /^#([0-9a-f]{6})$/i.exec(String(hex || ""));
+  if (!m) return "#553300";
+  const n = parseInt(m[1], 16);
+  const r = Math.max(0, Math.min(255, Math.round(((n >> 16) & 255) * factor)));
+  const g = Math.max(0, Math.min(255, Math.round(((n >> 8) & 255) * factor)));
+  const b = Math.max(0, Math.min(255, Math.round((n & 255) * factor)));
+  return `#${((1 << 24) + (r << 16) + (g << 8) + b).toString(16).slice(1)}`;
+}
+
+export function resolveDiceSkinPalette(cfg = {}) {
+  const key = cfg.dice_skin || "ruby";
+  if (key !== "custom" && DICE_SKINS[key]) return DICE_SKINS[key];
+  const dark = cfg.dice_custom_dark || "#800f2f";
+  return {
+    label: "Tùy chỉnh",
+    outline: darkenHex(dark, 0.58),
+    bodyLight: cfg.dice_custom_light || "#ff9b70",
+    bodyMid:   cfg.dice_custom_mid   || "#ef233c",
+    bodyDark:  dark,
+    swirlA: "rgba(255,255,255,0.34)",
+    swirlB: "rgba(0,0,0,0.28)",
+    pipFill:   cfg.dice_custom_pip || "#fff8f0",
+    pipStroke: darkenHex(dark, 0.52),
+    pipOne:    "#fef08a",
+  };
+}
+
+function buildDiceFaceTextures(skinKeyOrPalette) {
+  const s = typeof skinKeyOrPalette === "string"
+    ? (DICE_SKINS[skinKeyOrPalette] || DICE_SKINS.ruby)
+    : (skinKeyOrPalette || DICE_SKINS.ruby);
+  const isIvory = skinKeyOrPalette === "ivory";
   const map = {};
   for (let n = 1; n <= 6; n++) {
     const c = document.createElement("canvas");
@@ -171,7 +248,7 @@ function buildDiceFaceTextures(skinKey) {
 
       g.beginPath();
       g.arc(cx - pipR * 0.26, cy - pipR * 0.26, pipR * 0.24, 0, Math.PI * 2);
-      g.fillStyle = skinKey === "ivory" && n !== 1 ? "rgba(255,255,255,0.28)" : "rgba(255,255,255,0.62)";
+      g.fillStyle = isIvory && n !== 1 ? "rgba(255,255,255,0.28)" : "rgba(255,255,255,0.62)";
       g.fill();
     }
 
@@ -191,8 +268,11 @@ export default class PowerDiceSystem {
     this.rolling      = false;
     this.minRatio     = 1;
 
-    this.skinKey      = "ruby"; // Mặc định Hồng Ngọc — sẵn sàng mở rộng Admin chọn skin sau
-    this._faceTex     = buildDiceFaceTextures(this.skinKey);
+    this.themeConfig  = { ...DEFAULT_DICE_CONFIG };
+    this.skinKey      = this.themeConfig.dice_skin;
+    this._skinPalette = resolveDiceSkinPalette(this.themeConfig);
+    this._faceTex     = buildDiceFaceTextures(this._skinPalette);
+    this._onDiceCfgSocket = null;
 
     this._canvas      = null;
     this._ctx         = null;
@@ -201,9 +281,11 @@ export default class PowerDiceSystem {
     this._cw          = 1128;
     this._ch          = 636;
 
-    this._hitZone     = null;
-    this._btnHover    = false;
+    this._hitZone      = null;
+    this._boardDimRect = null; // Lớp tối Phaser đặt ở depth 50: tối map, giữ sáng Thẻ Bài / Nội tại / Kỹ năng / HUD / Chat
+    this._btnHover     = false;
     this._btnAlpha    = 0;
+    this._dimAlpha    = 0; // Làm tối map dịu khi hiện nút tung xúc xắc
     this._pushAnim    = 1; // 1 = nổi cao, 0 = nhấn lún xuống
 
     // 3D Dice flight state
@@ -216,16 +298,33 @@ export default class PowerDiceSystem {
     this._phase       = "idle"; // "idle" | "ready" | "charging" | "flying" | "settled" | "fadeout"
     this._phaseTimer  = 0;
     this._diceAlpha   = 1;
-    this._bannerText  = "";
-    this._bannerColor = "#ffe84d";
-    this._bannerAlpha = 0;
+    this._orbPop      = 0;
+    this._isDouble    = false;
     this._destroyed   = false;
   }
 
   setSkin(skinKey) {
-    if (!DICE_SKINS[skinKey]) return;
-    this.skinKey = skinKey;
-    this._faceTex = buildDiceFaceTextures(skinKey);
+    if (!DICE_SKINS[skinKey] && skinKey !== "custom") return;
+    this.applyDiceConfig({ ...this.themeConfig, dice_skin: skinKey });
+  }
+
+  applyDiceConfig(cfg = {}) {
+    if (!cfg || typeof cfg !== "object") return;
+    this.themeConfig = { ...this.themeConfig, ...cfg };
+    this.skinKey = this.themeConfig.dice_skin || "ruby";
+    this._skinPalette = resolveDiceSkinPalette(this.themeConfig);
+    this._faceTex = buildDiceFaceTextures(this._skinPalette);
+  }
+
+  async _syncConfigFromServer() {
+    try {
+      const res = await fetch(`/api/dice-config?t=${Date.now()}`);
+      if (!res.ok) return;
+      const json = await res.json().catch(() => null);
+      if (json?.success && !this._destroyed) {
+        this.applyDiceConfig(json);
+      }
+    } catch {}
   }
 
   // ─────────────────────────────────────────────
@@ -278,6 +377,11 @@ export default class PowerDiceSystem {
     }
     window.addEventListener("resize", this._syncCanvasSize);
 
+    // Lớp tối Phaser ở depth 50: làm tối bàn cờ & nhân vật, giữ SÁNG & BẤM ĐƯỢC Thẻ Bài (55+), Nội tại/Kỹ năng (120+), Chat & HUD
+    this._boardDimRect = sc.add.rectangle(width / 2, height / 2, width, height, 0x060c18, 0)
+      .setDepth(50)
+      .setVisible(false);
+
     // Phaser interactive hit zone đặt khớp ngay trên nút tròn vàng trung tâm
     this._hitZone = sc.add.circle(this.btnX, this.btnY, 64 * S, 0x000000, 0)
       .setDepth(215)
@@ -301,6 +405,13 @@ export default class PowerDiceSystem {
     sc.events.on("update", this._update, this);
     sc.events.once("shutdown", () => this.destroy());
     sc.events.once("destroy", () => this.destroy());
+
+    // Tải cấu hình Xúc Xắc & Nút Bấm từ Admin + nghe cập nhật real-time qua Socket.IO
+    this._syncConfigFromServer();
+    if (sc.socket) {
+      this._onDiceCfgSocket = (cfg) => this.applyDiceConfig(cfg);
+      sc.socket.on("dice:config_updated", this._onDiceCfgSocket);
+    }
   }
 
   // ─────────────────────────────────────────────
@@ -319,10 +430,12 @@ export default class PowerDiceSystem {
     this._sparks = [];
     this._resultData = null;
     this._onHandoff = null;
-    this._bannerText = "";
-    this._bannerAlpha = 0;
+    this._orbPop = 0;
+    this._isDouble = false;
     this._diceAlpha = 1;
     this._btnAlpha = 0;
+    this._dimAlpha = 0;
+    this._pushAnim = 1;
     this._phase = "ready";
     if (this._hitZone) {
       this._hitZone.setVisible(true);
@@ -342,10 +455,14 @@ export default class PowerDiceSystem {
     this._sparks = [];
     this._resultData = null;
     this._onHandoff = null;
-    this._bannerText = "";
-    this._bannerAlpha = 0;
+    this._orbPop = 0;
+    this._isDouble = false;
+    this._dimAlpha = 0;
     if (this._hitZone) {
       this._hitZone.setVisible(false);
+    }
+    if (this._boardDimRect) {
+      this._boardDimRect.setAlpha(0).setVisible(false);
     }
     if (this._ctx) {
       this._ctx.clearRect(0, 0, this._cw, this._ch);
@@ -392,39 +509,46 @@ export default class PowerDiceSystem {
     const d1 = targetD1 || (1 + Math.floor(Math.random() * 6));
     const d2 = targetD2 || (1 + Math.floor(Math.random() * 6));
 
+    const tc = this.themeConfig || DEFAULT_DICE_CONFIG;
     const S = Math.max(0.7, Math.min(1.2, Math.min(W / 1128, H / 636)));
-    const cx = W * 0.508;
-    const cy = H * 0.414;
-    const gapX = 46 * S;
-    const gapY = 15 * S;
+    const landXRatio = Math.max(0.18, Math.min(0.82, Number(tc.land_x ?? 0.508)));
+    const landYRatio = Math.max(0.22, Math.min(0.78, Number(tc.land_y ?? 0.435)));
+    const cx = W * landXRatio;
+    const cy = H * landYRatio;
+    const d1dx = Number.isFinite(Number(tc.die1_dx)) ? Number(tc.die1_dx) : -36;
+    const d1dy = Number.isFinite(Number(tc.die1_dy)) ? Number(tc.die1_dy) : -18;
+    const d2dx = Number.isFinite(Number(tc.die2_dx)) ? Number(tc.die2_dx) : 36;
+    const d2dy = Number.isFinite(Number(tc.die2_dy)) ? Number(tc.die2_dy) : 18;
     const durBase = 0.86 + power * 0.16;
 
-    // Tung từ góc trên-phải màn hình chéo xuống đúng vị trí 2 viên xúc xắc chuẩn trên sân bàn cờ
-    // Góc nghỉ Isometric nhìn từ trên xuống (mặt kết quả nằm ở MẶT TRÊN, lộ 2 mặt cạnh bên dưới giống map)
+    const dirDef = DICE_THROW_DIRS.find(x => x.id === tc.throw_dir) || DICE_THROW_DIRS[0];
+    const fromLeft = dirDef.id === "top_left" || dirDef.id === "bottom_left";
+
+    // Tung theo hướng Admin đã chọn về đúng vị trí chung (land_x, land_y) + lệch từng viên (die1_dx/dy, die2_dx/dy)
     const configs = [
       {
         val: d1,
         delay: 0,
-        startX: W * 0.88,
-        startY: H * 0.12,
-        endX: cx - gapX,
-        endY: cy - gapY,
-        isoRx: 0.56,   // nghiêng mặt kết quả lên trên (nhìn từ trên xuống cùng chiều map)
-        isoRy: -0.34,
-        isoRz: -0.18,
-        spinDir: -1,
+        startX: W * dirDef.s1[0],
+        startY: H * dirDef.s1[1],
+        endX: cx + d1dx * S,
+        endY: cy + d1dy * S,
+        isoRx: 0.92,
+        isoRy: 0.34,
+        isoRz: -0.22,
+        spinDir: fromLeft ? 1 : -1,
       },
       {
         val: d2,
         delay: 0.085,
-        startX: W * 0.94,
-        startY: H * 0.20,
-        endX: cx + gapX,
-        endY: cy + gapY,
-        isoRx: 0.54,
-        isoRy: 0.36,
-        isoRz: 0.16,
-        spinDir: 1,
+        startX: W * dirDef.s2[0],
+        startY: H * dirDef.s2[1],
+        endX: cx + d2dx * S,
+        endY: cy + d2dy * S,
+        isoRx: 0.90,
+        isoRy: 0.26,
+        isoRz: -0.16,
+        spinDir: fromLeft ? -1 : 1,
       },
     ];
 
@@ -490,18 +614,8 @@ export default class PowerDiceSystem {
 
     this._resultData = { d1, d2, total };
     this._onHandoff = onHandoff || null;
-
-    const isLuckyDouble = (d1 === 1 && d2 === 1) || (d1 === 6 && d2 === 6);
-    if (isLuckyDouble) {
-      this._bannerText = `${total} • ĐÔI ${d1}! ĐI TIẾP!`;
-      this._bannerColor = "#5eead4";
-    } else if (d1 === d2) {
-      this._bannerText = `${total} (ĐÔI ${d1}!)`;
-      this._bannerColor = "#fde047";
-    } else {
-      this._bannerText = `${total}`;
-      this._bannerColor = "#fff066";
-    }
+    this._isDouble = (d1 === d2);
+    this._orbPop = 0;
 
     // Nếu xúc xắc chưa bay (ví dụ chế độ Auto) -> tung ngay từ trên-phải sang
     if (this._phase !== "flying" || this._dice.length < 2) {
@@ -588,6 +702,17 @@ export default class PowerDiceSystem {
     ctx.clearRect(0, 0, W, H);
     if (this._phase === "idle") return;
 
+    // Làm tối nền map mượt mà bằng Phaser depth 50 (chỉ tối bàn cờ, giữ SÁNG Thẻ Bài / Nội tại / Kỹ năng / Chat / HUD)
+    const targetDim = (this._phase === "ready" || this._phase === "charging") ? 0.44 : 0;
+    this._dimAlpha += (targetDim - this._dimAlpha) * Math.min(1, dt * 8);
+    if (this._boardDimRect) {
+      if (this._dimAlpha > 0.005) {
+        this._boardDimRect.setVisible(true).setAlpha(this._dimAlpha);
+      } else {
+        this._boardDimRect.setVisible(false).setAlpha(0);
+      }
+    }
+
     // 1) Sạc lực khi nhấn giữ
     if (this._phase === "charging") {
       this.chargeLevel += this.chargeDir * dt * this.chargeSpeed;
@@ -627,7 +752,8 @@ export default class PowerDiceSystem {
         d.y = d.startY + (d.endY - d.startY) * easePos;
 
         // Độ cao parabol + 2 nhịp chạm đất nảy vật lý rõ rệt
-        const baseR = Math.max(17, Math.min(23, Math.round(Math.min(W, H) * 0.034)));
+        const diceScale = Math.max(0.65, Math.min(1.6, Number(this.themeConfig?.dice_scale ?? 1.0)));
+        const baseR = Math.max(17, Math.min(23, Math.round(Math.min(W, H) * 0.034))) * diceScale;
         const impactY = d.y + baseR * 1.24;
         if (p < 0.56) {
           const u = p / 0.56;
@@ -662,22 +788,22 @@ export default class PowerDiceSystem {
 
       if (this._phase === "flying" && allLanded && this._resultData) {
         this._phase = "settled";
-        this._phaseTimer = 0.85;
+        this._phaseTimer = 2.25; // Giữ mặt xúc xắc + cầu số + THÊM LƯỢT lâu hơn (~2.25s)
+        this._orbPop = 0;
         // Nổ thêm hào quang nếu ra Đôi
         if (this._resultData.d1 === this._resultData.d2) {
           this._dice.forEach(d => this._spawnGroundImpact(d.x, d.y + 20, true));
         }
       } else if (this._phase === "settled") {
-        this._bannerAlpha = Math.min(1, this._bannerAlpha + dt * 5);
+        this._orbPop = Math.min(1, this._orbPop + dt * 3.4);
         this._phaseTimer -= dt;
         if (this._phaseTimer <= 0) {
           this._phase = "fadeout";
-          this._phaseTimer = 0.26;
+          this._phaseTimer = 0.30;
         }
       } else if (this._phase === "fadeout") {
         this._phaseTimer -= dt;
-        this._diceAlpha = Math.max(0, this._phaseTimer / 0.26);
-        this._bannerAlpha = this._diceAlpha;
+        this._diceAlpha = Math.max(0, this._phaseTimer / 0.30);
         if (this._phaseTimer <= 0) {
           const cb = this._onHandoff;
           this.hide();
@@ -695,7 +821,8 @@ export default class PowerDiceSystem {
   }
 
   _renderDiceScene(ctx, dt) {
-    const baseRadius = Math.max(17, Math.min(23, Math.round(Math.min(this._cw, this._ch) * 0.034)));
+    const diceScale = Math.max(0.65, Math.min(1.6, Number(this.themeConfig?.dice_scale ?? 1.0)));
+    const baseRadius = Math.max(17, Math.min(23, Math.round(Math.min(this._cw, this._ch) * 0.034))) * diceScale;
 
     // 1) Bóng đổ 2 lớp rõ nét dưới chân xúc xắc (bóng lan mềm + bóng tiếp xúc đậm ghim xuống mặt đất)
     for (const d of this._dice) {
@@ -800,22 +927,90 @@ export default class PowerDiceSystem {
       ctx.restore();
     }
 
-    // 5) Nhãn tổng điểm / Đôi nổi phía trên 2 viên xúc xắc
-    if (this._bannerText && this._bannerAlpha > 0.02) {
+    // 5) Quả cầu trắng bóng 3D hiện tổng điểm + chữ "THÊM LƯỢT" vàng nổi (mẫu CPVM)
+    if ((this._phase === "settled" || this._phase === "fadeout") && this._resultData && this._orbPop > 0.01) {
+      const t = Math.min(1, this._orbPop);
+      const c1 = 1.70158, c3 = c1 + 1;
+      const popScale = 1 + c3 * Math.pow(t - 1, 3) + c1 * Math.pow(t - 1, 2);
+      const S = Math.max(0.75, Math.min(1.18, Math.min(this._cw / 1128, this._ch / 636)));
+      const tcOrb = this.themeConfig || DEFAULT_DICE_CONFIG;
+      const cx = this._cw * Math.max(0.22, Math.min(0.78, Number(tcOrb.land_x ?? 0.508)));
+      const orbY = Math.max(58 * S, this._ch * Math.max(0.22, Math.min(0.78, Number(tcOrb.land_y ?? 0.435))) - 115 * S);
+      const orbR = 38 * S;
+
       ctx.save();
-      ctx.globalAlpha = this._bannerAlpha;
-      const fontSize = Math.round(Math.max(28, Math.min(48, this._ch * 0.068)));
-      ctx.font = `700 ${fontSize}px 'Signika', 'Segoe UI', sans-serif`;
+      ctx.globalAlpha = Math.min(1, this._orbPop * 2.5) * this._diceAlpha;
+      ctx.translate(cx, orbY);
+      ctx.scale(popScale, popScale);
+
+      // Bóng mềm dưới quả cầu trắng
+      ctx.save();
+      ctx.shadowColor = "rgba(0, 0, 0, 0.42)";
+      ctx.shadowBlur = 14 * S;
+      ctx.shadowOffsetY = 5 * S;
+      const orbG = ctx.createRadialGradient(-10 * S, -14 * S, 4 * S, 0, 4 * S, orbR * 1.15);
+      orbG.addColorStop(0,    "#ffffff");
+      orbG.addColorStop(0.55, "#f4f6f9");
+      orbG.addColorStop(0.86, "#d4dce6");
+      orbG.addColorStop(1,    "#9aa6b5");
+      ctx.fillStyle = orbG;
+      ctx.beginPath(); ctx.arc(0, 0, orbR, 0, Math.PI * 2); ctx.fill();
+      ctx.restore();
+
+      // Viền xám bạc mảnh
+      ctx.strokeStyle = "rgba(130, 145, 165, 0.78)";
+      ctx.lineWidth = 2 * S;
+      ctx.beginPath(); ctx.arc(0, 0, orbR, 0, Math.PI * 2); ctx.stroke();
+
+      // Vệt bóng kính cong trắng ở nửa trên quả cầu
+      ctx.save();
+      ctx.beginPath(); ctx.arc(0, 0, orbR - 2 * S, 0, Math.PI * 2); ctx.clip();
+      const gl = ctx.createRadialGradient(-6 * S, -orbR * 0.7, 2 * S, 0, -orbR * 0.2, orbR * 0.9);
+      gl.addColorStop(0, "rgba(255,255,255,0.92)");
+      gl.addColorStop(0.5, "rgba(255,255,255,0.35)");
+      gl.addColorStop(1, "rgba(255,255,255,0)");
+      ctx.fillStyle = gl;
+      ctx.beginPath(); ctx.ellipse(0, -orbR * 0.36, orbR * 0.88, orbR * 0.56, 0, 0, Math.PI * 2); ctx.fill();
+      ctx.restore();
+
+      // Số tổng điểm xám than đậm sắc nét
+      ctx.font = `700 ${Math.round(42 * S)}px 'Signika', 'Segoe UI', Arial, sans-serif`;
       ctx.textAlign = "center";
       ctx.textBaseline = "middle";
-      const ty = this._ch * 0.31;
-      ctx.lineWidth = 7;
-      ctx.lineJoin = "round";
-      ctx.strokeStyle = "#4a1e00";
-      ctx.strokeText(this._bannerText, this._cw * 0.5, ty);
-      ctx.fillStyle = this._bannerColor;
-      ctx.fillText(this._bannerText, this._cw * 0.5, ty);
+      ctx.fillStyle = "#262b33";
+      ctx.fillText(String(this._resultData.total), 0, 2 * S);
       ctx.restore();
+
+      // Chữ "THÊM LƯỢT" vàng kem nổi 3D khi ra Đôi
+      if (this._isDouble) {
+        ctx.save();
+        ctx.globalAlpha = Math.min(1, this._orbPop * 2.2) * this._diceAlpha;
+        ctx.translate(cx, orbY + 56 * S);
+        ctx.scale(popScale, popScale);
+        ctx.transform(1, 0, -0.10, 1, 0, 0);
+
+        ctx.font = `700 ${Math.round(40 * S)}px 'Signika', 'Segoe UI', Arial, sans-serif`;
+        ctx.textAlign = "center";
+        ctx.textBaseline = "middle";
+        ctx.lineJoin = "round";
+
+        ctx.lineWidth = 10 * S;
+        ctx.strokeStyle = "rgba(62, 34, 0, 0.85)";
+        ctx.strokeText("THÊM LƯỢT", 0, 3 * S);
+
+        ctx.lineWidth = 7 * S;
+        ctx.strokeStyle = "#7a4a00";
+        ctx.strokeText("THÊM LƯỢT", 0, 0);
+
+        const tg = ctx.createLinearGradient(0, -22 * S, 0, 20 * S);
+        tg.addColorStop(0,    "#ffffff");
+        tg.addColorStop(0.32, "#fff7a8");
+        tg.addColorStop(0.68, "#ffd426");
+        tg.addColorStop(1,    "#f59e0b");
+        ctx.fillStyle = tg;
+        ctx.fillText("THÊM LƯỢT", 0, 0);
+        ctx.restore();
+      }
     }
   }
 
@@ -823,7 +1018,7 @@ export default class PowerDiceSystem {
   //  DRAW 3D ROUNDED MARBLE DIE (Isometric Top-Down Aligned)
   // ─────────────────────────────────────────────
   _drawRounded3DDie(ctx, cx, cy, radius, d) {
-    const s = DICE_SKINS[this.skinKey] || DICE_SKINS.ruby;
+    const s = this._skinPalette || DICE_SKINS[this.skinKey] || DICE_SKINS.ruby;
     const fov = 5.4;
     const coreR = radius * 0.78;
     const bevelW = radius * 0.48;
@@ -1001,13 +1196,13 @@ export default class PowerDiceSystem {
     ctx.lineWidth = 2.5 * S;
     ctx.stroke();
 
+    const tc = this.themeConfig || DEFAULT_DICE_CONFIG;
     if (this.chargeLevel > 0.01) {
       const fillEnd = startA + (endA - startA) * this.chargeLevel;
       const fillGrad = ctx.createLinearGradient(bx - arcR, arcCy - arcR, bx + arcR, arcCy - arcR);
-      fillGrad.addColorStop(0, "#34d399");
-      fillGrad.addColorStop(0.45, "#facc15");
-      fillGrad.addColorStop(0.80, "#fb923c");
-      fillGrad.addColorStop(1, "#f43f5e");
+      fillGrad.addColorStop(0,    tc.arc_color_start || "#34d399");
+      fillGrad.addColorStop(0.50, tc.arc_color_mid   || "#facc15");
+      fillGrad.addColorStop(1,    tc.arc_color_end   || "#f43f5e");
 
       ctx.save();
       ctx.lineCap = "round";
@@ -1015,7 +1210,7 @@ export default class PowerDiceSystem {
       ctx.arc(bx, arcCy, arcR, startA, fillEnd);
       ctx.strokeStyle = fillGrad;
       ctx.lineWidth = (halfT * 2) - 1.4 * S;
-      ctx.shadowColor = this.chargeLevel > 0.72 ? "rgba(244,63,94,0.55)" : "rgba(52,211,153,0.45)";
+      ctx.shadowColor = this.chargeLevel > 0.72 ? (tc.arc_color_end || "#f43f5e") : (tc.arc_color_start || "#34d399");
       ctx.shadowBlur = 8 * S;
       ctx.stroke();
 
@@ -1103,15 +1298,21 @@ export default class PowerDiceSystem {
     ctx.beginPath(); ctx.ellipse(0, 3.5 * S, capRx + 9 * S, capRy + 8 * S, 0, 0, Math.PI * 2); ctx.fill();
     ctx.restore();
 
-    // Thân trụ nút vàng 3D
+    // Thân trụ nút 3D theo bảng màu Admin tùy chỉnh
+    const btnTop = tc.btn_color_top || "#fff799";
+    const btnMid = tc.btn_color_mid || "#ffd426";
+    const btnBot = tc.btn_color_bot || "#cc7400";
+    const btnDeep = darkenHex(btnBot, 0.72);
+    const btnEmboss = darkenHex(btnBot, 0.85);
+
     const capY = 1.5 * S - pushDepth;
     const sideG = ctx.createLinearGradient(-capRx, 0, capRx, 0);
-    sideG.addColorStop(0,    "#a14d00");
-    sideG.addColorStop(0.18, "#f59e0b");
-    sideG.addColorStop(0.45, "#fbbf24");
-    sideG.addColorStop(0.72, "#d97706");
-    sideG.addColorStop(0.90, "#f59e0b");
-    sideG.addColorStop(1,    "#8c3f00");
+    sideG.addColorStop(0,    btnDeep);
+    sideG.addColorStop(0.18, btnBot);
+    sideG.addColorStop(0.45, btnMid);
+    sideG.addColorStop(0.72, btnBot);
+    sideG.addColorStop(0.90, btnMid);
+    sideG.addColorStop(1,    btnDeep);
     ctx.fillStyle = sideG;
     ctx.beginPath();
     ctx.ellipse(0, 1.5 * S, capRx, capRy, 0, 0, Math.PI);
@@ -1121,19 +1322,19 @@ export default class PowerDiceSystem {
     ctx.fill();
 
     ctx.save();
-    ctx.strokeStyle = "rgba(65, 28, 0, 0.55)";
+    ctx.strokeStyle = "rgba(35, 18, 0, 0.50)";
     ctx.lineWidth = 2.2 * S;
     ctx.beginPath();
     ctx.ellipse(0, 1.5 * S, capRx, capRy, 0, 0.08 * Math.PI, 0.92 * Math.PI);
     ctx.stroke();
     ctx.restore();
 
-    // Mặt trên nút vàng 3D
+    // Mặt trên nút 3D
     const topG = ctx.createRadialGradient(-8 * S, capY - 14 * S, 4 * S, 0, capY + 2 * S, capRx * 1.12);
-    topG.addColorStop(0,    "#fff799");
-    topG.addColorStop(0.42, "#ffd426");
-    topG.addColorStop(0.82, "#f5a000");
-    topG.addColorStop(1,    "#cc7400");
+    topG.addColorStop(0,    btnTop);
+    topG.addColorStop(0.45, btnMid);
+    topG.addColorStop(0.86, btnBot);
+    topG.addColorStop(1,    btnDeep);
     ctx.fillStyle = topG;
     ctx.beginPath(); ctx.ellipse(0, capY, capRx, capRy, 0, 0, Math.PI * 2); ctx.fill();
 
@@ -1141,9 +1342,11 @@ export default class PowerDiceSystem {
     ctx.strokeStyle = "rgba(255, 255, 255, 0.35)";
     ctx.lineWidth = 1.2 * S;
     ctx.beginPath(); ctx.ellipse(0, capY + 1.4 * S, capRx * 0.80, capRy * 0.78, 0, 0, Math.PI * 2); ctx.stroke();
-    ctx.strokeStyle = "rgba(160, 88, 0, 0.42)";
+    ctx.strokeStyle = btnEmboss;
+    ctx.globalAlpha *= 0.45;
     ctx.lineWidth = 1.3 * S;
     ctx.beginPath(); ctx.ellipse(0, capY + 0.2 * S, capRx * 0.80, capRy * 0.78, 0, 0, Math.PI * 2); ctx.stroke();
+    ctx.globalAlpha = this._btnAlpha || 1;
 
     // Lớp phủ bóng kính mềm (soft glossy reflection) nửa trên + phản sáng ấm mép dưới
     ctx.save();
@@ -1195,9 +1398,9 @@ export default class PowerDiceSystem {
       ctx.fillStyle = fill;
       ctx.fill();
     };
-    fillTriFace([vTop, vTR, vC, vTL],   "rgba(255, 249, 175, 0.72)");
-    fillTriFace([vTL,  vC,  vBot, vBL], "rgba(245, 190, 32, 0.48)");
-    fillTriFace([vC,   vTR, vBR, vBot], "rgba(218, 146, 8, 0.45)");
+    fillTriFace([vTop, vTR, vC, vTL],   "rgba(255, 255, 255, 0.48)");
+    fillTriFace([vTL,  vC,  vBot, vBL], "rgba(255, 255, 255, 0.16)");
+    fillTriFace([vC,   vTR, vBR, vBot], "rgba(0, 0, 0, 0.12)");
 
     const strokeYCrease = (offsetY, color, lw) => {
       ctx.save();
@@ -1213,11 +1416,11 @@ export default class PowerDiceSystem {
       ctx.restore();
     };
     strokeYCrease(1.2 * S, "rgba(255, 255, 255, 0.52)", 1.6 * S);
-    strokeYCrease(0,       "rgba(184, 107, 0, 0.78)",   1.55 * S);
+    strokeYCrease(0,       btnEmboss,                   1.55 * S);
     ctx.restore();
 
     traceRoundedPoly(outerHex, 0.24);
-    ctx.strokeStyle = "rgba(184, 107, 0, 0.84)";
+    ctx.strokeStyle = btnEmboss;
     ctx.lineWidth = 1.75 * S;
     ctx.lineJoin = "round";
     ctx.stroke();
@@ -1225,7 +1428,7 @@ export default class PowerDiceSystem {
     const drawEmbossedPip = (px, py, rx, ry, rot) => {
       ctx.fillStyle = "rgba(255, 255, 255, 0.62)";
       ctx.beginPath(); ctx.ellipse(px * S, (py + 1.2) * S, rx * S, ry * S, rot, 0, Math.PI * 2); ctx.fill();
-      ctx.fillStyle = "#b86b00";
+      ctx.fillStyle = btnEmboss;
       ctx.beginPath(); ctx.ellipse(px * S, py * S, rx * S, ry * S, rot, 0, Math.PI * 2); ctx.fill();
     };
 
@@ -1250,6 +1453,10 @@ export default class PowerDiceSystem {
 
     const sc = this.scene;
     if (sc?.events) sc.events.off("update", this._update, this);
+    if (sc?.socket && this._onDiceCfgSocket) {
+      sc.socket.off("dice:config_updated", this._onDiceCfgSocket);
+      this._onDiceCfgSocket = null;
+    }
     if (sc?.input?.keyboard) {
       if (this._kbDown) sc.input.keyboard.off("keydown-SPACE", this._kbDown);
       if (this._kbUp) sc.input.keyboard.off("keyup-SPACE", this._kbUp);
@@ -1257,6 +1464,10 @@ export default class PowerDiceSystem {
     if (this._hitZone) {
       try { this._hitZone.destroy(); } catch {}
       this._hitZone = null;
+    }
+    if (this._boardDimRect) {
+      try { this._boardDimRect.destroy(); } catch {}
+      this._boardDimRect = null;
     }
     if (this._resizeObs) {
       try { this._resizeObs.disconnect(); } catch {}
@@ -1271,4 +1482,303 @@ export default class PowerDiceSystem {
       this._ctx = null;
     }
   }
+}
+
+/**
+ * Live Interactive Preview Engine cho Admin Studio (Sub-tab 11: Xúc Xắc 3D & Nút Tung)
+ * Dùng chung 100% hàm vẽ khối 3D & nút bấm với PowerDiceSystem trong trận thật.
+ */
+export function createDiceStudioPreview(canvas, initialConfig = {}, { onPickLanding = null } = {}) {
+  const ctx = canvas.getContext("2d");
+  const dummy = new PowerDiceSystem(null);
+  dummy.applyDiceConfig({ ...DEFAULT_DICE_CONFIG, ...initialConfig });
+  dummy._btnAlpha = 1;
+  dummy._pushAnim = 1;
+  dummy._phase = "ready";
+
+  let W = 720, H = 405;
+  let rafId = null;
+  let destroyed = false;
+  let holding = false;
+  let editPlacement = false;
+  let dragMode = null; // "center" | "v1" | "v2" | null
+  let lastTs = performance.now();
+
+  function resize(w, h) {
+    W = Math.max(320, Math.round(w || 720));
+    H = Math.max(180, Math.round(h || 405));
+    const dpr = Math.min(window.devicePixelRatio || 1, 1.5);
+    canvas.width = Math.round(W * dpr);
+    canvas.height = Math.round(H * dpr);
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    dummy._cw = W;
+    dummy._ch = H;
+  }
+
+  function getLayoutPoints() {
+    const tc = dummy.themeConfig || DEFAULT_DICE_CONFIG;
+    const S = Math.max(0.7, Math.min(1.2, Math.min(W / 1128, H / 636)));
+    const lx = W * Math.max(0.18, Math.min(0.82, Number(tc.land_x ?? 0.508)));
+    const ly = H * Math.max(0.22, Math.min(0.78, Number(tc.land_y ?? 0.435)));
+    const d1dx = Number.isFinite(Number(tc.die1_dx)) ? Number(tc.die1_dx) : -36;
+    const d1dy = Number.isFinite(Number(tc.die1_dy)) ? Number(tc.die1_dy) : -18;
+    const d2dx = Number.isFinite(Number(tc.die2_dx)) ? Number(tc.die2_dx) : 36;
+    const d2dy = Number.isFinite(Number(tc.die2_dy)) ? Number(tc.die2_dy) : 18;
+    return {
+      S, lx, ly,
+      v1x: lx + d1dx * S, v1y: ly + d1dy * S,
+      v2x: lx + d2dx * S, v2y: ly + d2dy * S,
+    };
+  }
+
+  function updateDragFromEvent(e) {
+    const rect = canvas.getBoundingClientRect();
+    if (!rect.width || !rect.height) return;
+    const px = (e.clientX - rect.left) * (W / rect.width);
+    const py = (e.clientY - rect.top) * (H / rect.height);
+    const { S, lx, ly } = getLayoutPoints();
+
+    if (dragMode === "v1") {
+      const die1_dx = Math.max(-180, Math.min(180, Math.round((px - lx) / S)));
+      const die1_dy = Math.max(-140, Math.min(140, Math.round((py - ly) / S)));
+      dummy.applyDiceConfig({ ...dummy.themeConfig, die1_dx, die1_dy });
+      onPickLanding?.({ die1_dx, die1_dy });
+    } else if (dragMode === "v2") {
+      const die2_dx = Math.max(-180, Math.min(180, Math.round((px - lx) / S)));
+      const die2_dy = Math.max(-140, Math.min(140, Math.round((py - ly) / S)));
+      dummy.applyDiceConfig({ ...dummy.themeConfig, die2_dx, die2_dy });
+      onPickLanding?.({ die2_dx, die2_dy });
+    } else {
+      const land_x = Number(Math.max(0.18, Math.min(0.82, px / W)).toFixed(3));
+      const land_y = Number(Math.max(0.22, Math.min(0.78, py / H)).toFixed(3));
+      dummy.applyDiceConfig({ ...dummy.themeConfig, land_x, land_y });
+      onPickLanding?.({ land_x, land_y });
+    }
+  }
+
+  function testRoll(forceDouble = false) {
+    holding = false;
+    dragMode = null;
+    const d1 = forceDouble ? 6 : (1 + Math.floor(Math.random() * 6));
+    const d2 = forceDouble ? 6 : (1 + Math.floor(Math.random() * 6));
+    dummy._launchDiceFromTopRight(Math.max(0.45, dummy.chargeLevel || 0.7), d1, d2);
+    dummy._resultData = { d1, d2, total: d1 + d2 };
+    dummy._isDouble = (d1 === d2);
+    dummy._orbPop = 0;
+  }
+
+  const onDown = (e) => {
+    e.preventDefault();
+    if (editPlacement) {
+      const rect = canvas.getBoundingClientRect();
+      const px = (e.clientX - rect.left) * (W / rect.width);
+      const py = (e.clientY - rect.top) * (H / rect.height);
+      const { v1x, v1y, v2x, v2y } = getLayoutPoints();
+      const distV1 = Math.hypot(px - v1x, py - v1y);
+      const distV2 = Math.hypot(px - v2x, py - v2y);
+      if (distV1 <= 26 && distV1 <= distV2) dragMode = "v1";
+      else if (distV2 <= 26) dragMode = "v2";
+      else dragMode = "center";
+      updateDragFromEvent(e);
+      return;
+    }
+    if (dummy._phase === "ready") {
+      holding = true;
+      dummy._phase = "charging";
+      dummy.chargeLevel = 0.08;
+      dummy.chargeDir = 1;
+    }
+  };
+  const onMove = (e) => {
+    if (editPlacement && dragMode) {
+      updateDragFromEvent(e);
+    }
+  };
+  const onUp = () => {
+    if (dragMode) {
+      dragMode = null;
+      return;
+    }
+    if (holding && dummy._phase === "charging") {
+      holding = false;
+      testRoll(false);
+    }
+  };
+
+  canvas.addEventListener("pointerdown", onDown);
+  window.addEventListener("pointermove", onMove);
+  window.addEventListener("pointerup", onUp);
+
+  function drawPlacementOverlay(ts) {
+    const tc = dummy.themeConfig || DEFAULT_DICE_CONFIG;
+    const { S, lx, ly, v1x, v1y, v2x, v2y } = getLayoutPoints();
+
+    const dirDef = DICE_THROW_DIRS.find(x => x.id === tc.throw_dir) || DICE_THROW_DIRS[0];
+    const sx = W * ((dirDef.s1[0] + dirDef.s2[0]) * 0.5);
+    const sy = H * ((dirDef.s1[1] + dirDef.s2[1]) * 0.5);
+    const ctrlX = (sx + lx) * 0.5;
+    const ctrlY = Math.min(sy, ly) - 55 * S;
+
+    ctx.save();
+    // 1) Mũi tên đường bay cong nét đứt từ hướng tung -> điểm rơi chung
+    ctx.setLineDash([8, 6]);
+    ctx.lineDashOffset = -(ts * 0.035);
+    ctx.strokeStyle = "rgba(56, 189, 248, 0.92)";
+    ctx.lineWidth = 2.6;
+    ctx.beginPath();
+    ctx.moveTo(sx, sy);
+    ctx.quadraticCurveTo(ctrlX, ctrlY, lx, ly);
+    ctx.stroke();
+    ctx.setLineDash([]);
+
+    // Điểm xuất phát
+    ctx.fillStyle = "#38bdf8";
+    ctx.beginPath(); ctx.arc(sx, sy, 6, 0, Math.PI * 2); ctx.fill();
+    ctx.font = "700 11px 'Signika', sans-serif";
+    ctx.textAlign = sx > W * 0.5 ? "right" : "left";
+    ctx.fillStyle = "#e0f2fe";
+    ctx.fillText(`Hướng: ${dirDef.label}`, sx + (sx > W * 0.5 ? -10 : 10), sy + 4);
+
+    // Đường nối mảnh từ tâm chung tới V1 & V2
+    ctx.strokeStyle = "rgba(255, 255, 255, 0.35)";
+    ctx.lineWidth = 1.2;
+    ctx.beginPath();
+    ctx.moveTo(lx, ly); ctx.lineTo(v1x, v1y);
+    ctx.moveTo(lx, ly); ctx.lineTo(v2x, v2y);
+    ctx.stroke();
+
+    // 2) Vẽ trực tiếp 2 viên xúc xắc 3D đúng kích thước thật (dice_scale) tại V1 & V2 để căn chỉnh siêu trực quan!
+    const diceScale = Math.max(0.65, Math.min(1.6, Number(tc.dice_scale ?? 1.0)));
+    const previewR = Math.max(17, Math.min(23, Math.round(Math.min(W, H) * 0.034))) * diceScale;
+    const drawDieHandle = (x, y, tag, strokeCol, active, faceRx, faceRy, isoRx, isoRy, isoRz) => {
+      ctx.save();
+      ctx.globalAlpha = active ? 0.96 : 0.85;
+      dummy._drawRounded3DDie(ctx, x, y, previewR, { faceRx, faceRy, isoRx, isoRy, isoRz, curSpinX: 0, curSpinY: 0, curSpinZ: 0 });
+      ctx.restore();
+
+      ctx.save();
+      ctx.strokeStyle = strokeCol;
+      ctx.lineWidth = active ? 2.6 : 1.6;
+      ctx.setLineDash(active ? [] : [4, 3]);
+      ctx.beginPath(); ctx.arc(x, y, previewR * 1.38, 0, Math.PI * 2); ctx.stroke();
+      ctx.setLineDash([]);
+
+      // Badge V1 / V2 nhỏ phía trên
+      ctx.fillStyle = "rgba(6, 14, 28, 0.85)";
+      ctx.strokeStyle = strokeCol;
+      ctx.lineWidth = 1.2;
+      ctx.beginPath();
+      if (ctx.roundRect) ctx.roundRect(x - 13, y - previewR * 1.38 - 17, 26, 16, 4);
+      else ctx.rect(x - 13, y - previewR * 1.38 - 17, 26, 16);
+      ctx.fill(); ctx.stroke();
+      ctx.font = "700 10.5px 'Signika', sans-serif";
+      ctx.textAlign = "center"; ctx.textBaseline = "middle";
+      ctx.fillStyle = strokeCol;
+      ctx.fillText(tag, x, y - previewR * 1.38 - 9);
+      ctx.restore();
+    };
+    drawDieHandle(v1x, v1y, "V1", "#fde047", dragMode === "v1", Math.PI, 0, 0.92, 0.34, -0.22);
+    drawDieHandle(v2x, v2y, "V2", "#38bdf8", dragMode === "v2", 0, 0, 0.90, 0.26, -0.16);
+
+    // 3) Tâm chung (+) để kéo cả 2 viên cùng lúc
+    ctx.strokeStyle = "#ffffff";
+    ctx.lineWidth = 1.8;
+    ctx.beginPath();
+    ctx.moveTo(lx - 11, ly); ctx.lineTo(lx + 11, ly);
+    ctx.moveTo(lx, ly - 11); ctx.lineTo(lx, ly + 11);
+    ctx.stroke();
+    ctx.fillStyle = "#22c55e";
+    ctx.beginPath(); ctx.arc(lx, ly, 5, 0, Math.PI * 2); ctx.fill();
+
+    // Nhãn hướng dẫn ngắn gọn góc trên trái
+    const coordLabel = `Kéo V1 / V2 để chỉnh từng viên • Kéo nền/tâm (+) để dời cả 2 viên`;
+    ctx.font = "700 11.5px 'Signika', sans-serif";
+    const tw = ctx.measureText(coordLabel).width + 18;
+    ctx.fillStyle = "rgba(6, 14, 28, 0.86)";
+    ctx.strokeStyle = "rgba(56, 189, 248, 0.65)";
+    ctx.lineWidth = 1.2;
+    ctx.beginPath();
+    if (ctx.roundRect) ctx.roundRect(10, 10, tw, 24, 6); else ctx.rect(10, 10, tw, 24);
+    ctx.fill(); ctx.stroke();
+    ctx.fillStyle = "#e0f2fe";
+    ctx.textAlign = "left"; ctx.textBaseline = "middle";
+    ctx.fillText(coordLabel, 19, 22);
+    ctx.restore();
+  }
+
+  function loop(ts) {
+    if (destroyed) return;
+    rafId = requestAnimationFrame(loop);
+    const dt = Math.min(0.05, (ts - lastTs) / 1000);
+    lastTs = ts;
+
+    ctx.clearRect(0, 0, W, H);
+
+    // Chế độ chỉnh điểm rơi trên bản đồ -> hiển thị map sáng rõ + tâm ngắm & mũi tên đường bay
+    if (editPlacement && (dummy._phase === "ready" || dummy._phase === "charging")) {
+      drawPlacementOverlay(ts);
+      return;
+    }
+
+    // Nền tối dịu giống trong trận khi hiện nút
+    const targetDim = (dummy._phase === "ready" || dummy._phase === "charging") ? 0.36 : 0;
+    dummy._dimAlpha += (targetDim - dummy._dimAlpha) * Math.min(1, dt * 8);
+    if (dummy._dimAlpha > 0.005) {
+      ctx.fillStyle = `rgba(6, 12, 24, ${dummy._dimAlpha.toFixed(3)})`;
+      ctx.fillRect(0, 0, W, H);
+    }
+
+    if (dummy._phase === "ready" || dummy._phase === "charging") {
+      const targetPush = dummy._phase === "charging" ? 0 : 1;
+      dummy._pushAnim += (targetPush - dummy._pushAnim) * Math.min(1, dt * 18);
+      if (dummy._phase === "charging") {
+        dummy.chargeLevel += dummy.chargeDir * dt * 1.35;
+        if (dummy.chargeLevel >= 1) { dummy.chargeLevel = 1; dummy.chargeDir = -1; }
+        if (dummy.chargeLevel <= 0.06) { dummy.chargeLevel = 0.06; dummy.chargeDir = 1; }
+      } else {
+        dummy.chargeLevel += (0.62 - dummy.chargeLevel) * Math.min(1, dt * 4);
+      }
+
+      const diceScale = Math.max(0.65, Math.min(1.6, Number(dummy.themeConfig?.dice_scale ?? 1.0)));
+      const idleR = Math.max(18, Math.min(26, Math.round(Math.min(W, H) * 0.056))) * diceScale;
+      const dLeft = { faceRx: 0, faceRy: 0, isoRx: 0.72, isoRy: 0.45, isoRz: -0.15, curSpinX: Math.sin(ts * 0.0012) * 0.25, curSpinY: ts * 0.0007, curSpinZ: 0 };
+      const dRight = { faceRx: Math.PI / 2, faceRy: 0, isoRx: 0.72, isoRy: -0.45, isoRz: 0.15, curSpinX: Math.cos(ts * 0.0012) * 0.25, curSpinY: -ts * 0.0007, curSpinZ: 0 };
+      dummy._drawRounded3DDie(ctx, W * 0.20, H * 0.56, idleR, dLeft);
+      dummy._drawRounded3DDie(ctx, W * 0.80, H * 0.56, idleR, dRight);
+
+      dummy._drawArcadeButtonAndArc(ctx, W * 0.5, H * 0.58);
+      return;
+    }
+
+    dummy._ctx = ctx;
+    dummy._update(ts, dt * 1000);
+    if (dummy._phase === "idle") {
+      dummy._phase = "ready";
+      dummy._btnAlpha = 1;
+      dummy._pushAnim = 1;
+      dummy.chargeLevel = 0.62;
+    }
+  }
+
+  resize(canvas.clientWidth || 720, canvas.clientHeight || 405);
+  rafId = requestAnimationFrame(loop);
+
+  return {
+    resize,
+    setConfig(cfg) {
+      dummy.applyDiceConfig(cfg);
+    },
+    setEditPlacement(on) {
+      editPlacement = Boolean(on);
+      canvas.style.cursor = editPlacement ? "crosshair" : "pointer";
+    },
+    testRoll,
+    destroy() {
+      destroyed = true;
+      if (rafId) cancelAnimationFrame(rafId);
+      canvas.removeEventListener("pointerdown", onDown);
+      window.removeEventListener("pointermove", onMove);
+      window.removeEventListener("pointerup", onUp);
+    },
+  };
 }
