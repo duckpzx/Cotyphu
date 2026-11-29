@@ -26,8 +26,7 @@ function injectStylesOnce() {
       position: fixed;
       inset: 0;
       z-index: 99999;
-      background: rgba(12, 10, 8, 0.62);
-      backdrop-filter: blur(4px);
+      background: rgba(0, 0, 0, 0.52);
       display: flex;
       align-items: center;
       justify-content: center;
@@ -45,62 +44,75 @@ function injectStylesOnce() {
       to   { transform: scale(1); opacity: 1; }
     }
 
-    /* Khung giấy kem vàng chuẩn Tạo Phòng */
+    /* Khung ngoài nền kem có đường chỉ khâu nét đứt */
     .topup-panel {
       position: relative;
       width: 680px;
       max-width: 96vw;
-      background: linear-gradient(180deg, #faf1d6 0%, #f5e6be 55%, #edd9a3 100%);
-      border: 3.5px solid #ffffff;
-      border-radius: 22px;
-      box-shadow: 0 18px 48px rgba(0, 0, 0, 0.52), 0 0 0 2px rgba(154, 106, 26, 0.45);
+      background: linear-gradient(180deg, #f3ecd4 0%, #e7dec0 55%, #dcd0ae 100%);
+      border: 3px solid #ffffff;
+      border-radius: 20px;
+      box-shadow: 0 18px 46px rgba(0, 0, 0, 0.55), 0 0 0 2px rgba(130, 112, 74, 0.45);
       padding: 32px 22px 20px;
       box-sizing: border-box;
-      color: #4a2400;
+      color: #162a30;
       animation: topupPopIn 0.2s cubic-bezier(0.22, 1, 0.36, 1);
     }
-    /* Viền đứt nét vàng bên trong */
+    /* Đường chỉ khâu nét đứt bên trong khung kem */
     .topup-panel::before {
       content: "";
       position: absolute;
-      inset: 9px;
-      border: 1.8px dashed rgba(184, 146, 46, 0.55);
-      border-radius: 15px;
+      inset: 8px;
+      border: 1.8px dashed rgba(154, 130, 82, 0.72);
+      border-radius: 14px;
       pointer-events: none;
     }
 
-    /* Thanh tiêu đề pill vàng nổi lên trên mép */
+    /* Header: 3 lớp chi tiết — gradient xanh ngọc + sao mờ + dải bóng cong + viền trong phát sáng + viền vàng đồng */
     .topup-header-pill {
       position: absolute;
-      top: -24px;
+      top: -26px;
       left: 50%;
       transform: translateX(-50%);
-      min-width: 240px;
+      min-width: 300px;
       height: 46px;
-      padding: 0 28px;
+      padding: 0 36px;
       display: flex;
       align-items: center;
       justify-content: center;
-      background: linear-gradient(180deg, #f3c44d 0%, #d89b24 55%, #b57714 100%);
-      border: 2.5px solid #8a5610;
-      border-radius: 24px;
-      box-shadow: 0 5px 12px rgba(0, 0, 0, 0.28), inset 0 2px 1px rgba(255, 255, 255, 0.5);
-      font-size: 20px;
-      font-weight: 800;
-      letter-spacing: 0.5px;
-      color: #4a2000;
-      text-shadow: 0 1px 0 rgba(255, 245, 200, 0.75);
+      overflow: hidden;
+      background-color: #00899c;
+      background-image:
+        url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='300' height='46' viewBox='0 0 300 46'%3E%3Cg fill='%23aefbff' fill-opacity='0.22'%3E%3Cpolygon points='28,12 31,19 39,19 33,24 35,31 28,27 21,31 23,24 17,19 25,19'/%3E%3Cpolygon points='56,8 58,13 63,13 59,16 60,21 56,18 52,21 53,16 49,13 54,13'/%3E%3Cpolygon points='78,24 79.5,27.5 83,27.5 80,29.5 81,33 78,31 75,33 76,29.5 73,27.5 76.5,27.5'/%3E%3Cpolygon points='248,10 251,17 259,17 253,22 255,29 248,25 241,29 243,22 237,17 245,17'/%3E%3Cpolygon points='274,22 276,26.5 281,26.5 277,29.5 278.5,34 274,31.2 269.5,34 271,29.5 267,26.5 272,26.5'/%3E%3Cpolygon points='222,26 223.5,29.5 227,29.5 224,31.5 225,35 222,33 219,35 220,31.5 217,29.5 220.5,29.5'/%3E%3C/g%3E%3C/svg%3E"),
+        linear-gradient(180deg, #19d4e6 0%, #09b3c4 52%, #00899c 100%);
+      background-repeat: no-repeat, no-repeat;
+      background-size: 100% 100%, 100% 100%;
+      border: 2px solid #cfa346;
+      border-radius: 16px 16px 6px 6px;
+      box-shadow:
+        0 4px 12px rgba(0, 0, 0, 0.32),
+        inset 0 2px 2px rgba(255, 255, 255, 0.78),
+        inset 0 0 6px rgba(175, 252, 255, 0.45);
+      font-size: 21px;
+      font-weight: 700;
+      letter-spacing: 0.7px;
+      color: #03424a;
+      text-shadow:
+        0 0 2px rgba(185, 252, 255, 0.9),
+        0 1px 0 rgba(210, 255, 255, 0.75),
+        0 -1px 0 rgba(160, 245, 255, 0.55);
       user-select: none;
     }
+    /* Dải bóng sáng cong ở nửa trên (glossy highlight) */
     .topup-header-pill::after {
       content: "";
       position: absolute;
-      top: 4px;
-      left: 14px;
-      right: 14px;
-      height: 14px;
-      border-radius: 10px;
-      background: linear-gradient(180deg, rgba(255,255,255,0.45), rgba(255,255,255,0));
+      top: 2px;
+      left: 6px;
+      right: 6px;
+      height: 52%;
+      border-radius: 12px 12px 50% 50% / 10px 10px 100% 100%;
+      background: linear-gradient(180deg, rgba(255, 255, 255, 0.48) 0%, rgba(255, 255, 255, 0.14) 75%, rgba(255, 255, 255, 0) 100%);
       pointer-events: none;
     }
 
@@ -134,91 +146,148 @@ function injectStylesOnce() {
       filter: drop-shadow(0 5px 10px rgba(0, 0, 0, 0.45)) brightness(1.06);
     }
 
-    /* Khung chọn mệnh giá (style Mức cược của Tạo Phòng) */
+    /* Khung nội dung bên trong: nền xám xanh ngọc (#b7c7c9) tạo khối nổi */
     .topup-amount-box {
       position: relative;
       z-index: 2;
-      background: rgba(255, 250, 234, 0.82);
-      border: 1.5px solid rgba(196, 154, 58, 0.45);
-      border-radius: 14px;
-      padding: 10px 14px;
+      background: linear-gradient(180deg, #e9f0ec 0%, #c8d6d8 22%, #b7c7c9 100%);
+      border: 1.5px solid rgba(255, 255, 255, 0.85);
+      border-radius: 13px;
+      padding: 10px 14px 12px;
       margin-bottom: 12px;
+      box-shadow: 0 4px 10px rgba(24, 52, 58, 0.22), inset 0 1px 0 rgba(255, 255, 255, 0.9);
     }
     .topup-amount-top {
       display: flex;
       align-items: center;
       justify-content: space-between;
       gap: 10px;
-      margin-bottom: 8px;
+      margin-bottom: 9px;
       flex-wrap: wrap;
     }
+    /* Tiêu đề mục: chữ vàng tươi viền nâu đồng tròn mượt (không dùng text-stroke/transparent fill) */
     .topup-amount-label {
-      font-size: 13px;
-      font-weight: 800;
-      color: #6b3b09;
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      font-size: 17.5px;
+      font-weight: 700;
+      color: #ffe838;
       letter-spacing: 0.2px;
+      text-shadow:
+         0   -1.5px 0 #6e4700,
+         0    1.5px 0 #6e4700,
+        -1.5px 0    0 #6e4700,
+         1.5px 0    0 #6e4700,
+        -1.1px -1.1px 0 #6e4700,
+         1.1px -1.1px 0 #6e4700,
+        -1.1px  1.1px 0 #6e4700,
+         1.1px  1.1px 0 #6e4700,
+         0    2.2px 0 #593800;
+    }
+    .topup-amount-label::before,
+    .topup-amount-label::after {
+      content: "★";
+      font-size: 12px;
+      color: #7d8e91;
+      text-shadow: 0 1px 0 rgba(255, 255, 255, 0.75);
     }
     .topup-ecoin-preview {
       font-size: 13px;
-      font-weight: 800;
-      color: #15803d;
-      background: rgba(34, 197, 94, 0.13);
-      border: 1px solid rgba(34, 197, 94, 0.35);
-      padding: 2px 10px;
+      font-weight: 700;
+      color: #ffffff;
+      background: linear-gradient(180deg, #1fc5d8 0%, #008b9e 100%);
+      border: 1.5px solid #e6bd45;
+      padding: 3px 11px;
       border-radius: 999px;
+      text-shadow: 0 1px 2px rgba(0, 42, 52, 0.75);
+      box-shadow: 0 2px 5px rgba(0, 65, 80, 0.25), inset 0 1px 1px rgba(255, 255, 255, 0.45);
     }
     .topup-pills-row {
       display: flex;
       flex-wrap: wrap;
       gap: 7px;
     }
+    /* Nút mệnh giá 3D bóng: bạc sáng, active xanh cyan bóng */
     .topup-pill {
       position: relative;
       flex: 1 1 auto;
       min-width: 66px;
-      height: 32px;
+      height: 34px;
       padding: 0 11px;
-      border-radius: 999px;
-      border: 1.8px solid #c9a76a;
-      background: linear-gradient(180deg, #f7ebd0 0%, #e5ce9c 100%);
-      color: #5b3108;
+      border-radius: 8px;
+      border: 1.5px solid #96a7ab;
+      background: linear-gradient(180deg, #ffffff 0%, #eef3f5 46%, #d2dce0 54%, #becbd0 100%);
+      color: #163138;
       font-family: inherit;
-      font-size: 13px;
-      font-weight: 800;
+      font-size: 14px;
+      font-weight: 700;
       cursor: pointer;
-      box-shadow: inset 0 2px 1px rgba(255, 255, 255, 0.65), 0 2px 4px rgba(90, 50, 0, 0.12);
-      transition: transform 0.12s ease, filter 0.12s ease;
+      text-shadow: 0 1px 0 rgba(255, 255, 255, 0.85);
+      box-shadow:
+        inset 0 2px 1px rgba(255, 255, 255, 0.9),
+        inset 0 -2px 2px rgba(102, 122, 128, 0.35),
+        0 3px 0 #8a9ba0,
+        0 4px 6px rgba(18, 42, 48, 0.22);
+      transition: transform 0.12s ease, filter 0.12s ease, box-shadow 0.12s ease;
     }
     .topup-pill:hover {
       filter: brightness(1.04);
       transform: translateY(-1px);
     }
     .topup-pill.active {
-      border-color: #0284c7;
-      background: linear-gradient(180deg, #4bd5ff 0%, #0ea5e9 52%, #0284c7 100%);
+      border-color: #006f85;
+      background: linear-gradient(180deg, #5ce6ff 0%, #15bdd9 48%, #0091ad 52%, #007791 100%);
       color: #ffffff;
-      text-shadow: 0 1px 2px rgba(0, 55, 95, 0.55);
-      box-shadow: inset 0 2px 2px rgba(255, 255, 255, 0.55), 0 3px 8px rgba(2, 132, 199, 0.35);
+      text-shadow: 0 1px 2px rgba(0, 48, 66, 0.78);
+      box-shadow:
+        inset 0 2px 2px rgba(255, 255, 255, 0.65),
+        inset 0 -2px 2px rgba(0, 74, 94, 0.45),
+        0 3px 0 #005b6e,
+        0 4px 10px rgba(0, 140, 158, 0.4);
     }
 
-    /* Khung nội dung chính 2 cột (như hình mẫu, phối màu giấy kem vàng) */
+    /* Khung nội dung chính 2 cột: nền xám xanh ngọc (#b7c7c9) tạo khối nổi */
     .topup-main-box {
       position: relative;
       z-index: 2;
-      background: rgba(255, 251, 238, 0.9);
-      border: 1.5px solid rgba(196, 154, 58, 0.5);
-      border-radius: 14px;
+      background: linear-gradient(180deg, #e7efec 0%, #c6d4d6 14%, #b7c7c9 100%);
+      border: 1.5px solid rgba(255, 255, 255, 0.85);
+      border-radius: 13px;
       padding: 12px 16px 14px;
+      box-shadow: 0 4px 12px rgba(24, 52, 58, 0.24), inset 0 1px 0 rgba(255, 255, 255, 0.9);
     }
     .topup-notice {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
       text-align: center;
-      font-size: 12.5px;
-      font-weight: 800;
-      color: #a15c07;
-      letter-spacing: 0.3px;
+      font-size: 15.5px;
+      font-weight: 700;
+      color: #ffe838;
+      letter-spacing: 0.25px;
       margin-bottom: 12px;
       padding-bottom: 8px;
-      border-bottom: 1px dashed rgba(184, 146, 46, 0.45);
+      border-bottom: 1px dashed rgba(88, 112, 118, 0.48);
+      text-shadow:
+         0   -1.4px 0 #6e4700,
+         0    1.4px 0 #6e4700,
+        -1.4px 0    0 #6e4700,
+         1.4px 0    0 #6e4700,
+        -1px  -1px  0 #6e4700,
+         1px  -1px  0 #6e4700,
+        -1px   1px  0 #6e4700,
+         1px   1px  0 #6e4700,
+         0    2px   0 #593800;
+    }
+    .topup-notice::before,
+    .topup-notice::after {
+      content: "★";
+      font-size: 11px;
+      color: #7d8e91;
+      text-shadow: 0 1px 0 rgba(255, 255, 255, 0.75);
+      flex-shrink: 0;
     }
 
     .topup-grid {
@@ -231,24 +300,25 @@ function injectStylesOnce() {
       width: 1px;
       height: 100%;
       min-height: 210px;
-      background: linear-gradient(180deg, transparent, rgba(184, 146, 46, 0.65) 25%, rgba(184, 146, 46, 0.65) 75%, transparent);
+      background: linear-gradient(180deg, transparent, rgba(84, 108, 114, 0.55) 25%, rgba(84, 108, 114, 0.55) 75%, transparent);
     }
 
     /* Cột trái: Thông tin chuyển khoản */
     .topup-info-col {
       display: flex;
       flex-direction: column;
-      gap: 10px;
+      gap: 9px;
     }
     .topup-row {
       display: flex;
       align-items: center;
       justify-content: space-between;
       gap: 10px;
-      padding: 6px 10px;
-      background: rgba(247, 234, 198, 0.55);
-      border: 1px solid rgba(201, 167, 106, 0.45);
-      border-radius: 10px;
+      padding: 7px 10px;
+      background: rgba(132, 152, 156, 0.42);
+      border: 1px solid rgba(92, 114, 118, 0.45);
+      border-radius: 9px;
+      box-shadow: inset 0 1px 3px rgba(32, 54, 60, 0.16);
     }
     .topup-row-left {
       display: flex;
@@ -260,9 +330,18 @@ function injectStylesOnce() {
     .topup-field-label {
       width: 82px;
       flex-shrink: 0;
-      font-size: 13px;
+      font-size: 13.5px;
       font-weight: 700;
-      color: #7c4d14;
+      color: #ffffff;
+      text-shadow:
+         0   -1.2px 0 #26393e,
+         0    1.2px 0 #26393e,
+        -1.2px 0    0 #26393e,
+         1.2px 0    0 #26393e,
+        -0.9px -0.9px 0 #26393e,
+         0.9px -0.9px 0 #26393e,
+        -0.9px  0.9px 0 #26393e,
+         0.9px  0.9px 0 #26393e;
       padding-top: 2px;
     }
     .topup-field-val-wrap {
@@ -272,51 +351,63 @@ function injectStylesOnce() {
     }
     .topup-field-val {
       font-size: 15.5px;
-      font-weight: 800;
-      color: #3f1d00;
+      font-weight: 700;
+      color: #10262b;
       word-break: break-all;
       line-height: 1.2;
     }
     .topup-field-val.amount {
-      color: #c2410c;
-      font-size: 17px;
+      color: #ffe326;
+      font-size: 17.5px;
+      text-shadow:
+         0   -1.3px 0 #4a2600,
+         0    1.3px 0 #4a2600,
+        -1.3px 0    0 #4a2600,
+         1.3px 0    0 #4a2600,
+        -1px  -1px  0 #4a2600,
+         1px  -1px  0 #4a2600,
+        -1px   1px  0 #4a2600,
+         1px   1px  0 #4a2600;
     }
     .topup-field-val.code {
-      color: #15803d;
+      color: #064e3b;
       font-size: 17px;
-      letter-spacing: 0.8px;
+      letter-spacing: 0.6px;
     }
     .topup-field-hint {
-      font-size: 11px;
+      font-size: 11.5px;
       font-weight: 700;
-      color: #dc2626;
+      color: #b91c1c;
       margin-top: 2px;
     }
+    /* Nút copy dạng nút game 3D vàng cam bóng */
     .topup-copy-btn {
       flex-shrink: 0;
       width: 32px;
       height: 32px;
       border-radius: 8px;
-      border: 1.5px solid #c99738;
-      background: linear-gradient(180deg, #fff6db 0%, #edd191 100%);
-      color: #6b3b09;
+      border: 1.5px solid #c97a00;
+      background: linear-gradient(180deg, #ffe34d 0%, #ffb712 52%, #e68a00 100%);
+      color: #4a2200;
       display: flex;
       align-items: center;
       justify-content: center;
       cursor: pointer;
-      transition: transform 0.12s ease, background 0.12s ease;
+      box-shadow: inset 0 2px 1px rgba(255, 255, 255, 0.65), 0 2px 0 #a36100, 0 3px 5px rgba(0, 0, 0, 0.2);
+      transition: transform 0.12s ease, filter 0.12s ease;
     }
     .topup-copy-btn:hover {
       transform: scale(1.06);
-      background: linear-gradient(180deg, #fffbe8 0%, #f5dc9f 100%);
+      filter: brightness(1.06);
     }
     .topup-copy-btn.copied {
-      border-color: #16a34a;
+      border-color: #15803d;
       background: linear-gradient(180deg, #4ade80 0%, #16a34a 100%);
       color: #ffffff;
+      box-shadow: inset 0 2px 1px rgba(255, 255, 255, 0.5), 0 2px 0 #14532d;
     }
 
-    /* Cột phải: Mã QR + Đếm ngược */
+    /* Cột phải: Mã QR + Đếm ngược (giữ lõi trắng tinh để dễ quét) */
     .topup-qr-col {
       display: flex;
       flex-direction: column;
@@ -331,8 +422,8 @@ function injectStylesOnce() {
       padding: 8px;
       background: #ffffff;
       border-radius: 14px;
-      border: 2px solid #d4a438;
-      box-shadow: 0 6px 18px rgba(90, 50, 0, 0.16);
+      border: 2.5px solid #18c5d6;
+      box-shadow: 0 6px 16px rgba(15, 48, 56, 0.28), 0 0 0 2px rgba(255, 255, 255, 0.75);
       display: flex;
       align-items: center;
       justify-content: center;
@@ -347,22 +438,23 @@ function injectStylesOnce() {
     }
     .topup-qr-loading {
       font-size: 13px;
-      font-weight: 700;
-      color: #8a5a18;
+      font-weight: 800;
+      color: #0e5a66;
     }
     .topup-countdown {
       margin-top: 9px;
       font-size: 12.5px;
-      font-weight: 800;
-      color: #dc2626;
+      font-weight: 900;
+      color: #b91c1c;
+      text-shadow: 0 1px 0 rgba(255, 255, 255, 0.65);
     }
     .topup-status {
       margin-top: 6px;
       font-size: 12px;
-      font-weight: 700;
-      color: #7c4d14;
-      background: rgba(245, 224, 166, 0.7);
-      border: 1px solid rgba(196, 154, 58, 0.45);
+      font-weight: 800;
+      color: #10323a;
+      background: rgba(255, 255, 255, 0.72);
+      border: 1.5px solid rgba(0, 140, 158, 0.45);
       border-radius: 999px;
       padding: 4px 12px;
       display: inline-flex;
@@ -371,26 +463,32 @@ function injectStylesOnce() {
     }
     .topup-status.paid {
       color: #166534;
-      background: rgba(34, 197, 94, 0.18);
-      border-color: rgba(22, 163, 74, 0.5);
+      background: rgba(220, 252, 231, 0.92);
+      border-color: rgba(22, 163, 74, 0.65);
     }
     .topup-status.expired {
       color: #991b1b;
-      background: rgba(239, 68, 68, 0.14);
-      border-color: rgba(220, 38, 38, 0.4);
+      background: rgba(254, 226, 226, 0.92);
+      border-color: rgba(220, 38, 38, 0.55);
     }
+    /* Nút làm mới dạng vàng cam 3D bóng */
     .topup-refresh-btn {
       margin-top: 8px;
-      padding: 6px 16px;
-      border-radius: 999px;
-      border: 1.5px solid #9a5b0c;
-      background: linear-gradient(180deg, #f7b733 0%, #d97706 100%);
+      padding: 7px 18px;
+      border-radius: 8px;
+      border: 1.5px solid #c97a00;
+      background: linear-gradient(180deg, #ffe34d 0%, #ffb712 52%, #e68a00 100%);
       color: #ffffff;
       font-family: inherit;
       font-size: 12.5px;
-      font-weight: 800;
+      font-weight: 900;
+      text-shadow:
+        -1px -1px 0 #7a4200,
+         1px -1px 0 #7a4200,
+        -1px  1px 0 #7a4200,
+         1px  1px 0 #7a4200;
       cursor: pointer;
-      box-shadow: 0 3px 8px rgba(180, 83, 9, 0.3);
+      box-shadow: inset 0 2px 1px rgba(255, 255, 255, 0.65), 0 3px 0 #a36100, 0 4px 8px rgba(0, 0, 0, 0.25);
       display: none;
     }
     .topup-refresh-btn:hover {

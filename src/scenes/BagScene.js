@@ -571,10 +571,24 @@ export default class BagScene extends Phaser.Scene {
             const activeSkinNum = this.selectedSkinNum || currentChar?.active_skin_number || 1;
             const skinLabelMap  = { 1: "Sơ cấp", 2: "Trung cấp", 3: "Cao cấp" };
 
-            push(this.add.text(leftCX, cy, `✦  Trang phục: ${skinLabelMap[activeSkinNum] || `Skin ${activeSkinNum}`}`, {
-                fontFamily: "Signika", fontSize: "13px", color: "#6b3e00", fontStyle: "bold",
-            }).setOrigin(0.5, 0).setDepth(5));
-            cy += 22;
+            // Thanh chỉ số/mô tả con dạng rãnh viên thuốc lõm (#d4b272 + inset shadow)
+            const skinTxt = push(this.add.text(leftCX, cy + 11, `✦  Trang phục: ${skinLabelMap[activeSkinNum] || `Skin ${activeSkinNum}`}`, {
+                fontFamily: "Signika", fontSize: "12.5px", color: "#5a2f00", fontStyle: "bold",
+            }).setOrigin(0.5, 0.5).setDepth(6));
+            const pillW = Math.min(LEFT_W - 44, Math.max(150, skinTxt.width + 26));
+            const pillH = 22;
+            const pillX = leftCX - pillW / 2;
+            const pillY = cy;
+            const pillG = push(this.add.graphics().setDepth(5));
+            pillG.fillStyle(0xffffff, 0.55);
+            pillG.fillRoundedRect(pillX, pillY + 1, pillW, pillH, pillH / 2);
+            pillG.fillStyle(0xd4b272, 1);
+            pillG.fillRoundedRect(pillX, pillY, pillW, pillH, pillH / 2);
+            pillG.fillStyle(0x644114, 0.22);
+            pillG.fillRoundedRect(pillX + 2, pillY + 1, pillW - 4, 4, pillH / 2);
+            pillG.lineStyle(1, 0xa68550, 0.75);
+            pillG.strokeRoundedRect(pillX, pillY, pillW, pillH, pillH / 2);
+            cy += pillH + 8;
 
             if (skill) {
                 const boxH = renderCharSkillBox(this, push, leftCX, cy, LEFT_W - 44, skill);

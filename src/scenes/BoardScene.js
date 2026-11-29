@@ -14,6 +14,7 @@ import { extractEmojiId, showCharacterEmojiBubble } from "../utils/emojiBubble.j
 import { renderAvatarBadge } from "../utils/avatarBadge.js";
 import { drawCreamModalPanel } from "../utils/creamPanel.js";
 import { mountBoardDemoSandbox } from "../utils/boardDemoSandbox.js";
+import { createMatchChatBar } from "../utils/matchChatBar.js";
 import {
   playBoardBuySound, playBoardErrSound, playBoardHunterSound,
   playBoardIncreaseSound, playBoardTeacherSound, playBoardSkillSound,
@@ -6613,6 +6614,14 @@ this.input.keyboard.on("keydown-Y", () => {
 
     this._gameChatBtnObjs = [bgG, icon, label, badgeG, badgeTxt];
 
+    // ── Thanh Chat Dưới Giữa Màn Hình (chuẩn phong cách CPVM) ──────
+    this._matchChatBar?.destroy();
+    this._matchChatBar = createMatchChatBar({
+      socket: this.socket,
+      myUserId: this._myUserId(),
+      containerId: "root-game",
+    });
+
     // ── Lắng nghe chat:game:message liên tục ngay cả khi chưa mở hộp chat ──
     this._gameChatHistory = [];
     this._gameChatUnread = 0;
@@ -6630,6 +6639,7 @@ this.input.keyboard.on("keydown-Y", () => {
         time: data.time,
       });
       if (this._gameChatHistory.length > 200) this._gameChatHistory.shift();
+      this._matchChatBar?.appendMessage(data);
 
       if (!this._gameChatPanelOpen && Number(data.user_id) !== Number(this._myUserId())) {
         this._gameChatUnread = (this._gameChatUnread || 0) + 1;
@@ -6653,6 +6663,7 @@ this.input.keyboard.on("keydown-Y", () => {
       if (!Array.isArray(history)) return;
       if (!this._gameChatHistory?.length) {
         this._gameChatHistory = history.slice(-200);
+        this._matchChatBar?.setHistory(this._gameChatHistory);
       }
     };
 
@@ -7071,6 +7082,8 @@ this.input.keyboard.on("keydown-Y", () => {
     this._gameChatHistory = [];
     this._gameChatUnread = 0;
     this._destroyGameChatPanel();
+    this._matchChatBar?.destroy();
+    this._matchChatBar = null;
     if (this._unsubVoiceHud) { try { this._unsubVoiceHud(); } catch {} this._unsubVoiceHud = null; }
     if (this._unsubVoiceErr) { try { this._unsubVoiceErr(); } catch {} this._unsubVoiceErr = null; }
     voiceChat.leave();

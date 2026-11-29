@@ -1135,9 +1135,12 @@ export default class RoomScene extends Phaser.Scene {
 
     const backBtn = this.add.image(48, 48, "back").setScale(1).setInteractive({ cursor: "pointer" });
     backBtn.on("pointerdown", () => {
+      if (this._activeConfirmDismiss || this._backBtnBusy) return;
+      this._backBtnBusy = true;
       playOutSound(this);
       this.tweens.add({ targets: backBtn, scale: 0.6, duration: 80, yoyo: true });
       this.time.delayedCall(160, () => {
+        this._backBtnBusy = false;
         if (this.isHost) {
           this._showConfirm(
             "Bạn là chủ phòng.\nRời phòng sẽ XÓA phòng này.\nBạn có chắc chắn muốn rời?",
@@ -1738,16 +1741,24 @@ export default class RoomScene extends Phaser.Scene {
 
   // ── Confirm modal ─────────────────────────────────────────────────────
   _showConfirm(message, onConfirm, onCancel = null) {
+    if (this._activeConfirmDismiss) {
+      this._activeConfirmDismiss();
+    }
     const { width, height } = this.scale;
-    const D = 200;
+    const D = 520;
     const bw = 380, bh = 170;
     const bx = width / 2 - bw / 2, by = height / 2 - bh / 2;
     const allObjs = [];
-    const dismiss = () => allObjs.forEach(o => { try { o?.destroy(); } catch(e){} });
+    const dismiss = () => {
+      if (this._activeConfirmDismiss === dismiss) this._activeConfirmDismiss = null;
+      allObjs.forEach(o => { try { o?.destroy(); } catch(e){} });
+    };
+    this._activeConfirmDismiss = dismiss;
 
-    const dim = this.add.graphics().setDepth(D);
-    dim.fillStyle(0x000000, 0.58);
-    dim.fillRect(0, 0, width, height);
+    // Lớp phủ chặn hoàn toàn click xuống nút quay lại / các nút phía sau
+    const dim = this.add.rectangle(width / 2, height / 2, width, height, 0x000000, 0.58)
+      .setDepth(D)
+      .setInteractive();
     allObjs.push(dim);
 
     const box = this.add.graphics().setDepth(D + 1);

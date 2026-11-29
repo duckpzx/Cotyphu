@@ -770,11 +770,19 @@ createTopBar() {
   const menuIcons = [friend, shop, bag, tarot];
 
   menuIcons.forEach(icon => {
+      let glowFx = null;
+
       icon.on('pointerover', () => {
-          icon.setBlendMode(Phaser.BlendModes.ADD);
+          if (icon.postFX && !glowFx) {
+              glowFx = icon.postFX.addGlow(0x66e8ff, 3.6, 0, false, 0.2, 12);
+          }
       });
+
       icon.on('pointerout', () => {
-          icon.setBlendMode(Phaser.BlendModes.NORMAL);
+          if (icon.postFX && glowFx) {
+              icon.postFX.remove(glowFx);
+              glowFx = null;
+          }
       });
   });
 

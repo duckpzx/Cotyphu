@@ -736,56 +736,56 @@ export default class ShopScene extends Phaser.Scene {
             ? findCharSkill(this._charSkills, item.charId || item.id, item.charName || item.name)
             : null;
 
-        let cy = skill ? (infoY + 2) : (infoCY - (28 + 21 + 24 + 20 + 48) / 2);
+        let cy = skill ? (infoY - 4) : (infoCY - (28 + 21 + 24 + 20 + 48) / 2);
 
         // Tên
         push(this.add.text(leftCX, cy, displayName, {
-            fontFamily: "Signika", fontSize: "19px", color: "#5c3300", fontStyle: "bold",
+            fontFamily: "Signika", fontSize: "18px", color: "#5c3300", fontStyle: "bold",
             stroke: "#f5dfa0", strokeThickness: 2,
         }).setOrigin(0.5, 0).setDepth(5));
-        cy += 25;
+        cy += skill ? 21 : 25;
 
         // Divider
         const dg = push(this.add.graphics().setDepth(5));
         dg.lineStyle(1.5, 0xc8a060, 0.6);
-        dg.lineBetween(leftCX - LEFT_W / 2 + 20, cy + 4, leftCX + LEFT_W / 2 - 20, cy + 4);
-        cy += 11;
+        dg.lineBetween(leftCX - LEFT_W / 2 + 20, cy + 3, leftCX + LEFT_W / 2 - 20, cy + 3);
+        cy += skill ? 7 : 11;
 
         // Trạng thái / giá
         if (!isOwned && price > 0) {
             const priceStr = this._formatMoney(price);
-            const iconSize = 26, gap = 6, fontSize = 19;
-            const textW = priceStr.length * 11.5;
+            const iconSize = 24, gap = 6, fontSize = 18;
+            const textW = priceStr.length * 11;
             const totalW = iconSize + gap + textW;
             const startX = leftCX - totalW / 2;
-            push(this.add.image(startX + iconSize / 2, cy + 12, "coin").setDisplaySize(iconSize, iconSize).setDepth(5));
-            push(this.add.text(startX + iconSize + gap, cy + 12, priceStr, {
+            push(this.add.image(startX + iconSize / 2, cy + 10, "coin").setDisplaySize(iconSize, iconSize).setDepth(5));
+            push(this.add.text(startX + iconSize + gap, cy + 10, priceStr, {
                 fontFamily: "Signika", fontSize: fontSize + "px", color: "#f5c842", fontStyle: "bold",
                 stroke: "#5a3000", strokeThickness: 2,
             }).setOrigin(0, 0.5).setDepth(5));
         } else if (!isOwned && price === 0) {
-            push(this.add.text(leftCX, cy + 12, "Miễn phí", {
+            push(this.add.text(leftCX, cy + 10, "Miễn phí", {
                 fontFamily: "Signika", fontSize: "16px", color: "#44bb44", fontStyle: "bold",
             }).setOrigin(0.5, 0.5).setDepth(5));
         } else {
-            push(this.add.text(leftCX, cy + 12,
+            push(this.add.text(leftCX, cy + 10,
                 `✦  ${isActive ? "Đang sử dụng" : "Đã sở hữu"}`, {
                 fontFamily: "Signika", fontSize: "13px",
                 color: isActive ? "#2a8b2a" : "#8b5e1a",
             }).setOrigin(0.5, 0.5).setDepth(5));
         }
-        cy += 26;
+        cy += skill ? 22 : 26;
 
         if (skill) {
-            const boxH = renderCharSkillBox(this, push, leftCX, cy, LEFT_W - 44, skill);
-            cy += boxH + 10;
+            const boxH = renderCharSkillBox(this, push, leftCX, cy, LEFT_W - 40, skill);
+            cy += boxH + 8;
         } else {
             cy += 12;
         }
 
         // Nút pill
-        const btnW = 220, btnH = 44;
-        const btnBY = skill ? Math.min(infoBot - btnH / 2, cy + btnH / 2) : (cy + btnH / 2);
+        const btnW = 216, btnH = skill ? 38 : 44;
+        const btnBY = skill ? Math.max(cy + btnH / 2, Math.min(infoBot - btnH / 2 + 4, cy + btnH / 2)) : (cy + btnH / 2);
         this._buildShopPillBtn(push, leftCX, btnBY, btnW, btnH, item, isOwned, isActive, price);
     }
 

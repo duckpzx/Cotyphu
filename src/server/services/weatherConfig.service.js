@@ -1,7 +1,18 @@
 import db from "../config/db.js";
 import logger from "../utils/logger.js";
 
-const VALID_MODES = new Set(["none", "snow", "peach", "both"]);
+const VALID_MODES = new Set([
+  "none",
+  "snow",
+  "peach",
+  "both",
+  "tet",
+  "national",
+  "midautumn",
+  "womens",
+  "lotus",
+  "teachers",
+]);
 
 let _cache = null;
 let _cacheAt = 0;

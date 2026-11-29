@@ -12,6 +12,7 @@ import { Server } from "socket.io";
 import path from "path";
 import { fileURLToPath } from "url";
 import { EventEmitter } from "events";
+import crypto from "crypto";
 import jwt from "jsonwebtoken";
 
 // ===== SERVICES =====
@@ -52,6 +53,86 @@ app.use(compression()); // gzip tất cả response
 app.use(express.json({ limit: "40mb" }));
 app.use((req, res, next) => securityService.ipGuardMiddleware(req, res, next));
 app.use((req, res, next) => systemConsoleService.httpLoggerMiddleware(req, res, next));
+
+// ── SECURITY SHIELD: HONEYPOT & SENSITIVE STATIC FILE BLOCKER ────
+const ADMIN_GATE_COOKIE = "admin_portal_gate";
+const ADMIN_GATE_TOKEN = crypto.randomBytes(24).toString("hex");
+const HONEYPOT_PATHS = new Set([
+  "/admin",
+  "/admin.html",
+  "/administrator",
+  "/wp-admin",
+  "/wp-login.php",
+  "/cpanel",
+  "/phpmyadmin",
+]);
+const SENSITIVE_STATIC_RE = /^\/(\.env(\..*)?|\.git(\/|$)|server\.js|package(-lock)?\.json|src\/server\/(config|services|repositories|routes|middleware|handlers|ai)(\/|$))/i;
+const ADMIN_STATIC_RE = /^\/src\/admin(\/|$)/i;
+
+function hasValidAdminGateCookie(req) {
+  const raw = String(req.headers?.cookie || "");
+  if (!raw) return false;
+  for (const part of raw.split(";")) {
+    const idx = part.indexOf("=");
+    if (idx === -1) continue;
+    const k = part.slice(0, idx).trim();
+    const v = part.slice(idx + 1).trim();
+    if (k === ADMIN_GATE_COOKIE && v === ADMIN_GATE_TOKEN) return true;
+  }
+  return false;
+}
+
+app.use((req, res, next) => {
+  const cleanPath = (req.path || "").toLowerCase().replace(/\/+$/, "") || "/";
+  const activeAdminPath = String(process.env.ADMIN_SECRET_PATH || "/ops-9x7k2m")
+    .trim()
+    .toLowerCase()
+    .replace(/\/+$/, "");
+
+  if (HONEYPOT_PATHS.has(cleanPath) && cleanPath !== activeAdminPath) {
+    const ip = extractClientIp(req);
+    logger.warn("SOC", "Honeypot probe blocked", { ip, path: req.path });
+    securityService.recordEvent({
+      ip_address: ip,
+      user_agent: extractUserAgent(req),
+      event_type: "ADMIN_HONEYPOT_PROBE",
+      severity: "HIGH",
+      risk_score: 65,
+      endpoint: req.path,
+    }).catch(() => {});
+    return res.status(404).type("text/plain").send(`Cannot ${req.method} ${req.path}`);
+  }
+
+  if (ADMIN_STATIC_RE.test(req.path || "") && !hasValidAdminGateCookie(req)) {
+    const ip = extractClientIp(req);
+    logger.warn("SOC", "Unauthorized admin asset probe blocked", { ip, path: req.path });
+    securityService.recordEvent({
+      ip_address: ip,
+      user_agent: extractUserAgent(req),
+      event_type: "SENSITIVE_FILE_PROBE",
+      severity: "HIGH",
+      risk_score: 60,
+      endpoint: req.path,
+    }).catch(() => {});
+    return res.status(404).type("text/plain").send(`Cannot ${req.method} ${req.path}`);
+  }
+
+  if (SENSITIVE_STATIC_RE.test(req.path || "")) {
+    const ip = extractClientIp(req);
+    logger.warn("SOC", "Sensitive file probe blocked", { ip, path: req.path });
+    securityService.recordEvent({
+      ip_address: ip,
+      user_agent: extractUserAgent(req),
+      event_type: "SENSITIVE_FILE_PROBE",
+      severity: "HIGH",
+      risk_score: 60,
+      endpoint: req.path,
+    }).catch(() => {});
+    return res.status(404).type("text/plain").send(`Cannot ${req.method} ${req.path}`);
+  }
+
+  return next();
+});
 
 // Static files với cache dài hạn cho assets (ảnh, âm thanh, font)
 // Browser sẽ cache lại sau lần đầu load — không cần download lại
@@ -4675,14 +4756,57 @@ app.post("/api/support/tickets/:id/rate", async (req, res) => {
   }
 });
 
-// ── ADMIN DASHBOARD API & PAGE ─────────────────────────────────
-app.use("/api/admin", createAdminRouter({ io, gameStates, onlineUserSockets, clearRoomBotTimers }));
-app.get("/admin", (req, res) => {
+// ── ADMIN DASHBOARD API & SECRET PORTAL ─────────────────────────
+const RAW_ADMIN_PATH = String(process.env.ADMIN_SECRET_PATH || "/ops-9x7k2m").trim();
+const ADMIN_SECRET_PATH = RAW_ADMIN_PATH.startsWith("/") ? RAW_ADMIN_PATH.replace(/\/+$/, "") || "/ops-9x7k2m" : `/${RAW_ADMIN_PATH}`;
+const ADMIN_ALLOWED_IPS = String(process.env.ADMIN_ALLOWED_IPS || "")
+  .split(",")
+  .map(s => s.trim())
+  .filter(Boolean);
+
+function requireAdminIpAllowlist(req, res, next) {
+  if (!ADMIN_ALLOWED_IPS.length) return next();
+  const ip = extractClientIp(req);
+  const normalized = ip.replace(/^::ffff:/, "");
+  if (ADMIN_ALLOWED_IPS.includes(ip) || ADMIN_ALLOWED_IPS.includes(normalized)) {
+    return next();
+  }
+  logger.warn("SOC", "Admin IP not in allowlist", { ip, path: req.path });
+  securityService.recordEvent({
+    ip_address: ip,
+    user_agent: extractUserAgent(req),
+    event_type: "ADMIN_IP_DENIED",
+    severity: "HIGH",
+    risk_score: 70,
+    endpoint: req.path,
+  }).catch(() => {});
+  return res.status(404).type("text/plain").send(`Cannot ${req.method} ${req.path}`);
+}
+
+app.use("/api/admin", requireAdminIpAllowlist, createAdminRouter({ io, gameStates, onlineUserSockets, clearRoomBotTimers }));
+app.get(ADMIN_SECRET_PATH, requireAdminIpAllowlist, (req, res) => {
+  res.setHeader("X-Robots-Tag", "noindex, nofollow");
+  res.setHeader(
+    "Set-Cookie",
+    `${ADMIN_GATE_COOKIE}=${ADMIN_GATE_TOKEN}; Path=/src/admin; HttpOnly; SameSite=Strict`
+  );
   res.sendFile(path.join(__dirname, "admin.html"));
+});
+
+server.on("error", (err) => {
+  if (err?.code === "EADDRINUSE") {
+    logger.err("BOOT", "Port 3000 is already in use — stop the existing Node process before starting again");
+    process.exit(1);
+  }
+  logger.err("BOOT", "HTTP server error", err);
 });
 
 server.listen(3000, "0.0.0.0", async () => {
   logger.banner({ name: "COTYPHU SERVER", host: "0.0.0.0", port: 3000 });
+  logger.info("ADMIN", `Secret portal active`, {
+    path: ADMIN_SECRET_PATH,
+    ipLock: ADMIN_ALLOWED_IPS.length ? ADMIN_ALLOWED_IPS.join(",") : "off",
+  });
   startChatCleanupJob();
 
   // Kiểm tra kết nối MySQL 1 lần duy nhất trước khi chạy các tác vụ khởi tạo schema
@@ -4807,16 +4931,16 @@ app.post("/users/:userId/tarots/active", async (req, res) => {
 // ══════════════════════════════════════════════════════════════════
 //  NÂNG CẤP TAROT (Lv1 → Lv2) bằng May Mắn — LabScene
 // ══════════════════════════════════════════════════════════════════
-const TAROT_UPGRADE_BASE_COST = 5000;
+const TAROT_UPGRADE_BASE_COST = 10000;  // Nâng cấp thường: 10K Ecoin — tỷ lệ gốc 5%
+const TAROT_HIGH_ECOIN_COST   = 80000;  // Nâng bằng Ecoin cao cấp: 80K Ecoin — tỷ lệ 45%
+const TAROT_BASE_RATE         = 5;      // Tỷ lệ gốc 5%
+const TAROT_ECOIN_MAX_RATE    = 45;     // Trần tối đa khi nâng bằng Ecoin là 45%
+const TAROT_BOOK_BONUS        = 20;     // +20% mỗi quyển Sách Cổ May Mắn (duy nhất cách vượt >45% lên 100%)
+const TAROT_PITY_STEP         = 5;      // Thất bại +5% tích lũy (không vượt trần 45% nếu không có Sách Cổ)
+const TAROT_CRIT_CHANCE       = 0.10;
 const TAROT_LUCK_TIERS = [
-  { tier: 0, bonus: 0,  cost: 0     },
-  { tier: 1, bonus: 20, cost: 5000  },
-  { tier: 2, bonus: 40, cost: 15000 },
-  { tier: 3, bonus: 60, cost: 30000 },
+  { tier: 0, bonus: 0,  cost: 0 },
 ];
-const TAROT_BASE_RATE = 40;
-const TAROT_PITY_STEP = 15;
-const TAROT_CRIT_CHANCE = 0.10;
 // cooldown (số lần tung xúc xắc) theo cấp thẻ — Lv1 chờ lâu hơn Lv2
 const TAROT_LV1_COOLDOWN = { 1:6, 2:5, 3:5, 4:4, 5:5, 6:6, 7:7, 8:6, 9:5, 10:6 };
 const TAROT_LV2_COOLDOWN = { 1:3, 2:2, 3:3, 4:2, 5:2, 6:3, 7:4, 8:3, 9:2, 10:3 };
@@ -4844,16 +4968,33 @@ async function getUserTarotLevels(userId) {
 
 app.get("/users/:userId/tarots/upgrades", async (req, res) => {
   try {
-    const data = await getUserTarotLevels(Number(req.params.userId));
+    const uid = Number(req.params.userId);
+    const data = await getUserTarotLevels(uid);
     if (!data) return res.json({ success: false, message: "Không tìm thấy user" });
+    const [[bookRow]] = await db.query(
+      "SELECT charges FROM user_lab_buffs WHERE user_id = ? AND buff_key = 'tarot_luck' LIMIT 1",
+      [uid]
+    ).catch(() => [[{ charges: 0 }]]);
     res.json({
-      success: true, ecoin: data.ecoin, levels: data.levels, pity: data.pity,
-      config: { base_rate: TAROT_BASE_RATE, base_cost: TAROT_UPGRADE_BASE_COST,
-                pity_step: TAROT_PITY_STEP, tiers: TAROT_LUCK_TIERS,
-                lv1_cooldown: TAROT_LV1_COOLDOWN, lv2_cooldown: TAROT_LV2_COOLDOWN }
+      success: true,
+      ecoin: data.ecoin,
+      books: Number(bookRow?.charges || 0),
+      levels: data.levels,
+      pity: data.pity,
+      config: {
+        base_rate: TAROT_BASE_RATE,
+        ecoin_max_rate: TAROT_ECOIN_MAX_RATE,
+        base_cost: TAROT_UPGRADE_BASE_COST,
+        high_ecoin_cost: TAROT_HIGH_ECOIN_COST,
+        pity_step: TAROT_PITY_STEP,
+        book_bonus: TAROT_BOOK_BONUS,
+        tiers: TAROT_LUCK_TIERS,
+        lv1_cooldown: TAROT_LV1_COOLDOWN,
+        lv2_cooldown: TAROT_LV2_COOLDOWN,
+      },
     });
   } catch (err) {
-    console.error("GET tarot upgrades error:", err);
+    logger.err("TAROT", "GET tarot upgrades failed", err);
     res.status(500).json({ success: false, message: "Server error" });
   }
 });
@@ -4862,9 +5003,11 @@ app.post("/users/:userId/tarots/upgrade", async (req, res) => {
   try {
     const userId  = Number(req.params.userId);
     const tarotId = Number(req.body.tarot_id);
-    const tier    = TAROT_LUCK_TIERS.find(t => t.tier === Number(req.body.luck_tier ?? 0));
-    if (!tier || !Number.isInteger(tarotId))
+    const highEcoinBoost = Boolean(req.body?.high_ecoin_boost);
+    const booksRequested = Math.max(0, Math.min(10, Math.round(Number(req.body?.books_used || 0))));
+    if (!Number.isInteger(tarotId)) {
       return res.json({ success: false, message: "Dữ liệu không hợp lệ" });
+    }
 
     const tarot = await tarotRepo.getTarotsByIds([tarotId]);
     if (!tarot.length) return res.json({ success: false, message: "Thẻ không tồn tại" });
@@ -4872,16 +5015,41 @@ app.post("/users/:userId/tarots/upgrade", async (req, res) => {
     const data = await getUserTarotLevels(userId);
     if (!data) return res.json({ success: false, message: "Không tìm thấy user" });
 
-    if ((Number(data.levels[tarotId]) || 1) >= 2)
+    if ((Number(data.levels[tarotId]) || 1) >= 2) {
       return res.json({ success: false, message: "Thẻ đã đạt cấp tối đa" });
+    }
 
-    const cost = TAROT_UPGRADE_BASE_COST + tier.cost;
-    if (data.ecoin < cost)
-      return res.json({ success: false, message: `Không đủ Ecoin (cần ${cost})` });
+    const [[bookRow]] = await db.query(
+      "SELECT charges FROM user_lab_buffs WHERE user_id = ? AND buff_key = 'tarot_luck' LIMIT 1",
+      [userId]
+    ).catch(() => [[{ charges: 0 }]]);
+    const currentBooks = Number(bookRow?.charges || 0);
 
-    const pity   = Number(data.pity[tarotId]) || 0;
-    const chance = Math.min(100, TAROT_BASE_RATE + tier.bonus + pity);
-    const roll   = Math.random() * 100;
+    const cost = highEcoinBoost ? TAROT_HIGH_ECOIN_COST : TAROT_UPGRADE_BASE_COST;
+    const booksToUse = highEcoinBoost ? 0 : booksRequested;
+
+    if (booksToUse > currentBooks) {
+      return res.json({ success: false, message: `Bạn chỉ còn ${currentBooks} Sách Cổ May Mắn!` });
+    }
+    if (data.ecoin < cost) {
+      return res.json({ success: false, message: `Không đủ Ecoin (cần ${cost.toLocaleString("vi-VN")} Ecoin)` });
+    }
+
+    if (booksToUse > 0) {
+      await db.query(
+        "UPDATE user_lab_buffs SET charges = GREATEST(0, charges - ?) WHERE user_id = ? AND buff_key = 'tarot_luck'",
+        [booksToUse, userId]
+      );
+    }
+
+    const pity = Number(data.pity[tarotId]) || 0;
+    // Quy tắc cân bằng: dùng Ecoin thuần chỉ đạt 5% -> tối đa 50%; muốn vượt >50% lên 100% bắt buộc dùng Sách Cổ!
+    const ecoinPart = highEcoinBoost
+      ? TAROT_ECOIN_MAX_RATE
+      : Math.max(5, Math.min(TAROT_ECOIN_MAX_RATE, TAROT_BASE_RATE + pity));
+    const chance = Math.min(100, ecoinPart + booksToUse * TAROT_BOOK_BONUS);
+
+    const roll = Math.random() * 100;
     const success = roll < chance;
     const critical = success && Math.random() < TAROT_CRIT_CHANCE;
     const refund = critical ? Math.floor(cost / 2) : 0;
@@ -4890,21 +5058,32 @@ app.post("/users/:userId/tarots/upgrade", async (req, res) => {
       data.levels[tarotId] = 2;
       data.pity[tarotId] = 0;
     } else {
-      data.pity[tarotId] = Math.min(100, pity + TAROT_PITY_STEP);
+      data.pity[tarotId] = Math.min(TAROT_ECOIN_MAX_RATE - TAROT_BASE_RATE, pity + TAROT_PITY_STEP);
     }
     const newEcoin = data.ecoin - cost + refund;
+    const remainingBooks = Math.max(0, currentBooks - booksToUse);
 
     await db.query(
       "UPDATE users SET ecoin = ?, tarot_levels = ?, tarot_luck_pity = ? WHERE id = ?",
-      [newEcoin, JSON.stringify(data.levels), JSON.stringify(data.pity), userId]);
+      [newEcoin, JSON.stringify(data.levels), JSON.stringify(data.pity), userId]
+    );
 
     res.json({
-      success: true, upgraded: success, critical, chance: Math.round(chance),
-      cost, refund, ecoin: newEcoin, levels: data.levels, pity: data.pity,
-      tarot_id: tarotId, new_pity: data.pity[tarotId] || 0
+      success: true,
+      upgraded: success,
+      critical,
+      chance: Math.round(chance),
+      cost,
+      refund,
+      ecoin: newEcoin,
+      books: remainingBooks,
+      levels: data.levels,
+      pity: data.pity,
+      tarot_id: tarotId,
+      new_pity: data.pity[tarotId] || 0,
     });
   } catch (err) {
-    console.error("POST tarot upgrade error:", err);
+    logger.err("TAROT", "POST tarot upgrade failed", err);
     res.status(500).json({ success: false, message: "Server error" });
   }
 });

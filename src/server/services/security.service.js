@@ -5,19 +5,22 @@ import systemConsoleService from "./systemConsole.service.js";
 
 /**
  * Chuẩn hóa địa chỉ IP thật từ Express req hoặc Socket.IO handshake.
+ * Chỉ tin tưởng X-Forwarded-For khi TRUST_PROXY=true (chạy sau Nginx/Cloudflare)
+ * để chống giả mạo IP (IP Spoofing) khi chạy trực tiếp trên Node.js.
  */
 export function extractClientIp(reqOrHandshake) {
+  const trustProxy = /^(1|true|yes)$/i.test(String(process.env.TRUST_PROXY || "").trim());
   const headers = reqOrHandshake?.headers || {};
-  const xff = headers["x-forwarded-for"];
+  const xff = trustProxy ? headers["x-forwarded-for"] : "";
   let raw = "";
   if (typeof xff === "string" && xff.trim()) {
     raw = xff.split(",")[0].trim();
   } else {
     raw =
-      reqOrHandshake?.ip ||
       reqOrHandshake?.socket?.remoteAddress ||
       reqOrHandshake?.connection?.remoteAddress ||
       reqOrHandshake?.address ||
+      reqOrHandshake?.ip ||
       "unknown";
   }
   if (raw.startsWith("::ffff:")) raw = raw.slice(7);
@@ -68,8 +71,12 @@ const EVENT_PROFILES = {
   SOCKET_FLOOD:       { severity: "HIGH",     risk: 25 },
   CHEAT_TURN_SPOOF:   { severity: "CRITICAL", risk: 40 },
   ILLEGAL_ACTION:     { severity: "HIGH",     risk: 30 },
-  RATE_LIMIT_HIT:     { severity: "MEDIUM",   risk: 15 },
-  IP_BLOCKED:         { severity: "HIGH",     risk: 20 },
+  RATE_LIMIT_HIT:         { severity: "MEDIUM",   risk: 15 },
+  IP_BLOCKED:             { severity: "HIGH",     risk: 20 },
+  ADMIN_HONEYPOT_PROBE:   { severity: "HIGH",     risk: 65 },
+  SENSITIVE_FILE_PROBE:   { severity: "HIGH",     risk: 60 },
+  ADMIN_IP_DENIED:        { severity: "HIGH",     risk: 70 },
+  ADMIN_BRUTEFORCE_BLOCKED: { severity: "CRITICAL", risk: 80 },
 };
 
 // In-memory cache cho IP Blacklist để chặn O(1) ở mọi request/socket

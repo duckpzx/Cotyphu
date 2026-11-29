@@ -457,16 +457,24 @@ const rankingService = {
     }
 
     await db.query("UPDATE users SET ecoin = COALESCE(ecoin, 0) + ? WHERE id = ?", [ms.reward_ecoin, uid]);
+    // Tặng kèm Sách Cổ May Mắn nâng cấp Tarot khi đạt mốc Rank (1-3 quyển)
+    const bonusBooks = ms.min_elo >= 1280 ? 3 : ms.min_elo >= 1150 ? 2 : 1;
+    await db.query(
+      `INSERT INTO user_lab_buffs (user_id, buff_key, charges) VALUES (?, 'tarot_luck', ?)
+       ON DUPLICATE KEY UPDATE charges = charges + VALUES(charges)`,
+      [uid, bonusBooks]
+    ).catch(() => {});
     const [[uRow]] = await db.query("SELECT ecoin FROM users WHERE id = ? LIMIT 1", [uid]);
     const newEcoin = Number(uRow?.ecoin || 0);
-    logger.ok("RANKING", `Claimed rank reward ${ms.key}`, { uid, add: ms.reward_ecoin, bal: newEcoin });
+    logger.ok("RANKING", `Claimed rank reward ${ms.key}`, { uid, add: ms.reward_ecoin, books: bonusBooks, bal: newEcoin });
 
     return {
       success: true,
       milestone_key: ms.key,
       reward_ecoin: ms.reward_ecoin,
+      bonus_books: bonusBooks,
       new_ecoin: newEcoin,
-      message: `Đã nhận +${ms.reward_ecoin.toLocaleString("vi-VN")} Ecoin mốc ${ms.name}!`,
+      message: `Đã nhận +${ms.reward_ecoin.toLocaleString("vi-VN")} Ecoin & +${bonusBooks} Sách Cổ May Mắn (${ms.name})!`,
     };
   },
 };

@@ -151,7 +151,9 @@ const labService = {
     const mult = combo >= 6 ? 3 : combo >= 3 ? 2 : 1;
     const iqGained = correct > 0 ? correct * 6 + combo * 4 : 0;
     const ecoinReward = canEarnReward && correct > 0 ? Math.min(25000, correct * 1200 * mult) : 0;
-    const luckDust = canEarnReward && combo >= 3 ? 1 : 0;
+    // Rơi ngẫu nhiên Sách Cổ May Mắn từ nhiệm vụ Quiz 60s (càng trả lời đúng nhiều & combo cao tỷ lệ rơi càng lớn)
+    const dropProb = combo >= 6 ? 0.90 : combo >= 3 ? 0.55 : correct >= 4 ? 0.30 : 0;
+    const luckDust = canEarnReward && dropProb > 0 && Math.random() < dropProb ? 1 : 0;
 
     await db.query(
       `INSERT INTO lab_quiz_runs

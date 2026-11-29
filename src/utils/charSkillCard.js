@@ -31,46 +31,61 @@ export function findCharSkill(skills, charId, charName) {
   return null;
 }
 
-// Vẽ hộp thông tin kỹ năng (Nội tại + Chủ động) đồng bộ với UI BagScene / ShopScene
+// Vẽ hộp thông tin kỹ năng (Nội tại + Chủ động) kiểu khung lõm 3D (recessed/inset panel) đồng bộ BagScene / ShopScene
 // Trả về chiều cao hộp đã vẽ để caller cộng vào layout
 export function renderCharSkillBox(scene, push, cx, topY, w, skill) {
   if (!skill) return 0;
 
   const padX = 10;
-  const padY = 8;
+  const padY = 6;
+  const radius = 12;
   const textW = w - padX * 2;
 
   const pText = scene.add.text(0, 0, `Nội tại · ${skill.passive_name}: ${skill.passive_desc}`, {
-    fontFamily: "Signika", fontSize: "11px", color: "#1c5a38",
-    wordWrap: { width: textW }, lineSpacing: 2,
+    fontFamily: "Signika", fontSize: "10.5px", color: "#144d2e", fontStyle: "bold",
+    wordWrap: { width: textW }, lineSpacing: 1,
   });
   const aText = scene.add.text(0, 0, `Chủ động · ${skill.active_name}: ${skill.active_desc}`, {
-    fontFamily: "Signika", fontSize: "11px", color: "#6b3800",
-    wordWrap: { width: textW }, lineSpacing: 2,
+    fontFamily: "Signika", fontSize: "10.5px", color: "#5c2e00", fontStyle: "bold",
+    wordWrap: { width: textW }, lineSpacing: 1,
   });
 
   const pH = pText.height;
   const aH = aText.height;
-  const boxH = padY * 2 + pH + 8 + aH;
+  const boxH = padY * 2 + pH + 7 + aH;
   const left = cx - w / 2;
 
   const g = push(scene.add.graphics().setDepth(4));
-  g.fillStyle(0xffffff, 0.62);
-  g.fillRoundedRect(left, topY, w, boxH, 10);
-  g.lineStyle(1.5, 0xc8a060, 0.55);
-  g.strokeRoundedRect(left, topY, w, boxH, 10);
 
-  // Dải màu trái tạo điểm nhấn giống thẻ tác dụng TarotScene
-  g.fillStyle(0xd4a030, 1);
-  g.fillRoundedRect(left, topY + 6, 4, boxH - 12, 2);
+  // 1) Viền sáng mảnh ở mép dưới ngoài (0 1px 0 rgba(255,255,255,0.65)) tạo cảm giác mặt giấy nổi lên trên khung lõm
+  g.fillStyle(0xffffff, 0.65);
+  g.fillRoundedRect(left, topY + 1.5, w, boxH, radius);
 
-  // Divider giữa Nội tại và Chủ động
-  const divY = topY + padY + pH + 4;
-  g.lineStyle(1, 0xc8a060, 0.35);
+  // 2) Nền khung lõm vàng nâu trầm (#e6c88e)
+  g.fillStyle(0xe6c88e, 1);
+  g.fillRoundedRect(left, topY, w, boxH, radius);
+
+  // 3) Hiệu ứng bóng đổ tối bên trong cạnh trên (inset 0 3px 6px rgba(110,75,25,0.28))
+  g.fillStyle(0x6e4b19, 0.24);
+  g.fillRoundedRect(left + 1.5, topY + 1, w - 3, 5, { tl: radius - 1, tr: radius - 1, bl: 0, br: 0 });
+  g.fillStyle(0x6e4b19, 0.13);
+  g.fillRoundedRect(left + 1.5, topY + 4, w - 3, 5, 0);
+  g.fillStyle(0x6e4b19, 0.06);
+  g.fillRoundedRect(left + 1.5, topY + 8, w - 3, 4, 0);
+
+  // 4) Viền liền mảnh màu nâu đất (1.5px solid #a68550)
+  g.lineStyle(1.5, 0xa68550, 0.95);
+  g.strokeRoundedRect(left, topY, w, boxH, radius);
+
+  // 5) Đường phân cách giữa Nội tại và Chủ động
+  const divY = topY + padY + pH + 3.5;
+  g.lineStyle(1, 0xa68550, 0.45);
   g.lineBetween(left + padX, divY, left + w - padX, divY);
+  g.lineStyle(1, 0xffffff, 0.35);
+  g.lineBetween(left + padX, divY + 1, left + w - padX, divY + 1);
 
-  pText.setPosition(left + padX + 2, topY + padY).setOrigin(0, 0).setDepth(5);
-  aText.setPosition(left + padX + 2, divY + 4).setOrigin(0, 0).setDepth(5);
+  pText.setPosition(left + padX, topY + padY).setOrigin(0, 0).setDepth(5);
+  aText.setPosition(left + padX, divY + 3.5).setOrigin(0, 0).setDepth(5);
   push(pText);
   push(aText);
 

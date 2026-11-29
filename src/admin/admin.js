@@ -2,6 +2,7 @@
  * Admin Dashboard Frontend Controller — Tactical NOC / Terminal HUD
  * Giao tiếp với REST API /api/admin/* qua JWT Bearer Token.
  */
+import { WEATHER_MODES, createWeatherEngine } from "../utils/snowEffect.js";
 
 const TOKEN_KEY = "cotyphu_admin_token";
 let currentTab = "overview";
@@ -1437,16 +1438,16 @@ let skinStudioState = {
   playing: true,
 };
 
-let _weatherPreviewRaf = null;
+let _weatherPreviewEngine = null;
 
 function stopSpritePreview() {
   if (spritePreviewTimer) {
     clearInterval(spritePreviewTimer);
     spritePreviewTimer = null;
   }
-  if (_weatherPreviewRaf) {
-    cancelAnimationFrame(_weatherPreviewRaf);
-    _weatherPreviewRaf = null;
+  if (_weatherPreviewEngine) {
+    _weatherPreviewEngine.destroy();
+    _weatherPreviewEngine = null;
   }
 }
 
@@ -1509,7 +1510,7 @@ function studioSubTabsHtml() {
     { key: "lobby", label: "07. Sảnh Chờ Ngày/Đêm" },
     { key: "scenes", label: "08. BXH & Nghiên Cứu" },
     { key: "audio", label: "09. Âm Thanh & Nhạc Nền" },
-    { key: "weather", label: "10. Hiệu Ứng Thời Tiết" },
+    { key: "weather", label: "10. Thời Tiết & Sự Kiện VN" },
   ];
   return `
     <div class="subtab-bar">
@@ -3788,95 +3789,8 @@ async function renderStudioAudio() {
   });
 }
 
-// ── SUB-TAB 10: HIỆU ỨNG THỜI TIẾT TOÀN GAME + LIVE PREVIEW ─────
+// ── SUB-TAB 10: HIỆU ỨNG THỜI TIẾT & SỰ KIỆN VIỆT NAM + LIVE PREVIEW ─────
 let _weatherPreviewBg = "board"; // "board" | "day" | "night"
-
-function buildWeatherPreviewSprites() {
-  const crystal = document.createElement("canvas");
-  crystal.width = 36; crystal.height = 36;
-  const cg = crystal.getContext("2d");
-  cg.translate(18, 18);
-  cg.strokeStyle = "rgba(255,255,255,0.96)";
-  cg.fillStyle = "rgba(255,255,255,0.96)";
-  cg.shadowColor = "rgba(186,232,255,0.95)";
-  cg.shadowBlur = 5;
-  cg.lineCap = "round";
-  for (let i = 0; i < 6; i++) {
-    cg.save();
-    cg.rotate((i * Math.PI) / 3);
-    cg.lineWidth = 1.4;
-    cg.beginPath(); cg.moveTo(0, 0); cg.lineTo(0, -11); cg.stroke();
-    cg.lineWidth = 1;
-    cg.beginPath();
-    cg.moveTo(0, -5); cg.lineTo(-3, -7.5);
-    cg.moveTo(0, -5); cg.lineTo(3, -7.5);
-    cg.moveTo(0, -8); cg.lineTo(-2, -10);
-    cg.moveTo(0, -8); cg.lineTo(2, -10);
-    cg.stroke();
-    cg.restore();
-  }
-  cg.beginPath(); cg.arc(0, 0, 1.8, 0, Math.PI * 2); cg.fill();
-
-  const soft = document.createElement("canvas");
-  soft.width = 24; soft.height = 24;
-  const sg = soft.getContext("2d");
-  const sGrad = sg.createRadialGradient(12, 12, 0, 12, 12, 12);
-  sGrad.addColorStop(0, "rgba(255,255,255,0.96)");
-  sGrad.addColorStop(0.45, "rgba(232,246,255,0.75)");
-  sGrad.addColorStop(1, "rgba(190,228,255,0)");
-  sg.fillStyle = sGrad; sg.fillRect(0, 0, 24, 24);
-
-  const makePetal = (light, mid, deep, glow) => {
-    const c = document.createElement("canvas");
-    c.width = 44; c.height = 44;
-    const g = c.getContext("2d");
-    g.translate(22, 22);
-    g.shadowColor = glow; g.shadowBlur = 6;
-    const gr = g.createRadialGradient(-2, -4, 1, 0, 2, 16);
-    gr.addColorStop(0, light); gr.addColorStop(0.55, mid); gr.addColorStop(1, deep);
-    g.fillStyle = gr;
-    g.beginPath();
-    g.moveTo(0, 12);
-    g.bezierCurveTo(-11, 5, -12, -9, -3.5, -13);
-    g.quadraticCurveTo(0, -9.5, 0, -8);
-    g.quadraticCurveTo(0, -9.5, 3.5, -13);
-    g.bezierCurveTo(12, -9, 11, 5, 0, 12);
-    g.closePath();
-    g.fill();
-    return c;
-  };
-  const petals = [
-    makePetal("#fff1f5", "#ff9ec2", "#e8548c", "rgba(255,150,190,0.7)"),
-    makePetal("#ffe4ee", "#ff77ac", "#d63b78", "rgba(255,120,170,0.7)"),
-    makePetal("#fff5f8", "#ffb6d1", "#f06d9f", "rgba(255,175,205,0.65)"),
-  ];
-
-  const blossom = document.createElement("canvas");
-  blossom.width = 48; blossom.height = 48;
-  const bg = blossom.getContext("2d");
-  bg.translate(24, 24);
-  bg.shadowColor = "rgba(255,130,175,0.75)"; bg.shadowBlur = 6;
-  for (let i = 0; i < 5; i++) {
-    bg.save();
-    bg.rotate((i * Math.PI * 2) / 5);
-    const gr = bg.createRadialGradient(0, -3, 1, 0, -9, 10);
-    gr.addColorStop(0, "#fff0f5"); gr.addColorStop(0.5, "#ff8fb8"); gr.addColorStop(1, "#e84a86");
-    bg.fillStyle = gr;
-    bg.beginPath();
-    bg.moveTo(0, -1);
-    bg.bezierCurveTo(-7, -4, -7, -14, -2, -16);
-    bg.quadraticCurveTo(0, -13, 2, -16);
-    bg.bezierCurveTo(7, -14, 7, -4, 0, -1);
-    bg.closePath();
-    bg.fill();
-    bg.restore();
-  }
-  bg.shadowBlur = 0;
-  bg.fillStyle = "#fde047";
-  bg.beginPath(); bg.arc(0, 0, 2.8, 0, Math.PI * 2); bg.fill();
-
-  return { crystal, soft, petals, blossom };
-}
 
 async function renderStudioWeather() {
   stopSpritePreview();
@@ -3901,12 +3815,9 @@ async function renderStudioWeather() {
   let previewMode = savedMode;
   let previewDensity = savedDensity;
 
-  const weatherModes = [
-    { id: "none",  label: "Tắt hiệu ứng", desc: "Không hiển thị hạt rơi trên mọi Scene" },
-    { id: "snow",  label: "Tuyết Rơi (Giáng Sinh)", desc: "Tinh thể tuyết 6 cánh xoay nhẹ + hạt tuyết bokeh 3 tầng" },
-    { id: "peach", label: "Hoa Đào (Mùa Xuân / Tết)", desc: "Cánh hoa đào lật 3D mềm + bông đào 5 cánh nhụy vàng" },
-    { id: "both",  label: "Kết Hợp Cả Hai", desc: "Tuyết rơi lung linh hòa quyện cùng cánh hoa đào" },
-  ];
+  const basicModes = WEATHER_MODES.filter(m => m.group === "basic");
+  const eventModes = WEATHER_MODES.filter(m => m.group === "event");
+  const getModeLabel = (id) => WEATHER_MODES.find(x => x.id === id)?.label || id;
 
   const bgOptions = [
     { id: "board", label: `${activeMapName}`, url: activeMapUrl },
@@ -3914,31 +3825,39 @@ async function renderStudioWeather() {
     { id: "night", label: "Sảnh Đêm (Đang dùng)",  url: activeNightUrl },
   ];
 
+  const renderModeBtn = (m) => `
+    <button type="button" class="btn ${previewMode === m.id ? "btn-primary" : "btn-ghost"}" data-sw-mode="${m.id}" style="text-align:left;padding:8px 11px;display:flex;flex-direction:column;gap:2px;">
+      <span style="font-weight:700;font-size:12px;">${m.label}</span>
+      <span style="font-size:10.5px;opacity:0.78;font-weight:400;line-height:1.3;">${m.desc}</span>
+    </button>
+  `;
+
   setTabHtml(`
     ${studioSubTabsHtml()}
 
     <div class="panel">
       <div class="panel-head" style="flex-wrap:wrap;gap:10px">
-        <h3>[ HIỆU ỨNG THỜI TIẾT TOÀN GAME &amp; BẢN XEM TRƯỚC LIVE ]</h3>
+        <h3>[ HIỆU ỨNG THỜI TIẾT &amp; SỰ KIỆN LỚN VIỆT NAM — LIVE PREVIEW ]</h3>
         <span class="muted">đồng bộ tự động mọi Scene cho tất cả người chơi (MySQL weather_settings)</span>
       </div>
 
-      <div style="display:grid;grid-template-columns:minmax(280px, 340px) 1fr;gap:18px;align-items:start;">
+      <div style="display:grid;grid-template-columns:minmax(300px, 370px) 1fr;gap:18px;align-items:start;">
         <!-- Cột trái: Điều khiển -->
         <div style="display:flex;flex-direction:column;gap:12px;">
-          <div style="font-size:12px;color:var(--muted)">CHỌN CHẾ ĐỘ THỜI TIẾT (XEM TRƯỚC NGAY):</div>
-          <div style="display:flex;flex-direction:column;gap:8px;" id="studioWeatherModeList">
-            ${weatherModes.map(m => `
-              <button type="button" class="btn ${previewMode === m.id ? "btn-primary" : "btn-ghost"}" data-sw-mode="${m.id}" style="text-align:left;padding:10px 12px;display:flex;flex-direction:column;gap:3px;">
-                <span style="font-weight:700">${m.label}</span>
-                <span style="font-size:11px;opacity:0.78;font-weight:400">${m.desc}</span>
-              </button>
-            `).join("")}
+          <div style="max-height:420px;overflow-y:auto;padding-right:4px;display:flex;flex-direction:column;gap:10px;" id="studioWeatherModeList">
+            <div style="font-size:11px;font-weight:700;color:var(--cyan);letter-spacing:0.5px;">I. THỜI TIẾT CƠ BẢN</div>
+            <div style="display:flex;flex-direction:column;gap:6px;">
+              ${basicModes.map(renderModeBtn).join("")}
+            </div>
+            <div style="font-size:11px;font-weight:700;color:#f5c542;letter-spacing:0.5px;margin-top:4px;">II. SỰ KIỆN LỚN TRONG NĂM CỦA VIỆT NAM</div>
+            <div style="display:flex;flex-direction:column;gap:6px;">
+              ${eventModes.map(renderModeBtn).join("")}
+            </div>
           </div>
 
           <div class="hud-box" style="padding:12px;">
             <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;font-size:12px;">
-              <span class="muted">MẬT ĐỘ HẠT RƠI</span>
+              <span class="muted">MẬT ĐỘ HẠT HIỆU ỨNG</span>
               <b id="swDensityVal" class="cyan-val">${previewDensity}</b>
             </div>
             <input id="swDensityRange" type="range" min="20" max="115" value="${previewDensity}" style="width:100%;accent-color:var(--cyan)" />
@@ -3951,14 +3870,14 @@ async function renderStudioWeather() {
             <button type="button" id="swSaveBtn" class="btn btn-primary" style="flex:1">LƯU &amp; ÁP DỤNG TOÀN GAME</button>
           </div>
           <div id="swStatusHint" style="font-size:11.5px;color:var(--green);">
-            ✓ Đang đồng bộ với cấu hình trực tiếp trên Server (${esc(savedMode)} • mật độ ${savedDensity})
+            ✓ Đang đồng bộ trên Server: ${esc(getModeLabel(savedMode))} • mật độ ${savedDensity}
           </div>
         </div>
 
         <!-- Cột phải: Bản Xem Trước Trực Tiếp -->
         <div>
           <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:8px;">
-            <span style="font-size:12px;font-weight:700;color:var(--cyan)">[ LIVE PREVIEW CANVAS — 30 FPS ]</span>
+            <span style="font-size:12px;font-weight:700;color:var(--cyan)">[ LIVE PREVIEW ENGINE — 30 FPS ]</span>
             <div style="display:flex;gap:6px;" id="swBgSwitcher">
               ${bgOptions.map(b => `
                 <button type="button" class="btn ${_weatherPreviewBg === b.id ? "btn-primary" : "btn-ghost"} btn-sm" data-sw-bg="${b.id}">
@@ -3970,8 +3889,8 @@ async function renderStudioWeather() {
 
           <div id="swPreviewStage" style="position:relative;width:100%;aspect-ratio:16/9;border-radius:10px;overflow:hidden;border:1px solid #1e3a52;background:#09131f url('${(bgOptions.find(b => b.id === _weatherPreviewBg) || bgOptions[0]).url}') center/cover no-repeat;box-shadow:0 8px 28px rgba(0,0,0,0.45);">
             <canvas id="swPreviewCanvas" style="position:absolute;inset:0;width:100%;height:100%;display:block;"></canvas>
-            <div id="swPreviewHud" style="position:absolute;left:10px;bottom:10px;background:rgba(6,12,20,0.72);border:1px solid rgba(56,189,248,0.35);padding:4px 10px;border-radius:6px;font-size:11px;color:#dff8ff;">
-              Mode: <b>${esc(previewMode.toUpperCase())}</b> • Mật độ: <b>${previewDensity}</b>
+            <div id="swPreviewHud" style="position:absolute;left:10px;bottom:10px;background:rgba(6,12,20,0.78);border:1px solid rgba(56,189,248,0.35);padding:5px 11px;border-radius:6px;font-size:11px;color:#dff8ff;">
+              Hiệu ứng: <b>${esc(getModeLabel(previewMode))}</b> • Mật độ: <b>${previewDensity}</b>
             </div>
           </div>
         </div>
@@ -3983,108 +3902,28 @@ async function renderStudioWeather() {
   const stage = $("swPreviewStage");
   const hud = $("swPreviewHud");
   const statusHint = $("swStatusHint");
-  const sprites = buildWeatherPreviewSprites();
-  let particles = [];
-  let cw = 720, ch = 405;
 
-  const resizeCanvas = () => {
-    if (!canvas || !stage) return;
+  _weatherPreviewEngine = createWeatherEngine(canvas, {
+    initialMode: previewMode,
+    initialDensity: previewDensity,
+  });
+
+  const syncStageSize = () => {
+    if (!stage || !_weatherPreviewEngine) return;
     const rect = stage.getBoundingClientRect();
-    cw = Math.max(320, Math.round(rect.width || 720));
-    ch = Math.max(180, Math.round(rect.height || 405));
-    canvas.width = cw;
-    canvas.height = ch;
+    _weatherPreviewEngine.resize(rect.width || 720, rect.height || 405);
   };
-  resizeCanvas();
-
-  const spawnParticle = (randomY = false) => {
-    const isPeach = previewMode === "peach" || (previewMode === "both" && Math.random() < 0.52);
-    const kind = isPeach
-      ? (Math.random() < 0.24 ? "blossom" : "petal")
-      : (Math.random() < 0.32 ? "crystal" : "soft");
-    return {
-      kind,
-      x: Math.random() * cw,
-      y: randomY ? Math.random() * ch : -24 - Math.random() * 60,
-      size: kind === "blossom" ? 16 + Math.random() * 10 : kind === "petal" ? 13 + Math.random() * 9 : kind === "crystal" ? 12 + Math.random() * 9 : 7 + Math.random() * 8,
-      vy: isPeach ? 26 + Math.random() * 28 : 28 + Math.random() * 34,
-      vx: 10 + Math.random() * 18,
-      swayAmp: isPeach ? 22 + Math.random() * 24 : 10 + Math.random() * 14,
-      swaySpd: 0.9 + Math.random() * 1.2,
-      phase: Math.random() * Math.PI * 2,
-      rot: Math.random() * Math.PI * 2,
-      rotSpd: (Math.random() - 0.5) * 1.8,
-      flip: Math.random() * Math.PI * 2,
-      flipSpd: 1.4 + Math.random() * 1.8,
-      alpha: 0.65 + Math.random() * 0.35,
-      petalIdx: Math.floor(Math.random() * sprites.petals.length),
-    };
-  };
-
-  const rebuildParticles = () => {
-    particles = [];
-    if (previewMode === "none") return;
-    const count = Math.max(12, Math.min(115, Math.round(previewDensity * 0.85)));
-    for (let i = 0; i < count; i++) particles.push(spawnParticle(true));
-  };
-  rebuildParticles();
-
-  let lastTs = performance.now();
-  const loop = (ts) => {
-    if (!document.body.contains(canvas)) {
-      _weatherPreviewRaf = null;
-      return;
-    }
-    _weatherPreviewRaf = requestAnimationFrame(loop);
-    const dtMs = ts - lastTs;
-    if (dtMs < 32) return; // ~30 FPS mượt & nhẹ CPU
-    lastTs = ts;
-    const dt = Math.min(0.06, dtMs / 1000);
-
-    const ctx = canvas.getContext("2d");
-    ctx.clearRect(0, 0, cw, ch);
-    if (previewMode === "none") return;
-
-    const t = ts * 0.001;
-    for (let i = 0; i < particles.length; i++) {
-      const p = particles[i];
-      p.y += p.vy * dt;
-      p.x += (p.vx + Math.sin(t * p.swaySpd + p.phase) * p.swayAmp) * dt;
-      p.rot += p.rotSpd * dt;
-      p.flip += p.flipSpd * dt;
-
-      if (p.y > ch + 28 || p.x > cw + 36) {
-        particles[i] = spawnParticle(false);
-        continue;
-      }
-
-      ctx.save();
-      ctx.globalAlpha = p.alpha;
-      ctx.translate(p.x, p.y);
-      ctx.rotate(p.rot);
-      if (p.kind === "petal") {
-        ctx.scale(1, 0.38 + 0.62 * Math.abs(Math.cos(p.flip)));
-        ctx.drawImage(sprites.petals[p.petalIdx], -p.size / 2, -p.size / 2, p.size, p.size);
-      } else if (p.kind === "blossom") {
-        ctx.drawImage(sprites.blossom, -p.size / 2, -p.size / 2, p.size, p.size);
-      } else if (p.kind === "crystal") {
-        ctx.drawImage(sprites.crystal, -p.size / 2, -p.size / 2, p.size, p.size);
-      } else {
-        ctx.drawImage(sprites.soft, -p.size / 2, -p.size / 2, p.size, p.size);
-      }
-      ctx.restore();
-    }
-  };
-  _weatherPreviewRaf = requestAnimationFrame(loop);
+  syncStageSize();
+  _weatherPreviewEngine.applyConfig({ mode: previewMode, density: previewDensity }, true);
 
   const updateHudAndHint = () => {
-    if (hud) hud.innerHTML = `Mode: <b>${esc(previewMode.toUpperCase())}</b> • Mật độ: <b>${previewDensity}</b>`;
+    if (hud) hud.innerHTML = `Hiệu ứng: <b>${esc(getModeLabel(previewMode))}</b> • Mật độ: <b>${previewDensity}</b>`;
     if (statusHint) {
       const dirty = previewMode !== savedMode || previewDensity !== savedDensity;
       statusHint.style.color = dirty ? "#f5c542" : "var(--green)";
       statusHint.textContent = dirty
         ? "● Đang xem trước thay đổi — bấm 'LƯU & ÁP DỤNG TOÀN GAME' để phát tới người chơi."
-        : `✓ Đang đồng bộ với cấu hình trực tiếp trên Server (${savedMode} • mật độ ${savedDensity})`;
+        : `✓ Đang đồng bộ trên Server: ${getModeLabel(savedMode)} • mật độ ${savedDensity}`;
     }
   };
 
@@ -4095,7 +3934,7 @@ async function renderStudioWeather() {
         b.classList.toggle("btn-primary", b.dataset.swMode === previewMode);
         b.classList.toggle("btn-ghost", b.dataset.swMode !== previewMode);
       });
-      rebuildParticles();
+      _weatherPreviewEngine?.applyConfig({ mode: previewMode, density: previewDensity }, true);
       updateHudAndHint();
     });
   });
@@ -4103,7 +3942,7 @@ async function renderStudioWeather() {
   $("swDensityRange")?.addEventListener("input", (e) => {
     previewDensity = Number(e.target.value);
     if ($("swDensityVal")) $("swDensityVal").textContent = previewDensity;
-    rebuildParticles();
+    _weatherPreviewEngine?.applyConfig({ mode: previewMode, density: previewDensity }, false);
     updateHudAndHint();
   });
 
@@ -4129,7 +3968,7 @@ async function renderStudioWeather() {
         body: JSON.stringify({ mode: previewMode, density: previewDensity }),
       });
       if (r.success) {
-        showToast(`Đã áp dụng thời tiết toàn game: ${weatherModes.find(x => x.id === r.mode)?.label || r.mode} (mật độ ${r.density})`);
+        showToast(`Đã áp dụng hiệu ứng toàn game: ${getModeLabel(r.mode)} (mật độ ${r.density})`);
         renderStudioWeather();
       } else {
         showToast(r.message || "Lỗi lưu hiệu ứng thời tiết", "error");
