@@ -1860,14 +1860,14 @@ async function renderStudioSkins() {
       <div class="asset-card-grid">
         ${cacheSkins.map(s => `
           <div class="asset-item-card ${s.skin_id === activeSkin?.skin_id ? "selected" : ""}">
-            <div style="display:flex;gap:10px;align-items:center">
-              <div class="sprite-stage" style="width:68px;height:68px">
+            <div style="display:flex;gap:10px;align-items:center;min-width:0">
+              <div class="sprite-stage" style="width:68px;height:68px;flex-shrink:0">
                 <img src="${esc(s.preview_url)}" alt="${esc(s.character_name)}" />
               </div>
-              <div style="flex:1;min-width:0">
-                <div><strong>${esc(s.character_name)}</strong></div>
-                <div class="cyan-val">Skin #${s.skin_number} ${s.is_default ? "(Gốc)" : ""}</div>
-                <div class="muted">Giá: ${fmtMoney(s.price)} Ecoin</div>
+              <div style="flex:1;min-width:0;overflow:hidden">
+                <div style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap" title="${esc(s.character_name)}"><strong>${esc(s.character_name)}</strong></div>
+                <div class="cyan-val" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">Skin #${s.skin_number} ${s.is_default ? "(Gốc)" : ""}</div>
+                <div class="muted" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">Giá: ${fmtMoney(s.price)} Ecoin</div>
               </div>
             </div>
             <div class="actions-cell">
@@ -2652,6 +2652,7 @@ function syncLobbyIslandInputs() {
   const item = (lobbyStudioState.islands || []).find(i => i.key === lobbyStudioState.selectedIslandKey) || lobbyStudioState.islands?.[0];
   if (!item) return;
   if ($("lobbyIslandSelect")) $("lobbyIslandSelect").value = item.key;
+  if ($("lobbyIslandLabelInput")) $("lobbyIslandLabelInput").value = item.label || "";
   if ($("lobbyIslandXInput")) $("lobbyIslandXInput").value = item.x;
   if ($("lobbyIslandYInput")) $("lobbyIslandYInput").value = item.y;
 }
@@ -2666,7 +2667,19 @@ function drawLobbyIslandPins() {
     pin.className = "lobby-island-pin" + (item.key === lobbyStudioState.selectedIslandKey ? " pin-selected" : "");
     pin.style.left = `${(item.x * 100).toFixed(3)}%`;
     pin.style.top = `${(item.y * 100).toFixed(3)}%`;
-    pin.textContent = item.label;
+    pin.style.whiteSpace = "pre-line";
+    pin.style.textAlign = "center";
+    const fmtPinLabel = (raw) => {
+      const norm = String(raw || "").trim().replace(/\\n/g, "\n").replace(/\s*\|\s*/g, "\n");
+      if (!norm || norm.includes("\n")) return norm;
+      const w = norm.split(/\s+/);
+      if (w.length >= 4) {
+        const mid = Math.ceil(w.length / 2);
+        return `${w.slice(0, mid).join(" ")}\n${w.slice(mid).join(" ")}`;
+      }
+      return norm;
+    };
+    pin.textContent = fmtPinLabel(item.label);
     pin.title = `${item.label} (X=${item.x}, Y=${item.y}) — Kéo thả để di chuyển`;
 
     pin.onmousedown = (ev) => {
@@ -2738,19 +2751,21 @@ async function renderStudioLobby() {
         </span>
       </div>
 
-      <div class="toolbar" style="margin-bottom:10px;justify-content:space-between">
-        <div class="toolbar">
-          <select id="lobbyIslandSelect" style="min-width:190px">
+      <div class="toolbar" style="margin-bottom:10px;justify-content:space-between;flex-wrap:wrap;gap:8px">
+        <div class="toolbar" style="flex-wrap:wrap;gap:6px">
+          <select id="lobbyIslandSelect" style="min-width:170px">
             ${lobbyStudioState.islands.map(it => `<option value="${esc(it.key)}" ${it.key === curIsland.key ? "selected" : ""}>${esc(it.label)}</option>`).join("")}
           </select>
+          <span class="muted">Chữ:</span>
+          <input id="lobbyIslandLabelInput" type="text" maxlength="48" placeholder="Nội dung chữ (dùng | để xuống dòng)" value="${esc(curIsland.label)}" style="width:200px;min-width:160px" />
           <span class="muted">X:</span>
-          <input id="lobbyIslandXInput" type="number" step="0.001" min="0.04" max="0.96" value="${curIsland.x}" style="width:86px;min-width:86px" />
+          <input id="lobbyIslandXInput" type="number" step="0.001" min="0.04" max="0.96" value="${curIsland.x}" style="width:82px;min-width:82px" />
           <span class="muted">Y:</span>
-          <input id="lobbyIslandYInput" type="number" step="0.001" min="0.04" max="0.96" value="${curIsland.y}" style="width:86px;min-width:86px" />
+          <input id="lobbyIslandYInput" type="number" step="0.001" min="0.04" max="0.96" value="${curIsland.y}" style="width:82px;min-width:82px" />
         </div>
         <div class="toolbar">
-          <button id="lobbyResetIslandsBtn" class="btn btn-ghost btn-sm">↺ Vị trí gốc</button>
-          <button id="lobbySaveIslandsBtn" class="btn btn-primary btn-sm">Lưu vị trí chữ (${esc(previewObj?.name || "Sảnh này")})</button>
+          <button id="lobbyResetIslandsBtn" class="btn btn-ghost btn-sm">↺ Mặc định gốc</button>
+          <button id="lobbySaveIslandsBtn" class="btn btn-primary btn-sm">Lưu chữ &amp; vị trí (${esc(previewObj?.name || "Sảnh này")})</button>
         </div>
       </div>
 
@@ -2873,6 +2888,14 @@ async function renderStudioLobby() {
   $("lobbyIslandSelect").onchange = (e) => {
     lobbyStudioState.selectedIslandKey = e.target.value;
     syncLobbyIslandInputs();
+    drawLobbyIslandPins();
+  };
+  $("lobbyIslandLabelInput").oninput = (e) => {
+    const item = lobbyStudioState.islands.find(i => i.key === lobbyStudioState.selectedIslandKey);
+    if (!item) return;
+    item.label = String(e.target.value || "").slice(0, 48);
+    const opt = $("lobbyIslandSelect")?.querySelector(`option[value="${item.key}"]`);
+    if (opt) opt.textContent = item.label || item.key;
     drawLobbyIslandPins();
   };
   $("lobbyIslandXInput").oninput = (e) => {

@@ -123,6 +123,42 @@ export function mountBoardDemoSandbox(scene) {
       },
     },
     {
+      text: "🏆 Test Thắng",
+      run: () => {
+        const myUid = Number(scene._myUserId?.() || scene.gamePlayers?.[0]?.user_id || 999001);
+        const oppUid = Number(scene.gamePlayers?.[1]?.user_id || 999002);
+        scene._showGameOverScreen?.(true, {
+          winner_ids: [myUid],
+          winner_user_id: myUid,
+          winner_names: [scene.gamePlayers?.[0]?.name || "Đức Phạm"],
+          win_amount: 5000,
+          bet_ecoin: 5000,
+          players_summary: [
+            { user_id: myUid,  name: scene.gamePlayers?.[0]?.name || "Đức Phạm",   active_avatar_id: 1, is_winner: true,  ecoin_delta: 5000,  stars: 32, cups: 20 },
+            { user_id: oppUid, name: scene.gamePlayers?.[1]?.name || "Mirana",     active_avatar_id: 2, is_winner: false, ecoin_delta: -5000, stars: 20, cups: 0  },
+          ],
+        }, false, [myUid]);
+      },
+    },
+    {
+      text: "💔 Test Thua",
+      run: () => {
+        const myUid = Number(scene._myUserId?.() || scene.gamePlayers?.[0]?.user_id || 999001);
+        const oppUid = Number(scene.gamePlayers?.[1]?.user_id || 999002);
+        scene._showGameOverScreen?.(false, {
+          winner_ids: [oppUid],
+          winner_user_id: oppUid,
+          winner_names: [scene.gamePlayers?.[1]?.name || "Mirana"],
+          win_amount: 5000,
+          bet_ecoin: 5000,
+          players_summary: [
+            { user_id: oppUid, name: scene.gamePlayers?.[1]?.name || "Mirana",     active_avatar_id: 2, is_winner: true,  ecoin_delta: 5000,  stars: 32, cups: 20 },
+            { user_id: myUid,  name: scene.gamePlayers?.[0]?.name || "Đức Phạm",   active_avatar_id: 1, is_winner: false, ecoin_delta: -5000, stars: 20, cups: 0  },
+          ],
+        }, false, [oppUid]);
+      },
+    },
+    {
       text: "🏠 Về Game",
       run: () => { window.location.href = "/"; },
     },

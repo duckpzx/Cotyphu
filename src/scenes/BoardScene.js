@@ -13,8 +13,10 @@ import voiceChat          from "../utils/voiceChatManager.js";
 import { extractEmojiId, showCharacterEmojiBubble } from "../utils/emojiBubble.js";
 import { renderAvatarBadge } from "../utils/avatarBadge.js";
 import { drawCreamModalPanel } from "../utils/creamPanel.js";
+import { createCandyPillButton } from "../utils/candyButton.js";
 import { mountBoardDemoSandbox } from "../utils/boardDemoSandbox.js";
 import { createMatchChatBar } from "../utils/matchChatBar.js";
+import { showMatchResultOverlay, closeMatchResultOverlay } from "../utils/matchResultOverlay.js";
 import {
   playBoardBuySound, playBoardErrSound, playBoardHunterSound,
   playBoardIncreaseSound, playBoardTeacherSound, playBoardSkillSound,
@@ -255,6 +257,7 @@ _closeTarotModal() { this.tarotModal?.close(); }
       this.gamePlayers = data.players;
       this.cellStates = data.cellStates || {};
       this.isMyTurn = (data.current_turn_user_id === myUid);
+      this.currentTurnUserId = data.current_turn_user_id;
       this.canRoll = this.isMyTurn;
       this.gameRoomId = data.room_id || this.gameRoomId;
       this.serverClockOffsetMs = Number(data.server_now_ms || Date.now()) - Date.now();
@@ -453,9 +456,16 @@ _closeTarotModal() { this.tarotModal?.close(); }
     this.socket.on("game:turn_changed", (data) => {
       const myUid = this._myUserId();
       this.isMyTurn            = (data.current_turn_user_id === myUid);
+      this.currentTurnUserId   = data.current_turn_user_id;
       this.currentTurnSocketId = data.socket_id || data.current_turn || null;
       this.mustAnswerNext      = !!data.must_answer;
       this.canRoll             = this.isMyTurn && !this.mustAnswerNext;
+
+      if (!this._isIntroRunning && !this.mustAnswerNext && this.currentTurnUserId) {
+        this._startTurnRollTimer(this.currentTurnUserId, data.turn_timeout_ms || 15000);
+      } else {
+        this._stopTurnRollTimer();
+      }
 
       if (data.server_now_ms) {
         this.serverClockOffsetMs = Number(data.server_now_ms) - Date.now();
@@ -501,6 +511,8 @@ _closeTarotModal() { this.tarotModal?.close(); }
     //  Cả online lẫn offline đều đi qua đây.
     //  PowerDiceSystem KHÔNG tự tính kết quả — chỉ nhận từ đây.
     this.socket.on("game:dice_result", (data) => {
+      // Người chơi đã tung xúc xắc -> ẩn thanh thời gian chờ tung
+      this._stopTurnRollTimer(true);
       const myUid = this._myUserId();
       const isMe  = (data.socket_id === this.socket.id)
                  || (data.user_id   === myUid && this.isMyTurn);
@@ -660,10 +672,13 @@ _closeTarotModal() { this.tarotModal?.close(); }
       }
 
       this._refreshPlayerPanelsFromGameState();
+      const myUid = Number(this._myUserId?.() || 0);
       if (isBot) {
         this._showToast(`🤖 Bot AI đang chơi hộ ${data.name}`, "#66e0ff", 3500);
+        if (uid === myUid) this._showAfkReclaimBanner();
       } else {
         this._showToast(`✅ ${data.name} đã quay lại trận đấu!`, "#44ff88", 3000);
+        if (uid === myUid) this._hideAfkReclaimBanner();
       }
     });
 
@@ -2252,7 +2267,13 @@ this.socket.on("game:tarot_denied", (data) => {
   
   _showQuizPanel(q) {
     const { width, height } = this.scale;
-    const S = this.minRatio || 1;
+    const baseS = this.minRatio || 1;
+    // Phóng to cân đối toàn bộ bảng câu hỏi theo màn hình game (tối đa 78% rộng × 72% cao)
+    const S = Math.min(
+      baseS * 1.24,
+      (width * 0.78) / 1080,
+      (height * 0.72) / 580
+    );
     const D = 170;
 
     if (this._quizObjs) {
@@ -2262,141 +2283,180 @@ this.socket.on("game:tarot_denied", (data) => {
     const push = (o) => { this._quizObjs.push(o); return o; };
 
     // =========================================================
-    // 1) Nền tối phía sau
+    // 1) Nền tối nhẹ phía sau (giữ nền game sắc nét, không blur)
     // =========================================================
     push(
-      this.add.rectangle(width / 2, height / 2, width, height, 0x000000, 0.55)
+      this.add.rectangle(width / 2, height / 2, width, height, 0x000000, 0.44)
         .setDepth(D)
     );
 
     // =========================================================
-    // 2) Panel chính lớn hơn, đẹp hơn
+    // 2) Khung ngoài kem sáng (#f3ebd3) + đường chỉ khâu nét đứt sát mép trong
     // =========================================================
-    const panelW = 1120 * S;
-    const panelH = 620 * S;
+    const panelW = 1080 * S;
+    const panelH = 580 * S;
     const panelX = width / 2;
     const panelY = height / 2;
 
     const left = panelX - panelW / 2;
     const top  = panelY - panelH / 2;
-    const radius = 24 * S;
+    const radius = 20 * S;
 
     const panelG = push(this.add.graphics().setDepth(D + 1));
 
-    // Bóng đổ
-    panelG.fillStyle(0x000000, 0.24);
-    panelG.fillRoundedRect(left + 7 * S, top + 10 * S, panelW, panelH, radius);
+    // Bóng đổ mềm phía dưới
+    panelG.fillStyle(0x000000, 0.28);
+    panelG.fillRoundedRect(left + 4 * S, top + 8 * S, panelW, panelH, radius);
 
-    // Nền kem ấm
-    panelG.fillStyle(0xfff0d0, 1);
+    // Nền kem sáng (#f3ebd3)
+    panelG.fillStyle(0xf3ebd3, 1);
     panelG.fillRoundedRect(left, top, panelW, panelH, radius);
 
-    // Highlight trên
-    panelG.fillStyle(0xffffff, 0.33);
-    panelG.fillRoundedRect(left + 4 * S, top + 4 * S, panelW - 8 * S, panelH * 0.14, radius);
+    // Ánh sáng nhẹ cạnh trên
+    panelG.fillStyle(0xffffff, 0.28);
+    panelG.fillRoundedRect(left + 3 * S, top + 3 * S, panelW - 6 * S, 18 * S, radius);
 
-    // Viền ngoài nâu
-    panelG.lineStyle(5 * S, 0x8b5e1a, 1);
+    // Viền ngoài mảnh tinh gọn
+    panelG.lineStyle(3 * S, 0xc9b58e, 1);
     panelG.strokeRoundedRect(left, top, panelW, panelH, radius);
 
-    // Viền nét đứt bên trong - bản đẹp hơn, kín góc hơn
-    const inset = 14 * S;
+    // Đường chỉ khâu nét đứt (2px dashed #b59b78) chạy dọc sát mép trong
+    const inset = 10 * S;
     this.drawNiceDashedRoundedRect(
       panelG,
       left + inset,
       top + inset,
       panelW - inset * 2,
       panelH - inset * 2,
-      radius - 8 * S,
-      0xc8a060,
+      radius - 6 * S,
+      0xb59b78,
       2 * S,
-      12 * S,
-      8 * S
+      8 * S,
+      5 * S
     );
 
-    // =========================================================
-    // 3) KHÔNG còn vạch ở giữa
-    // =========================================================
+    // Helper vẽ đinh ghim tròn màu đỏ 3D (dùng chung cho giấy câu hỏi & 4 thanh đáp án)
+    const drawRedPin = (g, px, py, r) => {
+      // Bóng ghim lệch xuống dưới-phải
+      g.fillStyle(0x000000, 0.28);
+      g.fillCircle(px + r * 0.32, py + r * 0.42, r * 1.02);
+      // Viền đế đỏ sậm
+      g.fillStyle(0x8e1915, 1);
+      g.fillCircle(px, py, r);
+      // Thân ghim đỏ nổi khối
+      g.fillStyle(0xdf3b2b, 1);
+      g.fillCircle(px - r * 0.1, py - r * 0.12, r * 0.84);
+      // Điểm sáng bóng 3D
+      g.fillStyle(0xffffff, 0.82);
+      g.fillCircle(px - r * 0.32, py - r * 0.34, r * 0.3);
+    };
 
     // =========================================================
-    // 4) Khung câu hỏi bên trái
+    // 3) Khung câu hỏi bên trái — Xấp giấy ghi chú trắng nhiều lớp + 2 ghim đỏ 3D
     // =========================================================
-    const qBoxX = left + 52 * S;
-    const qBoxY = top + 78 * S;
-    const qBoxW = 460 * S;
-    const qBoxH = 430 * S;
+    const qBoxX = left + 36 * S;
+    const qBoxY = top + 28 * S;
+    const qBoxW = 490 * S;
+    const qBoxH = panelH - 64 * S;
 
     const qG = push(this.add.graphics().setDepth(D + 3));
 
-    // bóng
+    // Lớp bóng đáy dưới cùng
     qG.fillStyle(0x000000, 0.16);
-    qG.fillRoundedRect(qBoxX + 6 * S, qBoxY + 8 * S, qBoxW, qBoxH, 8 * S);
+    qG.fillRoundedRect(qBoxX - 9 * S, qBoxY + 11 * S, qBoxW + 10 * S, qBoxH + 2 * S, 3 * S);
 
-    // nền giấy
-    qG.fillStyle(0xfcfcfa, 1);
-    qG.fillRoundedRect(qBoxX, qBoxY, qBoxW, qBoxH, 6 * S);
+    // Lớp giấy thứ 3 (dưới cùng, lệch nhẹ sang trái & dưới)
+    qG.fillStyle(0xe5e0d3, 1);
+    qG.fillRoundedRect(qBoxX - 9 * S, qBoxY + 7 * S, qBoxW, qBoxH, 2 * S);
+    qG.lineStyle(1 * S, 0xc9c2b2, 0.9);
+    qG.strokeRoundedRect(qBoxX - 9 * S, qBoxY + 7 * S, qBoxW, qBoxH, 2 * S);
 
-    // viền giấy
-    qG.lineStyle(3 * S, 0xd7c59a, 1);
-    qG.strokeRoundedRect(qBoxX, qBoxY, qBoxW, qBoxH, 6 * S);
+    // Lớp giấy thứ 2 (giữa, lệch nhẹ sang trái & dưới)
+    qG.fillStyle(0x000000, 0.10);
+    qG.fillRoundedRect(qBoxX - 5 * S, qBoxY + 6 * S, qBoxW + 2 * S, qBoxH + 1 * S, 2 * S);
+    qG.fillStyle(0xf1eee6, 1);
+    qG.fillRoundedRect(qBoxX - 4.5 * S, qBoxY + 3.5 * S, qBoxW, qBoxH, 2 * S);
+    qG.lineStyle(1 * S, 0xd5cfc0, 0.9);
+    qG.strokeRoundedRect(qBoxX - 4.5 * S, qBoxY + 3.5 * S, qBoxW, qBoxH, 2 * S);
 
-    // ghim đỏ nhỏ
-    qG.fillStyle(0xd65a42, 1);
-    qG.fillCircle(qBoxX + 16 * S, qBoxY + 16 * S, 4.5 * S);
+    // Bóng đổ của tờ giấy chính trên cùng
+    qG.fillStyle(0x000000, 0.12);
+    qG.fillRoundedRect(qBoxX + 2 * S, qBoxY + 4 * S, qBoxW, qBoxH, 2 * S);
 
-    // nền sáng nhẹ đầu giấy
-    qG.fillStyle(0xffffff, 0.22);
-    qG.fillRoundedRect(qBoxX + 4 * S, qBoxY + 4 * S, qBoxW - 8 * S, 24 * S, 4 * S);
+    // Tờ giấy chính trên cùng (trắng chuyển nhẹ xuống trắng ngà)
+    qG.fillGradientStyle(0xffffff, 0xffffff, 0xf3f1ea, 0xf3f1ea, 1);
+    qG.fillRoundedRect(qBoxX, qBoxY, qBoxW, qBoxH, 2 * S);
+    qG.lineStyle(1.2 * S, 0xd8d2c3, 1);
+    qG.strokeRoundedRect(qBoxX, qBoxY, qBoxW, qBoxH, 2 * S);
 
-    // text câu hỏi - to hơn rõ rệt
-    push(this.add.text(qBoxX + 20 * S, qBoxY + 22 * S, q.question || "", {
+    // 2 đinh ghim tròn màu đỏ 3D ở góc trên trái và góc trên phải
+    drawRedPin(qG, qBoxX + 18 * S, qBoxY + 18 * S, 5.2 * S);
+    drawRedPin(qG, qBoxX + qBoxW - 18 * S, qBoxY + 18 * S, 5.2 * S);
+
+    // Nội dung câu hỏi
+    push(this.add.text(qBoxX + 26 * S, qBoxY + 40 * S, q.question || "", {
       fontFamily: "'Baloo 2','Signika',sans-serif",
       fontSize: Math.floor(24 * S) + "px",
-      color: "#2d2418",
+      color: "#1c1710",
       fontStyle: "bold",
-      wordWrap: { width: qBoxW - 36 * S },
-      lineSpacing: 12,
+      wordWrap: { width: qBoxW - 52 * S },
+      lineSpacing: 10,
       align: "left"
     }).setOrigin(0, 0).setDepth(D + 5));
 
     // =========================================================
-    // 5) Khu đáp án bên phải
+    // 4) Khu đáp án bên phải — Thanh tiêu đề xanh cyan bóng bẩy 3D
     // =========================================================
-    const ansX = qBoxX + qBoxW + 34 * S;
-    const ansW = 520 * S;
+    const ansX = qBoxX + qBoxW + 28 * S;
+    const ansW = (left + panelW - 28 * S) - ansX;
     const headerY = qBoxY;
-    const headerH = 56 * S;
+    const headerH = 54 * S;
+    const headerR = 6 * S;
 
     const hG = push(this.add.graphics().setDepth(D + 3));
-    hG.fillStyle(0x1cc7db, 1);
-    hG.fillRoundedRect(ansX, headerY, ansW, headerH, 12 * S);
-    hG.fillStyle(0x85edf7, 0.22);
-    hG.fillRoundedRect(ansX + 4 * S, headerY + 4 * S, ansW - 8 * S, 18 * S, 8 * S);
-    hG.lineStyle(2 * S, 0x63dbe8, 1);
-    hG.strokeRoundedRect(ansX, headerY, ansW, headerH, 12 * S);
+    // Đổ bóng 3D
+    hG.fillStyle(0x000000, 0.22);
+    hG.fillRoundedRect(ansX + 2 * S, headerY + 4 * S, ansW, headerH, headerR);
+    // Gradient xanh cyan 3D (#18d2e8 -> #0097b2)
+    hG.fillGradientStyle(0x18d2e8, 0x18d2e8, 0x0097b2, 0x0097b2, 1);
+    hG.fillRoundedRect(ansX, headerY, ansW, headerH, headerR);
+    // Vệt bóng sáng bóng bẩy phía trên
+    hG.fillStyle(0xffffff, 0.24);
+    hG.fillRoundedRect(ansX + 3 * S, headerY + 3 * S, ansW - 6 * S, headerH * 0.42, headerR - 1 * S);
+    // Viền sáng cạnh trên
+    hG.lineStyle(1.5 * S, 0x8ef3ff, 0.85);
+    hG.beginPath();
+    hG.moveTo(ansX + headerR, headerY + 1.5 * S);
+    hG.lineTo(ansX + ansW - headerR, headerY + 1.5 * S);
+    hG.strokePath();
+    // Viền ngoài mảnh đậm
+    hG.lineStyle(1.8 * S, 0x007c92, 1);
+    hG.strokeRoundedRect(ansX, headerY, ansW, headerH, headerR);
 
     push(this.add.text(ansX + ansW / 2, headerY + headerH / 2, "TRẢ LỜI ĐÚNG ĐỂ ĐI TIẾP", {
       fontFamily: "'Baloo 2','Signika',sans-serif",
-      fontSize: Math.floor(19 * S) + "px",
+      fontSize: Math.floor(20 * S) + "px",
       color: "#ffffff",
-      fontStyle: "bold"
+      fontStyle: "bold",
+      shadow: { offsetX: 0, offsetY: 1.5 * S, color: "#005c6d", blur: 2 * S, fill: true }
     }).setOrigin(0.5).setDepth(D + 4));
 
     // =========================================================
-    // 6) Đáp án đẹp hơn, chữ to hơn
+    // 5) 4 thanh đáp án (A, B, C, D) vuông vức + đinh ghim đỏ 3D
     // =========================================================
     const keys = ["A", "B", "C", "D"];
     const colorMap = {
-      A: { main: 0x33a8ec, light: 0x68c7ff },
-      B: { main: 0xf0ae22, light: 0xffcb59 },
-      C: { main: 0x7dd63a, light: 0xa5f067 },
-      D: { main: 0xeb4358, light: 0xff7888 }
+      A: { top: 0x3b9cf0, bot: 0x1565c0, edge: 0x0d47a1 }, // #1e88e5
+      B: { top: 0xffa726, bot: 0xe65100, edge: 0xbf360c }, // #fb8c00
+      C: { top: 0x5cb860, bot: 0x2e7d32, edge: 0x1b5e20 }, // #43a047
+      D: { top: 0xef5350, bot: 0xc62828, edge: 0x8e0000 }  // #e53935
     };
 
-    const btnH = 82 * S;
-    const btnGap = 12 * S;
-    const badgeW = 48 * S;
-    const startY = headerY + headerH + 18 * S;
+    const btnH = 88 * S;
+    const btnGap = 14 * S;
+    const btnR = 4 * S;
+    const badgeW = 54 * S;
+    const startY = headerY + headerH + 16 * S;
 
     keys.forEach((key, idx) => {
       const y = startY + idx * (btnH + btnGap);
@@ -2407,31 +2467,40 @@ this.socket.on("game:tarot_denied", (data) => {
       const drawBtn = (hovered = false) => {
         g.clear();
 
-        // bóng
-        g.fillStyle(0x000000, hovered ? 0.20 : 0.14);
-        g.fillRoundedRect(ansX + 4 * S, y + 6 * S, ansW, btnH, 10 * S);
+        // Đổ bóng dưới tạo độ dày tờ giấy
+        g.fillStyle(0x000000, hovered ? 0.26 : 0.18);
+        g.fillRoundedRect(ansX + 2 * S, y + 5 * S, ansW, btnH, btnR);
 
-        // nền chính
-        g.fillStyle(hovered ? 0xfff7df : 0xfdfbf6, 1);
-        g.fillRoundedRect(ansX, y, ansW, btnH, 10 * S);
+        // Lớp cạnh đáy tạo cảm giác xấp giấy dày
+        g.fillStyle(0xcbc4b2, 1);
+        g.fillRoundedRect(ansX, y + 2.5 * S, ansW, btnH, btnR);
 
-        g.lineStyle(2.5 * S, hovered ? 0xe6bb63 : 0xd8c7a0, 1);
-        g.strokeRoundedRect(ansX, y, ansW, btnH, 10 * S);
+        // Nền chuyển sắc nhẹ trắng -> xám kem (#ffffff -> #e8e4d8)
+        if (hovered) {
+          g.fillGradientStyle(0xffffff, 0xffffff, 0xf8eed2, 0xf8eed2, 1);
+        } else {
+          g.fillGradientStyle(0xffffff, 0xffffff, 0xe8e4d8, 0xe8e4d8, 1);
+        }
+        g.fillRoundedRect(ansX, y, ansW, btnH, btnR);
 
-        // cột màu trái
-        g.fillStyle(c.main, 1);
-        g.fillRoundedRect(ansX, y, badgeW, btnH, 10 * S);
+        // Viền mảnh quanh thẻ đáp án
+        g.lineStyle(1.5 * S, hovered ? 0xd9a74a : 0xd2cbb8, 1);
+        g.strokeRoundedRect(ansX, y, ansW, btnH, btnR);
 
-        g.fillStyle(c.light, 1);
-        g.fillRoundedRect(ansX, y, badgeW, btnH * 0.46, 10 * S);
+        // Cột chữ cái màu đậm nổi khối, vuông vức sát mép trái
+        g.fillGradientStyle(c.top, c.top, c.bot, c.bot, 1);
+        g.fillRoundedRect(ansX, y, badgeW, btnH, { tl: btnR, tr: 0, bl: btnR, br: 0 });
 
-        // shine
-        g.fillStyle(0xffffff, 0.16);
-        g.fillRoundedRect(ansX + 4 * S, y + 4 * S, ansW - 8 * S, 16 * S, 8 * S);
+        // Ánh sáng nổi khối trên đầu cột chữ cái
+        g.fillStyle(0xffffff, 0.22);
+        g.fillRoundedRect(ansX + 2 * S, y + 2 * S, badgeW - 4 * S, btnH * 0.42, { tl: btnR - 1, tr: 0, bl: 0, br: 0 });
 
-        // chấm nhỏ góc phải
-        g.fillStyle(0xd97d5d, 1);
-        g.fillCircle(ansX + ansW - 14 * S, y + 14 * S, 3 * S);
+        // Viền đậm bao quanh cột chữ cái
+        g.lineStyle(1.4 * S, c.edge, 0.85);
+        g.strokeRoundedRect(ansX, y, badgeW, btnH, { tl: btnR, tr: 0, bl: btnR, br: 0 });
+
+        // Đinh ghim tròn nhỏ màu đỏ 3D góc trên bên phải đồng bộ tờ câu hỏi
+        drawRedPin(g, ansX + ansW - 14 * S, y + 13 * S, 4.2 * S);
       };
 
       drawBtn(false);
@@ -2440,15 +2509,16 @@ this.socket.on("game:tarot_denied", (data) => {
         fontFamily: "'Baloo 2','Signika',sans-serif",
         fontSize: Math.floor(30 * S) + "px",
         color: "#ffffff",
-        fontStyle: "bold"
+        fontStyle: "bold",
+        shadow: { offsetX: 0, offsetY: 1.5 * S, color: "#000000", blur: 2 * S, fill: true }
       }).setOrigin(0.5).setDepth(D + 5));
 
-      push(this.add.text(ansX + badgeW + 18 * S, y + btnH / 2, String(q[key] ?? ""), {
+      push(this.add.text(ansX + badgeW + 16 * S, y + btnH / 2, String(q[key] ?? ""), {
         fontFamily: "'Baloo 2','Signika',sans-serif",
-        fontSize: Math.floor(24 * S) + "px",
-        color: "#2f2619",
+        fontSize: Math.floor(23 * S) + "px",
+        color: "#1c1710",
         fontStyle: "bold",
-        wordWrap: { width: ansW - badgeW - 36 * S }
+        wordWrap: { width: ansW - badgeW - 44 * S }
       }).setOrigin(0, 0.5).setDepth(D + 5));
 
       const zone = push(
@@ -2470,16 +2540,18 @@ this.socket.on("game:tarot_denied", (data) => {
     });
 
     // =========================================================
-    // 7) Timer đẹp hơn
+    // 6) Thanh đếm ngược thu gọn sát mép dưới cho tổng thể cân đối
     // =========================================================
     const timerY = top + panelH - 34 * S;
     const timerX = ansX;
-    const timerW = ansW;
-    const timerH = 12 * S;
+    const timerW = ansW - 44 * S;
+    const timerH = 8 * S;
 
     const timerBg = push(this.add.graphics().setDepth(D + 4));
     timerBg.fillStyle(0xd8ceb5, 1);
-    timerBg.fillRoundedRect(timerX, timerY, timerW, timerH, 6 * S);
+    timerBg.fillRoundedRect(timerX, timerY, timerW, timerH, 4 * S);
+    timerBg.lineStyle(1 * S, 0xb59b78, 0.7);
+    timerBg.strokeRoundedRect(timerX, timerY, timerW, timerH, 4 * S);
 
     const timerBar = push(this.add.graphics().setDepth(D + 5));
 
@@ -2488,23 +2560,24 @@ this.socket.on("game:tarot_denied", (data) => {
 
     const drawTimer = (pct) => {
       timerBar.clear();
+      if (pct <= 0) return;
 
-      let color = 0xf0b534;
-      if (pct <= 0.5) color = 0xe88a2d;
-      if (pct <= 0.25) color = 0xe24f4f;
+      let color = 0x18b9d0;
+      if (pct <= 0.5) color = 0xf0a024;
+      if (pct <= 0.25) color = 0xe53935;
 
       timerBar.fillStyle(color, 1);
-      timerBar.fillRoundedRect(timerX, timerY, timerW * pct, timerH, 6 * S);
+      timerBar.fillRoundedRect(timerX, timerY, Math.max(4 * S, timerW * pct), timerH, 4 * S);
     };
 
     drawTimer(1);
 
-    const timerLabel = push(this.add.text(timerX + timerW, timerY - 26 * S, "30s", {
+    const timerLabel = push(this.add.text(ansX + ansW, timerY + timerH / 2, "30s", {
       fontFamily: "'Signika',sans-serif",
-      fontSize: Math.floor(16 * S) + "px",
-      color: "#8e8266",
+      fontSize: Math.floor(15 * S) + "px",
+      color: "#7a684d",
       fontStyle: "bold"
-    }).setOrigin(1, 0).setDepth(D + 5));
+    }).setOrigin(1, 0.5).setDepth(D + 5));
 
     const timerEvent = this.time.addEvent({
       delay: 1000,
@@ -2758,6 +2831,7 @@ this.socket.on("game:tarot_denied", (data) => {
       panel.statVal1?.setText(this._formatMoney(cash));
       panel.statVal2?.setText(this._formatMoney(asset));
     });
+    this._updatePlayerRankBadges();
   }
 
   // ─────────────────────────────────────────────
@@ -2774,6 +2848,7 @@ this.socket.on("game:tarot_denied", (data) => {
   //  (được gọi bởi PowerDice._fireRoll → scene._onPowerDiceRollRequested)
   // ─────────────────────────────────────────────
   _onPowerDiceRollRequested() {
+    this._stopTurnRollTimer(true);
     if (this.gameRoomId && this.gamePlayers.length > 0) {
       // Phát âm thanh xúc xắc ngay khi tung — trước khi server trả về
       playBoardDiceSound(this);
@@ -2926,7 +3001,15 @@ this.socket.on("game:tarot_denied", (data) => {
     if (this._isIntroRunning) {
       this.powerDice?.hide();
       this.tarotBtn?.hide();
+      this._stopTurnRollTimer();
       return;
+    }
+    if (!this.mustAnswerNext && this.currentTurnUserId) {
+      if (!this._turnRollTimerState || Number(this._turnRollTimerState.userId) !== Number(this.currentTurnUserId)) {
+        this._startTurnRollTimer(this.currentTurnUserId, 15000);
+      }
+    } else if (this.mustAnswerNext) {
+      this._stopTurnRollTimer();
     }
     if (!this.isMyTurn || this.mustAnswerNext) {
       this.powerDice?.hide();
@@ -3068,10 +3151,10 @@ this.socket.on("game:tarot_denied", (data) => {
     this.load.image("orb_red",      "./assets/resources/Orb/iloveimg-resized/orb_red.png");
     this.load.image("orb_blue",     "./assets/resources/Orb/iloveimg-resized/orb_blue.png");
     this.load.image("orb_purple",   "./assets/resources/Orb/iloveimg-resized/orb_purple.png");
-    this.load.image("orb_orange2",  "./assets/resources/Orb/orb_orange2.png");
-    this.load.image("orb_red2",     "./assets/resources/Orb/orb_red2.png");
-    this.load.image("orb_blue2",    "./assets/resources/Orb/orb_blue2.png");
-    this.load.image("orb_purple2",  "./assets/resources/Orb/orb_purple2.png");
+    this.load.image("orb_orange2",  "./assets/resources/Orb/iloveimg-resized/orb_orange2.png");
+    this.load.image("orb_red2",     "./assets/resources/Orb/iloveimg-resized/orb_red2.png");
+    this.load.image("orb_blue2",    "./assets/resources/Orb/iloveimg-resized/orb_blue2.png");
+    this.load.image("orb_purple2",  "./assets/resources/Orb/iloveimg-resized/orb_purple2.png");
     this.load.image("coin",         "./assets/ui/shared/coin.png");
     this.load.image("coinm",        "./assets/ui/shared/coinm.png");
     this.load.image("close_btn",    "./assets/ui/shared/close.png");
@@ -4101,18 +4184,19 @@ this.input.keyboard.on("keydown-Y", () => {
   }
 
   // =====================
-  // PLAYER PANELS
+  // PLAYER PANELS (Chuẩn mẫu CPVM + thanh đếm ngược thời gian tung xúc xắc)
   // =====================
   createPlayerPanels(minRatio) {
     const { width, height } = this.scale;
 
     const playerCount = Math.max(2, Math.min(4, this.gamePlayers?.length || 4));
 
+    // Bộ màu CPVM tươi sáng, bóng bẩy cho dải tên & vòng Avatar
     const planetColors = {
-      purple: { color: 0xc084fc, dark: 0x6b21a8 },
-      red:    { color: 0xff4444, dark: 0xb91c1c },
-      blue:   { color: 0x60a5fa, dark: 0x1e40af },
-      orange: { color: 0xfb923c, dark: 0xc2410c }
+      purple: { color: 0xb038eb, light: 0xe078ff, dark: 0x6b1499, rim: 0xf4c7ff, innerBg: 0x2b0b42 },
+      red:    { color: 0xe62e2e, light: 0xff6e6e, dark: 0x991212, rim: 0xffbaba, innerBg: 0x450a0a },
+      blue:   { color: 0x1688eb, light: 0x5cc8ff, dark: 0x0a539c, rim: 0xb8e8ff, innerBg: 0x0c2147 },
+      orange: { color: 0xf27114, light: 0xffac42, dark: 0xb84300, rim: 0xffd79e, innerBg: 0x471a05 }
     };
 
     const layouts = {
@@ -4135,20 +4219,21 @@ this.input.keyboard.on("keydown-Y", () => {
 
     const PLAYERS = layouts[playerCount];
 
-    const PAD = 32 * minRatio;
-    const H = 112 * minRatio;
-    const PILL_R = H / 2;
-    const AVA_R = H * 0.46;
-    const TEXT_PAD = 14 * minRatio;
-    const TEXT_W = 200 * minRatio;
-    const W = AVA_R * 2 + TEXT_PAD + TEXT_W + 18 * minRatio;
-    const DEPTH = 50;
+    const PAD       = 30 * minRatio;
+    const H         = 112 * minRatio;
+    const AVA_R     = 56 * minRatio;
+    const RIBBON_H  = 37 * minRatio;
+    const BODY_H    = H - RIBBON_H + 2 * minRatio;
+    const TEXT_W    = 230 * minRatio;
+    const RIBBON_OV = 6 * minRatio; // Dải tên nhô nhẹ ra ngoài thân thẻ giống mẫu
+    const W         = AVA_R * 2 + TEXT_W + 8 * minRatio;
+    const DEPTH     = 50;
 
-    // Kích thước 2 slot bài
-    const CARD_W = 50 * minRatio;
-    const CARD_H = 66 * minRatio;
-    const CARD_GAP = 10 * minRatio;
-    const CARD_SEP = 10 * minRatio;
+    // Kích thước 2 slot thẻ bài mini
+    const CARD_W    = 46 * minRatio;
+    const CARD_H    = 62 * minRatio;
+    const CARD_GAP  = 8 * minRatio;
+    const CARD_SEP  = 12 * minRatio;
 
     if (this.playerPanels) {
       this.playerPanels.forEach((p) => {
@@ -4168,6 +4253,21 @@ this.input.keyboard.on("keydown-Y", () => {
 
     this.playerPanels = [];
 
+    // Helper vẽ hình chữ nhật bo riêng từng góc (top-left, top-right, bottom-right, bottom-left)
+    const drawCornerRect = (g, x, y, w, h, tl, tr, br, bl) => {
+      g.beginPath();
+      g.moveTo(x + tl, y);
+      g.lineTo(x + w - tr, y);
+      if (tr > 0) g.arc(x + w - tr, y + tr, tr, -Math.PI / 2, 0);
+      g.lineTo(x + w, y + h - br);
+      if (br > 0) g.arc(x + w - br, y + h - br, br, 0, Math.PI / 2);
+      g.lineTo(x + bl, y + h);
+      if (bl > 0) g.arc(x + bl, y + h - bl, bl, Math.PI / 2, Math.PI);
+      g.lineTo(x, y + tl);
+      if (tl > 0) g.arc(x + tl, y + tl, tl, Math.PI, Math.PI * 1.5);
+      g.closePath();
+    };
+
     PLAYERS.forEach((p, idx) => {
       const gmPlayer = this.gamePlayers?.[idx];
       const planetColor = gmPlayer?.planet_color || "purple";
@@ -4175,7 +4275,7 @@ this.input.keyboard.on("keydown-Y", () => {
       const orbKey = `orb_${planetColor}`;
 
       const isLeft = p.corner.includes("left");
-      const isTop = p.corner.includes("top");
+      const isTop  = p.corner.includes("top");
 
       const px_ = isLeft ? PAD : width - PAD - W;
       const py_ = isTop ? PAD : height - PAD - H;
@@ -4183,77 +4283,180 @@ this.input.keyboard.on("keydown-Y", () => {
       const avaCX = isLeft ? px_ + AVA_R : px_ + W - AVA_R;
       const avaCY = py_ + H / 2;
 
-      const drawHalfRounded = (g, x, y, w, h, r, roundLeft) => {
-        g.beginPath();
+      // Vùng thân tối (charcoal) nằm nối từ tâm Avatar về phía cạnh trong
+      const bodyW = TEXT_W + AVA_R * 0.62;
+      const bodyX = isLeft ? avaCX : (avaCX - bodyW);
+      const bodyY = isTop ? (py_ + RIBBON_H - 2 * minRatio) : py_;
 
-        if (roundLeft) {
-          g.moveTo(x + r, y);
-          g.lineTo(x + w, y);
-          g.lineTo(x + w, y + h);
-          g.lineTo(x + r, y + h);
-          g.arc(x + r, y + h - r, r, Math.PI / 2, Math.PI);
-          g.arc(x + r, y + r, r, Math.PI, Math.PI * 1.5);
-        } else {
-          g.moveTo(x, y);
-          g.lineTo(x + w - r, y);
-          g.arc(x + w - r, y + r, r, Math.PI * 1.5, Math.PI * 2);
-          g.arc(x + w - r, y + h - r, r, 0, Math.PI / 2);
-          g.lineTo(x, y + h);
-          g.lineTo(x, y);
-        }
+      // Dải tên màu bóng (ribbon): Top players ở MÉP TRÊN, Bottom players ở MÉP DƯỚI
+      const ribbonW = bodyW + RIBBON_OV;
+      const ribbonX = isLeft ? avaCX : (avaCX - ribbonW);
+      const ribbonY = isTop ? py_ : (py_ + H - RIBBON_H);
 
-        g.closePath();
-      };
+      const cornerR = 11 * minRatio;
+      const ribbonR = 9 * minRatio;
 
-      // ===== Nền panel =====
+      // ===== 1. Thân thẻ tối trong mờ (Charcoal Slate chuẩn CPVM) =====
       const bg1 = this.add.graphics().setDepth(DEPTH);
-      bg1.fillStyle(pc.dark, 0.82);
-      drawHalfRounded(bg1, px_, py_, W, H, PILL_R, isLeft);
+      // Bóng đổ mềm phía dưới thân thẻ
+      bg1.fillStyle(0x000000, 0.34);
+      drawCornerRect(
+        bg1,
+        bodyX + (isLeft ? 2 : -2) * minRatio,
+        bodyY + 3 * minRatio,
+        bodyW,
+        BODY_H,
+        (!isLeft && !isTop) ? cornerR : 0,
+        (isLeft && !isTop) ? cornerR : 0,
+        (isLeft && isTop) ? cornerR : 0,
+        (!isLeft && isTop) ? cornerR : 0
+      );
       bg1.fillPath();
 
+      // Nền xám than tối trong mờ
+      bg1.fillStyle(0x1a222c, 0.86);
+      drawCornerRect(
+        bg1,
+        bodyX,
+        bodyY,
+        bodyW,
+        BODY_H,
+        (!isLeft && !isTop) ? cornerR : 0,
+        (isLeft && !isTop) ? cornerR : 0,
+        (isLeft && isTop) ? cornerR : 0,
+        (!isLeft && isTop) ? cornerR : 0
+      );
+      bg1.fillPath();
+
+      // Lớp ánh sáng chuyển sắc nhẹ ở nửa dưới thân tối (tạo chiều sâu kính mờ)
       const bg2 = this.add.graphics().setDepth(DEPTH);
-      bg2.fillStyle(pc.color, 0.22);
-      drawHalfRounded(bg2, px_, py_, W, H * 0.55, PILL_R, isLeft);
+      bg2.fillStyle(0x3a4958, 0.34);
+      drawCornerRect(
+        bg2,
+        bodyX,
+        bodyY + BODY_H * 0.48,
+        bodyW,
+        BODY_H * 0.52,
+        0,
+        0,
+        (isLeft && isTop) ? cornerR : 0,
+        (!isLeft && isTop) ? cornerR : 0
+      );
       bg2.fillPath();
 
-      const bg3 = this.add.graphics().setDepth(DEPTH);
-      bg3.fillStyle(0xffffff, 0.06);
-      drawHalfRounded(bg3, px_, py_, W, H * 0.22, PILL_R, isLeft);
-      bg3.fillPath();
-
-      const border = this.add.graphics().setDepth(DEPTH + 1);
-      border.lineStyle(3 * minRatio, pc.color, 1);
-      drawHalfRounded(border, px_, py_, W, H, PILL_R, isLeft);
-      border.strokePath();
-
-      border.lineStyle(1 * minRatio, 0xffffff, 0.15);
-      drawHalfRounded(
+      // Viền mảnh ánh kim quanh thân tối (giống viền xám bạc/hồng nhạt trên ảnh mẫu)
+      const border = this.add.graphics().setDepth(DEPTH + 0.5);
+      border.lineStyle(2.2 * minRatio, isTop ? 0xd4dfe8 : pc.rim, 0.68);
+      drawCornerRect(
         border,
-        px_ + 3 * minRatio,
-        py_ + 3 * minRatio,
-        W - 6 * minRatio,
-        H - 6 * minRatio,
-        PILL_R - 2 * minRatio,
-        isLeft
+        bodyX,
+        bodyY,
+        bodyW,
+        BODY_H,
+        (!isLeft && !isTop) ? cornerR : 0,
+        (isLeft && !isTop) ? cornerR : 0,
+        (isLeft && isTop) ? cornerR : 0,
+        (!isLeft && isTop) ? cornerR : 0
       );
       border.strokePath();
 
-      // ===== Avatar =====
-      const glowG = this.add.graphics().setDepth(DEPTH + 1);
-      glowG.fillStyle(pc.color, 0.20);
+      // ===== 2. Dải tên màu bóng (Top ribbon cho 2 thẻ trên, Bottom ribbon cho 2 thẻ dưới) =====
+      const nameBar = this.add.graphics().setDepth(DEPTH + 1);
+      // Lớp nền đậm
+      nameBar.fillStyle(pc.dark, 0.98);
+      drawCornerRect(
+        nameBar,
+        ribbonX,
+        ribbonY,
+        ribbonW,
+        RIBBON_H,
+        isLeft ? 0 : ribbonR,
+        isLeft ? ribbonR : 0,
+        isLeft ? ribbonR : 0,
+        isLeft ? 0 : ribbonR
+      );
+      nameBar.fillPath();
+
+      // Lớp màu chính rực rỡ
+      nameBar.fillStyle(pc.color, 1);
+      drawCornerRect(
+        nameBar,
+        ribbonX,
+        ribbonY,
+        ribbonW,
+        RIBBON_H * 0.84,
+        isLeft ? 0 : ribbonR,
+        isLeft ? ribbonR : 0,
+        isLeft ? 4 * minRatio : 0,
+        isLeft ? 0 : 4 * minRatio
+      );
+      nameBar.fillPath();
+
+      // Dải highlight bóng gương nửa trên
+      nameBar.fillStyle(pc.light, 0.48);
+      drawCornerRect(
+        nameBar,
+        ribbonX,
+        ribbonY + 1.5 * minRatio,
+        ribbonW - 2 * minRatio,
+        RIBBON_H * 0.42,
+        isLeft ? 0 : ribbonR,
+        isLeft ? ribbonR : 0,
+        0,
+        0
+      );
+      nameBar.fillPath();
+
+      // Viền sáng mảnh ôm dải tên
+      nameBar.lineStyle(1.6 * minRatio, pc.rim, 0.85);
+      drawCornerRect(
+        nameBar,
+        ribbonX,
+        ribbonY,
+        ribbonW,
+        RIBBON_H,
+        isLeft ? 0 : ribbonR,
+        isLeft ? ribbonR : 0,
+        isLeft ? ribbonR : 0,
+        isLeft ? 0 : ribbonR
+      );
+      nameBar.strokePath();
+
+      // ===== 3. Vòng Avatar bóng 3D nổi bật =====
+      // Hào quang lượt đang hoạt động (chỉ sáng rõ khi tới lượt người chơi này)
+      const glowG = this.add.graphics().setDepth(DEPTH + 1.5);
+      glowG.fillStyle(pc.light, 0.28);
       glowG.fillCircle(avaCX, avaCY, AVA_R + 10 * minRatio);
-      glowG.fillStyle(pc.color, 0.10);
-      glowG.fillCircle(avaCX, avaCY, AVA_R + 18 * minRatio);
+      glowG.fillStyle(0xffe066, 0.14);
+      glowG.fillCircle(avaCX, avaCY, AVA_R + 17 * minRatio);
+      glowG.setAlpha(0.18);
 
       const avaBg = this.add.graphics().setDepth(DEPTH + 2);
+      // Bóng đổ sau vòng tròn avatar
+      avaBg.fillStyle(0x000000, 0.46);
+      avaBg.fillCircle(avaCX, avaCY + 3 * minRatio, AVA_R + 2 * minRatio);
+      // Vòng màu ngoài đậm
       avaBg.fillStyle(pc.dark, 1);
       avaBg.fillCircle(avaCX, avaCY, AVA_R);
-      avaBg.lineStyle(4 * minRatio, pc.color, 1);
+      // Vòng màu chính
+      avaBg.fillStyle(pc.color, 1);
+      avaBg.fillCircle(avaCX, avaCY - 1 * minRatio, AVA_R - 2.5 * minRatio);
+      // Ánh bóng nửa trên vòng avatar
+      avaBg.lineStyle(3.2 * minRatio, pc.light, 0.72);
+      avaBg.beginPath();
+      avaBg.arc(avaCX, avaCY, AVA_R - 3.5 * minRatio, Math.PI * 1.12, Math.PI * 1.88);
+      avaBg.strokePath();
+      // Viền ngoài mảnh sáng bóng
+      avaBg.lineStyle(2 * minRatio, pc.rim, 0.92);
       avaBg.strokeCircle(avaCX, avaCY, AVA_R);
-      avaBg.lineStyle(1.5 * minRatio, 0xffffff, 0.25);
-      avaBg.strokeCircle(avaCX, avaCY, AVA_R - 5 * minRatio);
+      // Lõi tối chứa hình avatar
+      const innerR = AVA_R - 8.5 * minRatio;
+      avaBg.fillStyle(pc.innerBg, 1);
+      avaBg.fillCircle(avaCX, avaCY, innerR);
+      avaBg.lineStyle(1.6 * minRatio, 0x000000, 0.55);
+      avaBg.strokeCircle(avaCX, avaCY, innerR);
 
-      // ===== Avatar người chơi đang trang bị (thay cho quả tinh cầu) =====
+      // ===== Avatar người chơi đang trang bị =====
       let fallbackMyAvatar = 1;
       try {
         if (Number(gmPlayer?.user_id) === Number(this._myUserId?.())) {
@@ -4266,14 +4469,15 @@ this.input.keyboard.on("keydown-Y", () => {
       const avaOrb = renderAvatarBadge(this, {
         x: avaCX,
         y: avaCY,
-        size: Math.round(AVA_R * 1.88),
+        size: Math.round(innerR * 1.94),
         avatarId,
         depth: DEPTH + 2.5,
         glow: false,
+        shape: "circle",
       });
 
       // ===== Zone click vào icon/avatar người chơi để xem Profile & Kết bạn =====
-      const avaZoneSize = Math.max(64, Math.floor(86 * minRatio));
+      const avaZoneSize = Math.max(68, Math.floor(AVA_R * 2.05));
       const avaZone = this.add.zone(avaCX, avaCY, avaZoneSize, avaZoneSize)
         .setInteractive({ useHandCursor: true })
         .setDepth(DEPTH + 6);
@@ -4304,96 +4508,120 @@ this.input.keyboard.on("keydown-Y", () => {
         }, myUid);
       });
 
-      // ===== Badge số thứ tự =====
-      const badgeR = 15 * minRatio;
-      const badgeX = isLeft ? avaCX - AVA_R * 0.6 : avaCX + AVA_R * 0.6;
-      const badgeY = avaCY - AVA_R * 0.72;
+      // ===== 4. Huy hiệu hạng tròn tối viền vàng (1st, 2nd, 3rd, 4th) =====
+      // Top cards: góc ngoài TRÊN; Bottom cards: góc ngoài DƯỚI (chuẩn mẫu CPVM)
+      const badgeR = 20 * minRatio;
+      const badgeX = isLeft ? (avaCX - AVA_R * 0.72) : (avaCX + AVA_R * 0.72);
+      const badgeY = isTop  ? (avaCY - AVA_R * 0.66) : (avaCY + AVA_R * 0.66);
 
       const badge = this.add.graphics().setDepth(DEPTH + 4);
-      badge.fillStyle(0xcc2200, 1);
+      badge.fillStyle(0x000000, 0.55);
+      badge.fillCircle(badgeX, badgeY + 2 * minRatio, badgeR + 1.5 * minRatio);
+      badge.fillStyle(0x1b150e, 0.96);
       badge.fillCircle(badgeX, badgeY, badgeR);
-      badge.lineStyle(2.5 * minRatio, 0xffdd88, 1);
+      badge.fillStyle(0x4a3b22, 0.45);
+      badge.fillCircle(badgeX - 3 * minRatio, badgeY - 4 * minRatio, badgeR * 0.58);
+      badge.lineStyle(2.4 * minRatio, 0xdcb65a, 1);
       badge.strokeCircle(badgeX, badgeY, badgeR);
 
-      const badgeText = this.add.text(badgeX, badgeY, `${idx + 1}`, {
-        fontSize: Math.floor(26 * minRatio) + "px",
+      const ordinalSuffix = (n) => (n === 1 ? "st" : n === 2 ? "nd" : n === 3 ? "rd" : "th");
+      const initRank = idx + 1;
+
+      const badgeText = this.add.text(badgeX - 5 * minRatio, badgeY, `${initRank}`, {
+        fontSize: Math.floor(23 * minRatio) + "px",
         fontFamily: "Signika",
-        color: "#ffffff",
+        color: "#ffe47a",
         fontStyle: "bold",
-        stroke: "#000000",
-        strokeThickness: 2
-      }).setOrigin(0.5).setDepth(DEPTH + 5);
+        stroke: "#090704",
+        strokeThickness: Math.max(2, Math.floor(3 * minRatio))
+      }).setOrigin(0.5, 0.5).setDepth(DEPTH + 5);
 
-      // ===== Text panel =====
-      const textX = isLeft ? avaCX + AVA_R + TEXT_PAD : px_ + TEXT_PAD * 0.5;
+      const badgeSup = this.add.text(badgeX + 8.5 * minRatio, badgeY + 2 * minRatio, ordinalSuffix(initRank), {
+        fontSize: Math.floor(11.5 * minRatio) + "px",
+        fontFamily: "Signika",
+        color: "#f2ca63",
+        fontStyle: "bold",
+        stroke: "#090704",
+        strokeThickness: Math.max(1.5, Math.floor(2 * minRatio))
+      }).setOrigin(0.5, 0.5).setDepth(DEPTH + 5);
 
-      const nameBarH = 32 * minRatio;
-      const nameBarY = py_ + 12 * minRatio;
-      const s1Y = nameBarY + nameBarH + 9 * minRatio;
-      const s2Y = s1Y + 22 * minRatio;
-
-      const nameBar = this.add.graphics().setDepth(DEPTH + 1);
-      nameBar.fillStyle(pc.color, 1);
-      nameBar.fillRoundedRect(textX, nameBarY, TEXT_W, nameBarH, 5 * minRatio);
-      nameBar.fillStyle(0xffffff, 0.15);
-      nameBar.fillRoundedRect(textX, nameBarY, TEXT_W, nameBarH * 0.45, 5 * minRatio);
+      // ===== 5. Nội dung chữ: Tên trong dải màu + T.mặt & T.sản trong thân tối =====
+      const textStartX = isLeft ? (avaCX + AVA_R + 10 * minRatio) : (bodyX + 14 * minRatio);
+      const ribbonCenterX = isLeft
+        ? (avaCX + AVA_R + (ribbonX + ribbonW - (avaCX + AVA_R)) / 2)
+        : (ribbonX + ((avaCX - AVA_R) - ribbonX) / 2);
 
       const initCash = Number(gmPlayer?.cash ?? 0);
       const invested = this._calculateInvestedAmount(gmPlayer?.user_id);
       const initAsset = initCash + invested;
 
       const nameText = this.add.text(
-        textX + TEXT_W / 2,
-        nameBarY + nameBarH / 2,
+        ribbonCenterX,
+        ribbonY + RIBBON_H / 2,
         gmPlayer?.name || `Player ${idx + 1}`,
         {
           fontSize: Math.floor(22 * minRatio) + "px",
           fontFamily: "Signika",
           color: "#ffffff",
           fontStyle: "bold",
-          stroke: "#00000088",
-          strokeThickness: 3
+          stroke: "#0d121a",
+          strokeThickness: Math.max(3, Math.floor(4 * minRatio)),
+          shadow: { offsetX: 0, offsetY: 1.5, color: "#000000", blur: 2, fill: true }
         }
-      ).setOrigin(0.5).setDepth(DEPTH + 2);
+      ).setOrigin(0.5, 0.5).setDepth(DEPTH + 3);
 
-      const faceLabel = this.add.text(textX + 5 * minRatio, s1Y, "T.mặt:", {
-        fontSize: Math.floor(20 * minRatio) + "px",
+      const s1Y = bodyY + BODY_H * 0.28;
+      const s2Y = bodyY + BODY_H * 0.72;
+      const valOffsetX = 72 * minRatio;
+
+      const faceLabel = this.add.text(textStartX, s1Y, "T.mặt:", {
+        fontSize: Math.floor(20.5 * minRatio) + "px",
         fontFamily: "Signika",
         color: "#ffffff",
         fontStyle: "bold",
-        stroke: "#00000099",
-        strokeThickness: 2
-      }).setOrigin(0, 0).setDepth(DEPTH + 2);
+        stroke: "#0c121a",
+        strokeThickness: Math.max(2.5, Math.floor(3.5 * minRatio))
+      }).setOrigin(0, 0.5).setDepth(DEPTH + 3);
 
-      const statVal1 = this.add.text(textX + 72 * minRatio, s1Y, this._formatMoney(initCash), {
-        fontSize: Math.floor(20 * minRatio) + "px",
+      const statVal1 = this.add.text(textStartX + valOffsetX, s1Y, this._formatMoney(initCash), {
+        fontSize: Math.floor(21 * minRatio) + "px",
         fontFamily: "Signika",
-        color: "#ffee55",
+        color: "#ffe23b",
         fontStyle: "bold",
-        stroke: "#00000099",
-        strokeThickness: 2
-      }).setOrigin(0, 0).setDepth(DEPTH + 2);
+        stroke: "#0c121a",
+        strokeThickness: Math.max(2.5, Math.floor(3.5 * minRatio))
+      }).setOrigin(0, 0.5).setDepth(DEPTH + 3);
 
-      const assetLabel = this.add.text(textX + 5 * minRatio, s2Y, "T.sản:", {
-        fontSize: Math.floor(20 * minRatio) + "px",
+      const assetLabel = this.add.text(textStartX, s2Y, "T.sản:", {
+        fontSize: Math.floor(20.5 * minRatio) + "px",
         fontFamily: "Signika",
         color: "#ffffff",
         fontStyle: "bold",
-        stroke: "#00000099",
-        strokeThickness: 2
-      }).setOrigin(0, 0).setDepth(DEPTH + 2);
+        stroke: "#0c121a",
+        strokeThickness: Math.max(2.5, Math.floor(3.5 * minRatio))
+      }).setOrigin(0, 0.5).setDepth(DEPTH + 3);
 
-      const statVal2 = this.add.text(textX + 72 * minRatio, s2Y, this._formatMoney(initAsset), {
-        fontSize: Math.floor(20 * minRatio) + "px",
+      const statVal2 = this.add.text(textStartX + valOffsetX, s2Y, this._formatMoney(initAsset), {
+        fontSize: Math.floor(21 * minRatio) + "px",
         fontFamily: "Signika",
-        color: "#66ddff",
+        color: "#c8f052",
         fontStyle: "bold",
-        stroke: "#00000099",
-        strokeThickness: 2
-      }).setOrigin(0, 0).setDepth(DEPTH + 2);
+        stroke: "#0c121a",
+        strokeThickness: Math.max(2.5, Math.floor(3.5 * minRatio))
+      }).setOrigin(0, 0.5).setDepth(DEPTH + 3);
 
-      // ===== 2 slot thẻ bài nhỏ =====
-      const cardX = isLeft ? px_ + W + CARD_SEP : px_ - CARD_SEP - CARD_W;
+      // ===== 6. Thanh đếm ngược thời gian tung xúc xắc (DƯỚI cho 2 thẻ trên, TRÊN cho 2 thẻ dưới) =====
+      const timerBarH = Math.max(6, Math.round(7.5 * minRatio));
+      const timerBarW = Math.max(120 * minRatio, bodyW - 14 * minRatio);
+      const timerBarX = isLeft ? (bodyX + 10 * minRatio) : (bodyX + 4 * minRatio);
+      const timerBarY = isTop ? (py_ + H + 9 * minRatio) : (py_ - timerBarH - 9 * minRatio);
+
+      const timerBarG = this.add.graphics().setDepth(DEPTH + 4);
+      timerBarG.setVisible(false);
+
+      // ===== 7. 2 slot thẻ bài mini sát cạnh trong =====
+      const outerInnerEdgeX = isLeft ? (ribbonX + ribbonW) : ribbonX;
+      const cardX = isLeft ? (outerInnerEdgeX + CARD_SEP) : (outerInnerEdgeX - CARD_SEP - CARD_W);
       const cardTotalH = CARD_H * 2 + CARD_GAP;
       const card1Y = py_ + (H - cardTotalH) / 2;
 
@@ -4416,15 +4644,12 @@ this.input.keyboard.on("keydown-Y", () => {
         cardBg.fillStyle(0x12182c, 0.58);
         cardBg.fillRoundedRect(cardX, cY, CARD_W, CARD_H, 6 * minRatio);
 
-        cardBg.fillStyle(pc.color, 0.10);
-        cardBg.fillRoundedRect(cardX, cY, CARD_W, CARD_H * 0.38, 6 * minRatio);
-
         const slotText = this.add.text(
           cardX + CARD_W / 2,
-          cY + 7 * minRatio,
+          cY + 6 * minRatio,
           `${ci + 1}`,
           {
-            fontSize: Math.floor(16 * minRatio) + "px",
+            fontSize: Math.floor(15 * minRatio) + "px",
             fontFamily: "Signika",
             color: "#ffe6a3",
             fontStyle: "bold"
@@ -4433,24 +4658,23 @@ this.input.keyboard.on("keydown-Y", () => {
 
         const icon = this.add.image(
           cardX + CARD_W / 2,
-          cY + CARD_H * 0.58,
+          cY + CARD_H * 0.56,
           orbKey
         ).setDepth(DEPTH + 4);
 
-        icon.setDisplaySize(CARD_W * 0.56, CARD_W * 0.56);
+        icon.setDisplaySize(CARD_W * 0.54, CARD_W * 0.54);
         icon.setAlpha(0.96);
 
         const footer = this.add.graphics().setDepth(DEPTH + 3);
-        footer.fillStyle(pc.color, 0.20);
+        footer.fillStyle(pc.color, 0.22);
         footer.fillRoundedRect(
           cardX + 5 * minRatio,
-          cY + CARD_H - 14 * minRatio,
+          cY + CARD_H - 13 * minRatio,
           CARD_W - 10 * minRatio,
-          9 * minRatio,
+          8 * minRatio,
           4 * minRatio
         );
 
-        // Số lượt còn chờ — hiện giữa thẻ bài, to và rõ (không lớp phủ đen, không đồng hồ cát)
         const slotRadius = 6 * minRatio;
         const cooldownText = this.add.text(
           cardX + CARD_W / 2,
@@ -4458,7 +4682,7 @@ this.input.keyboard.on("keydown-Y", () => {
           "0",
           {
             fontFamily: "Signika",
-            fontSize: Math.floor(38 * minRatio) + "px",
+            fontSize: Math.floor(36 * minRatio) + "px",
             color: "#38e8ff",
             fontStyle: "bold",
             stroke: "#020617",
@@ -4467,7 +4691,6 @@ this.input.keyboard.on("keydown-Y", () => {
           }
         ).setOrigin(0.5, 0.5).setDepth(DEPTH + 8);
 
-        // Ẩn mặc định
         cooldownText.setVisible(false);
 
         p.tarotSlots.push({
@@ -4489,6 +4712,11 @@ this.input.keyboard.on("keydown-Y", () => {
       p.nameText = nameText;
       p.statVal1 = statVal1;
       p.statVal2 = statVal2;
+      p.badgeText = badgeText;
+      p.badgeSup = badgeSup;
+      p.glowG = glowG;
+      p.timerBarG = timerBarG;
+      p.timerBarRect = { x: timerBarX, y: timerBarY, w: timerBarW, h: timerBarH, isLeft, isTop };
       p.userId = gmPlayer?.user_id;
       p.color = pc.color;
       p.orbKey = orbKey;
@@ -4499,16 +4727,150 @@ this.input.keyboard.on("keydown-Y", () => {
       };
 
       p._ui = {
-        bg1, bg2, bg3, border,
+        bg1, bg2, border,
         glowG, avaBg, avaOrb, avaZone,
-        badge, badgeText,
+        badge, badgeText, badgeSup,
         nameBar, nameText,
         faceLabel, assetLabel,
-        statVal1, statVal2
+        statVal1, statVal2,
+        timerBarG
       };
 
       this.playerPanels.push(p);
     });
+
+    this._updatePlayerRankBadges();
+  }
+
+  // Cập nhật huy hiệu hạng 1st / 2nd / 3rd / 4th theo tổng tài sản (T.sản)
+  _updatePlayerRankBadges() {
+    if (!this.playerPanels?.length || !this.gamePlayers?.length) return;
+    const ordinalSuffix = (n) => (n === 1 ? "st" : n === 2 ? "nd" : n === 3 ? "rd" : "th");
+
+    const scored = this.playerPanels.map((panel, idx) => {
+      const gp = this.gamePlayers[idx];
+      const cash = Number(gp?.cash || 0);
+      const invested = gp ? this._calculateInvestedAmount(gp.user_id) : 0;
+      const eliminated = !!gp?.eliminated;
+      return { panel, idx, asset: cash + invested, eliminated };
+    });
+
+    scored.sort((a, b) => {
+      if (a.eliminated !== b.eliminated) return a.eliminated ? 1 : -1;
+      if (b.asset !== a.asset) return b.asset - a.asset;
+      return a.idx - b.idx;
+    });
+
+    scored.forEach((item, rankIdx) => {
+      const rank = rankIdx + 1;
+      item.panel.badgeText?.setText(`${rank}`);
+      item.panel.badgeSup?.setText(ordinalSuffix(rank));
+    });
+  }
+
+  // Bắt đầu thanh đếm ngược thời gian chờ tung xúc xắc cho người chơi đang tới lượt
+  _startTurnRollTimer(userId, durationMs = 15000) {
+    this._stopTurnRollTimer();
+    if (!this.playerPanels?.length) return;
+
+    const uid = Number(userId);
+    const activePanel = this.playerPanels.find(p => Number(p.userId) === uid);
+    if (!activePanel) return;
+
+    this._turnRollTimerState = {
+      userId: uid,
+      panel: activePanel,
+      startedAt: performance.now(),
+      durationMs: Math.max(3000, Number(durationMs) || 15000),
+    };
+
+    // Bật hào quang cho thẻ người đang tới lượt, làm dịu các thẻ khác
+    this.playerPanels.forEach((p) => {
+      const isActive = Number(p.userId) === uid;
+      p.glowG?.setAlpha(isActive ? 0.95 : 0.14);
+      p.timerBarG?.setVisible(isActive);
+      if (!isActive) p.timerBarG?.clear();
+    });
+
+    this._renderTurnRollTimerBar(activePanel, 1, 0);
+
+    if (!this._onTurnRollTimerUpdate) {
+      this._onTurnRollTimerUpdate = () => {
+        const st = this._turnRollTimerState;
+        if (!st || !st.panel?.timerBarG?.scene) return;
+        const elapsed = performance.now() - st.startedAt;
+        const ratio = Math.max(0, Math.min(1, 1 - elapsed / st.durationMs));
+        this._renderTurnRollTimerBar(st.panel, ratio, elapsed);
+      };
+      this.events.on("update", this._onTurnRollTimerUpdate);
+    }
+  }
+
+  // Ẩn & dừng thanh đếm ngược khi người chơi đã tung xúc xắc hoặc chuyển pha
+  _stopTurnRollTimer(keepGlow = false) {
+    this._turnRollTimerState = null;
+    if (this._onTurnRollTimerUpdate) {
+      this.events.off("update", this._onTurnRollTimerUpdate);
+      this._onTurnRollTimerUpdate = null;
+    }
+    (this.playerPanels || []).forEach((p) => {
+      if (p.timerBarG?.scene) {
+        p.timerBarG.clear();
+        p.timerBarG.setVisible(false);
+      }
+      if (!keepGlow) p.glowG?.setAlpha(0.18);
+    });
+  }
+
+  // Vẽ thanh đếm ngược chuẩn CPVM (nền đen kính, viền mảnh sáng, thanh rút Xanh → Vàng → Đỏ nhấp nháy)
+  _renderTurnRollTimerBar(panel, ratio, elapsedMs) {
+    const g = panel?.timerBarG;
+    const rect = panel?.timerBarRect;
+    if (!g || !rect) return;
+
+    const { x, y, w, h } = rect;
+    const r = h / 2;
+
+    g.clear();
+    g.setVisible(true);
+
+    // Track nền tối trong mờ
+    g.fillStyle(0x0b1017, 0.88);
+    g.fillRoundedRect(x, y, w, h, r);
+
+    // Phần thời gian còn lại
+    const clamped = Math.max(0, Math.min(1, ratio));
+    const fillW = Math.max(0, (w - 2) * clamped);
+    if (fillW > 1.5) {
+      let fillColor = 0x4ade80;
+      let shineColor = 0xbbf7d0;
+      let alpha = 0.96;
+
+      if (clamped > 0.5) {
+        fillColor = 0x38d964;
+        shineColor = 0xc5ff95;
+      } else if (clamped > 0.25) {
+        fillColor = 0xf5b31a;
+        shineColor = 0xfff08a;
+      } else {
+        // Dưới 25% thời gian: đỏ cảnh báo nhấp nháy nhẹ
+        fillColor = 0xff3b30;
+        shineColor = 0xff9e8a;
+        alpha = 0.72 + 0.28 * (0.5 + 0.5 * Math.sin(elapsedMs * 0.015));
+      }
+
+      const drawR = Math.min(r, fillW / 2);
+      g.fillStyle(fillColor, alpha);
+      g.fillRoundedRect(x + 1, y + 1, fillW, Math.max(2, h - 2), drawR);
+
+      // Dải sáng bóng mỏng phía trên thanh fill
+      g.fillStyle(shineColor, alpha * 0.55);
+      g.fillRoundedRect(x + 1.5, y + 1.2, Math.max(1, fillW - 1), Math.max(1, (h - 2) * 0.42), drawR);
+    }
+
+    // Viền mảnh ánh kim bao ngoài track (giống ảnh mẫu CPVM)
+    g.lineStyle(1.3, 0xe2e8f0, 0.65);
+    g.strokeRoundedRect(x, y, w, h, r);
   }
 
   updatePlayerPanel(playerId, name, stat1, stat2) {
@@ -5490,96 +5852,67 @@ this.input.keyboard.on("keydown-Y", () => {
     this._surrenderWaitObjs = objs;
   }
 
-  // Màn hình kết thúc game (thắng/thua)
-  _showGameOverScreen(isWinner, data, isTeam = false, winnerIds = []) {
+  _showAfkReclaimBanner() {
+    this._hideAfkReclaimBanner();
     const { width, height } = this.scale;
-    const S = this.minRatio;
-    const D = 300;
-    const objs = [];
-    const push = o => { objs.push(o); return o; };
+    const S = this.minRatio || 1;
+    const D = 260;
+    const bw = Math.round(350 * S);
+    const bh = Math.round(44 * S);
+    const bx = width / 2;
+    const by = height - Math.round(135 * S);
 
-    const bgColor = isWinner ? 0x001a00 : 0x1a0000;
-    const overlay = push(this.add.rectangle(width/2, height/2, width, height, bgColor, 0).setDepth(D));
-    this.tweens.add({ targets: overlay, fillAlpha: 0.85, duration: 700 });
+    const bg = this.add.graphics().setDepth(D);
+    bg.fillStyle(0x0b2545, 0.92);
+    bg.fillRoundedRect(bx - bw / 2, by - bh / 2, bw, bh, bh / 2);
+    bg.lineStyle(2 * S, 0x38e8ff, 0.95);
+    bg.strokeRoundedRect(bx - bw / 2, by - bh / 2, bw, bh, bh / 2);
 
-    // Format winner names
-    const winnerNames = data.winner_names || [data.winner_name];
-    const winnerText = isTeam 
-      ? `${winnerNames.join(" & ")}`
-      : winnerNames[0];
+    const txt = this.add.text(bx, by, "🤖 Bot đang đánh thay (AFK) — Bấm nhận lại điều khiển", {
+      fontFamily: "Signika",
+      fontSize: `${Math.max(12, Math.floor(15 * S))}px`,
+      color: "#ffffff",
+      fontStyle: "bold",
+      stroke: "#041224",
+      strokeThickness: 3,
+    }).setOrigin(0.5).setDepth(D + 1);
 
-    if (isWinner) {
-      // Hiệu ứng thắng — vàng rực
-      push(this.add.text(width/2, height/2 - 130*S, "🏆",
-        { fontSize: Math.floor(80*S)+"px" }
-      ).setOrigin(0.5).setDepth(D+1).setAlpha(0));
-      this.tweens.add({ targets: objs[objs.length-1], alpha: 1, duration: 500, delay: 300 });
+    const zone = this.add.zone(bx, by, bw, bh)
+      .setInteractive({ useHandCursor: true })
+      .setDepth(D + 2);
+    zone.on("pointerdown", () => {
+      this.socket?.emit("game:take_control", { room_id: this.gameRoomId });
+      this._hideAfkReclaimBanner();
+    });
 
-      const winText = push(this.add.text(width/2, height/2 - 30*S, "CHIẾN THẮNG!",
-        { fontFamily:"Signika", fontSize:Math.floor(48*S)+"px",
-          color:"#ffd700", fontStyle:"bold",
-          stroke:"#000000", strokeThickness: Math.floor(5*S),
-          shadow:{ offsetX:0, offsetY:3, color:"#ff8800", blur:12, fill:true } }
-      ).setOrigin(0.5).setDepth(D+1).setAlpha(0).setScale(0.3));
-      this.tweens.add({ targets: winText, alpha:1, scaleX:1, scaleY:1, duration:600, delay:500, ease:"Back.easeOut" });
+    this._afkReclaimObjs = [bg, txt, zone];
+  }
 
-      // Display prize info
-      const prizeText = isTeam 
-        ? `🎉 ${winnerText} đã thắng!\n💰 Mỗi người nhận: ${this._formatMoney(data.win_amount)}`
-        : `🎉 ${winnerText} đã thắng cuộc!\n💰 Nhận: ${this._formatMoney(data.win_amount)}`;
+  _hideAfkReclaimBanner() {
+    (this._afkReclaimObjs || []).forEach(o => { try { o?.destroy?.(); } catch (_) {} });
+    this._afkReclaimObjs = [];
+  }
 
-      push(this.add.text(width/2, height/2 + 50*S, prizeText,
-        { fontFamily:"Signika", fontSize:Math.floor(20*S)+"px", color:"#ffffff", align:"center" }
-      ).setOrigin(0.5).setDepth(D+1).setAlpha(0));
-      this.tweens.add({ targets: objs[objs.length-1], alpha:1, duration:400, delay:900 });
+  // Màn hình kết thúc game (thắng/thua) -> Chuẩn mẫu CPVM + chọn 1 trong 3 rương quà
+  _showGameOverScreen(isWinner, data, isTeam = false, winnerIds = []) {
+    this._stopTurnRollTimer?.();
+    this.powerDice?.hide?.();
+    this.tarotBtn?.hide?.();
 
-      // Confetti vàng
-      for (let i = 0; i < 30; i++) {
-        const colors = [0xffd700, 0xffffff, 0xff8800, 0x00ff88];
-        const dot = push(this.add.circle(
-          Phaser.Math.Between(0, width),
-          Phaser.Math.Between(-80, 0),
-          Phaser.Math.Between(4, 10)*S,
-          colors[i % colors.length], 0.9
-        ).setDepth(D+2));
-        this.tweens.add({
-          targets: dot,
-          y: dot.y + Phaser.Math.Between(height, height + 200),
-          x: dot.x + Phaser.Math.Between(-80, 80),
-          angle: Phaser.Math.Between(-360, 360),
-          alpha: 0,
-          duration: Phaser.Math.Between(1500, 3000),
-          delay: Phaser.Math.Between(0, 1000),
-          ease: "Cubic.easeIn"
-        });
-      }
-    } else {
-      // Thua
-      push(this.add.text(width/2, height/2 - 120*S, "😔",
-        { fontSize: Math.floor(64*S)+"px" }
-      ).setOrigin(0.5).setDepth(D+1).setAlpha(0));
-      this.tweens.add({ targets: objs[objs.length-1], alpha:1, duration:500, delay:300 });
-
-      const loseText = push(this.add.text(width/2, height/2 - 20*S, "THUA CUỘC",
-        { fontFamily:"Signika", fontSize:Math.floor(40*S)+"px",
-          color:"#ff5555", fontStyle:"bold",
-          stroke:"#000000", strokeThickness: Math.floor(4*S) }
-      ).setOrigin(0.5).setDepth(D+1).setAlpha(0).setScale(0.4));
-      this.tweens.add({ targets: loseText, alpha:1, scaleX:1, scaleY:1, duration:500, delay:500, ease:"Back.easeOut" });
-
-      const lostMessage = isTeam
-        ? `🏆 ${winnerText} đã thắng cuộc\n💸 Bạn mất: ${this._formatMoney(data.bet_ecoin)}`
-        : `🏆 ${winnerText} đã thắng cuộc\n💸 Bạn mất: ${this._formatMoney(data.bet_ecoin)}`;
-
-      push(this.add.text(width/2, height/2 + 50*S, lostMessage,
-        { fontFamily:"Signika", fontSize:Math.floor(18*S)+"px", color:"#aaaaaa", align:"center" }
-      ).setOrigin(0.5).setDepth(D+1).setAlpha(0));
-      this.tweens.add({ targets: objs[objs.length-1], alpha:1, duration:400, delay:800 });
-    }
-
-    this.time.delayedCall(5000, () => {
-      objs.forEach(o => { try { o?.destroy(); } catch(e){} });
-      this.scene.start("RoomListScene");
+    const myUid = this._myUserId();
+    this._matchResultOverlay = showMatchResultOverlay(this, {
+      isWinner,
+      data: {
+        ...data,
+        is_team: isTeam,
+        winner_ids: winnerIds?.length ? winnerIds : (data?.winner_ids || [data?.winner_user_id]),
+      },
+      gamePlayers: this.gamePlayers || [],
+      myUserId: myUid,
+      onClose: () => {
+        this._matchResultOverlay = null;
+        this.scene.start("RoomListScene");
+      },
     });
   }
 
@@ -5823,6 +6156,7 @@ this.input.keyboard.on("keydown-Y", () => {
       if (panel.statVal1) panel.statVal1.setText(this._formatMoney(cash));
       if (panel.statVal2) panel.statVal2.setText(this._formatMoney(asset));
     });
+    this._updatePlayerRankBadges();
   }
 
   _closeBuildPanel() {
@@ -6284,76 +6618,16 @@ this.input.keyboard.on("keydown-Y", () => {
 // ─────────────────────────────────────────────────────────────────
   _buildModalBtn(shell, bx, by, bw, bh, c1, c2, label, cb) {
     const { D } = shell;
-    const br = bh / 2;
-    const S  = this.minRatio;
-    const g  = this.add.graphics().setDepth(D + 5);     
-
-    const draw = (hover = false) => {
-      g.clear();
-      // // Hào quang ngoài (lớn hơn)
-      // g.fillStyle(c1, hover ? 0.28 : 0.15);
-      // g.fillRoundedRect(bx - bw / 2 - 10, by - bh / 2 - 10, bw + 20, bh + 20, br + 8);
-      // Bóng đổ (sâu hơn)
-      g.fillStyle(0x000000, 0.35);
-      g.fillRoundedRect(bx - bw / 2 + 4, by - bh / 2 + 7, bw, bh, br);
-      // Nền gradient
-      g.fillGradientStyle(c1, c1, c2, c2, 1);
-      g.fillRoundedRect(bx - bw / 2, by - bh / 2, bw, bh, br);
-      // Shine top (lớn hơn, mịn hơn)
-      g.fillStyle(0xffffff, hover ? 0.42 : 0.28);
-      g.fillRoundedRect(bx - bw / 2 + 10, by - bh / 2 + 5, bw - 20, bh * 0.40, br - 3);
-      // Viền trắng ngoài
-      g.lineStyle(1.5, 0xffffff, 0.5);
-      g.strokeRoundedRect(bx - bw / 2, by - bh / 2, bw, bh, br);
-      // Viền màu sáng thêm
-      if (hover) {
-        g.lineStyle(1.5, 0xffffff, 0.75);
-        g.strokeRoundedRect(bx - bw / 2 + 2, by - bh / 2 + 2, bw - 4, bh - 4, br - 2);
-      }
-    };
-
-    draw(false);
-
-    const txt = this.add.text(bx, by, label, {
-      fontFamily: "Signika",
-      fontSize:   Math.floor(19 * S) + "px",
-      color:      "#ffffff",
-      fontStyle:  "bold",
-      stroke:     "#00000099",
-      strokeThickness: 3,
-      shadow: { offsetX: 0, offsetY: 2, color: "#000", blur: 5, fill: true },
-    }).setOrigin(0.5).setDepth(D + 6);
-
-    // Pulse nhẹ
-    this.tweens.add({
-      targets: g,
-      alpha: { from: 1, to: 0.88 },
-      duration: 1000, yoyo: true, repeat: -1, ease: "Sine.easeInOut"
+    const btn = createCandyPillButton(this, {
+      x: bx, y: by, w: bw, h: bh,
+      label,
+      colorHint: c1,
+      depth: D + 5,
+      zoneDepth: D + 7,
+      onClick: cb,
     });
-
-    const zone = this.add.zone(bx, by, bw + 10, bh + 10)
-      .setInteractive({ useHandCursor: true })
-      .setDepth(D + 7);
-
-    // zone.on("pointerover", () => {
-    //   draw(true);
-    //   this.tweens.add({ targets: [g, txt], scaleX: 1.06, scaleY: 1.06, duration: 90 });
-    // });
-    // zone.on("pointerout", () => {
-    //   draw(false);
-    //   this.tweens.add({ targets: [g, txt], scaleX: 1, scaleY: 1, duration: 90 });
-    // });
-    zone.on("pointerdown", () => {
-      this.tweens.add({
-        targets: [g, txt], scaleX: 0.92, scaleY: 0.92,
-        duration: 60, yoyo: true,
-        onComplete: () => cb()
-      });
-    });
-
-    shell.addObj(g);
-    shell.addObj(txt);
-    shell.addObj(zone);
+    shell.addObj(btn.img);
+    shell.addObj(btn.zone);
   }
     
   // Render lại tất cả orb từ cellStates (dùng khi reconnect / state_sync)
@@ -7064,6 +7338,7 @@ this.input.keyboard.on("keydown-Y", () => {
     (this._introTimers || []).forEach(id => clearTimeout(id));
     this._introTimers = [];
     this._isIntroRunning = false;
+    this._stopTurnRollTimer();
     this._loadingFallbackTimer && clearTimeout(this._loadingFallbackTimer);
     this._loadingFallbackTimer = null;
     if (this._onGameChatMsg) {
@@ -7081,6 +7356,9 @@ this.input.keyboard.on("keydown-Y", () => {
     this._destroyGameChatPanel();
     this._matchChatBar?.destroy();
     this._matchChatBar = null;
+    this._hideAfkReclaimBanner();
+    closeMatchResultOverlay();
+    this._matchResultOverlay = null;
     if (this._unsubVoiceHud) { try { this._unsubVoiceHud(); } catch {} this._unsubVoiceHud = null; }
     if (this._unsubVoiceErr) { try { this._unsubVoiceErr(); } catch {} this._unsubVoiceErr = null; }
     voiceChat.leave();

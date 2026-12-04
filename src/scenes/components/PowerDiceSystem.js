@@ -377,9 +377,11 @@ export default class PowerDiceSystem {
     }
     window.addEventListener("resize", this._syncCanvasSize);
 
-    // Lớp tối Phaser ở depth 50: làm tối bàn cờ & nhân vật, giữ SÁNG & BẤM ĐƯỢC Thẻ Bài (55+), Nội tại/Kỹ năng (120+), Chat & HUD
-    this._boardDimRect = sc.add.rectangle(width / 2, height / 2, width, height, 0x060c18, 0)
-      .setDepth(50)
+    // Lớp tối Phaser ở depth 48: làm tối bàn cờ & nhân vật, giữ SÁNG & BẤM ĐƯỢC HUD (50+), Thẻ Bài (55+), Nội tại/Kỹ năng (120+), Chat
+    // Lưu ý: fillAlpha phải là 1 để .setAlpha(this._dimAlpha) hiển thị đúng (nếu fillAlpha = 0 thì 0 * alpha = 0!)
+    this._boardDimRect = sc.add.rectangle(width / 2, height / 2, width, height, 0x060c18, 1)
+      .setDepth(48)
+      .setAlpha(0)
       .setVisible(false);
 
     // Phaser interactive hit zone đặt khớp ngay trên nút tròn vàng trung tâm

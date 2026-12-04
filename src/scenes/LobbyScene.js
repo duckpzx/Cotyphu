@@ -9,6 +9,7 @@ import { openPayosTopUpFlow } from "../utils/payosModal.js";
 import { openSupportModal } from "../utils/supportModal.js";
 import { renderAvatarBadge } from "../utils/avatarBadge.js";
 import { createSettingsButton } from "../utils/settingsBar.js";
+import { createCandyPillButton } from "../utils/candyButton.js";
 
 // ── Helper: tính trạng thái khí quyển 24h mượt mà (Bình minh → Sáng → Trưa → Hoàng hôn → Đêm) ──
 function computeLobbyAtmosphere(hourFloat) {
@@ -200,20 +201,33 @@ export default class LobbyScene extends Phaser.Scene {
       callback: applyAtmosphereNow,
     });
 
-    // ===== LẤY TỌA ĐỘ 4 KHU VỰC TỪ CẤU HÌNH ADMIN (HOẶC MẶC ĐỊNH) =====
+    // ===== LẤY TỌA ĐỘ & NỘI DUNG CHỮ 4 KHU VỰC TỪ CẤU HÌNH ADMIN (HOẶC MẶC ĐỊNH) =====
+    const formatIslandLabel = (raw) => {
+      const normalized = String(raw || "").trim().replace(/\\n/g, "\n").replace(/\s*\|\s*/g, "\n");
+      if (!normalized || normalized.includes("\n")) return normalized;
+      const words = normalized.split(/\s+/);
+      // Nếu có từ 4 từ trở lên (vd: "ĐẤU TRƯỜNG TRÍ TUỆ") -> tự chia cân 2 dòng (2 từ trên / 2 từ dưới)
+      if (words.length >= 4) {
+        const mid = Math.ceil(words.length / 2);
+        return `${words.slice(0, mid).join(" ")}\n${words.slice(mid).join(" ")}`;
+      }
+      return normalized;
+    };
     const islandCfgMap = new Map((lCfg?.islands || []).map(it => [it.key, it]));
-    const getIslandPos = (key, defX, defY) => {
+    const getIslandPos = (key, defX, defY, defLabel) => {
       const found = islandCfgMap.get(key);
+      const rawLbl = typeof found?.label === "string" && found.label.trim() ? found.label.trim() : defLabel;
       return {
         rx: Number.isFinite(Number(found?.x)) ? Number(found.x) : defX,
         ry: Number.isFinite(Number(found?.y)) ? Number(found.y) : defY,
+        label: formatIslandLabel(rawLbl),
       };
     };
 
     // ===== NÚT Ở ĐẢO GIỮA: ĐẤU TRƯỜNG TRÒ CHƠI =====
-    const playPos = getIslandPos("play", 0.50, 0.5393);
+    const playPos = getIslandPos("play", 0.50, 0.5393, "ĐẤU TRƯỜNG\nTRÍ TUỆ");
     const playText = this.add
-      .text(width * playPos.rx, height * playPos.ry, "ĐẤU TRƯỜNG\nTRÍ TUỆ", {
+      .text(width * playPos.rx, height * playPos.ry, playPos.label, {
         fontFamily: "Signika",
         fontSize: "36px",
         fontWeight: 900,
@@ -246,7 +260,8 @@ export default class LobbyScene extends Phaser.Scene {
     const islandTextStyle = {
       fontFamily: "Signika",
       fontSize: "32px",
-      fontWeight: 900,  
+      fontWeight: 900,
+      align: "center",
       color: "#dff8ff",
       stroke: "#222222",
       strokeThickness: 6,
@@ -254,25 +269,25 @@ export default class LobbyScene extends Phaser.Scene {
     };
 
     // ===== TOẠ ĐỘ TƯƠNG ĐỐI 3 ĐẢO (dùng tỉ lệ để auto fit màn hình) =====
-    const shopPos = getIslandPos("shop", 0.31, 0.23);
-    const rankPos = getIslandPos("rank", 0.12, 0.42);
-    const labPos  = getIslandPos("lab",  0.84, 0.44);
+    const shopPos = getIslandPos("shop", 0.31, 0.23, "CỬA HÀNG");
+    const rankPos = getIslandPos("rank", 0.12, 0.42, "XẾP HẠNG");
+    const labPos  = getIslandPos("lab",  0.84, 0.44, "NGHIÊN CỨU");
     const menuItems = [
       {
         key: "shop",
-        label: "CỬA HÀNG",
+        label: shopPos.label,
         rx: shopPos.rx,
         ry: shopPos.ry
       },
       {
         key: "rank",
-        label: "XẾP HẠNG",
+        label: rankPos.label,
         rx: rankPos.rx,
         ry: rankPos.ry
       },
       {
         key: "lab",
-        label: "NGHIÊN CỨU",
+        label: labPos.label,
         rx: labPos.rx,
         ry: labPos.ry
       }
@@ -423,76 +438,34 @@ createTopBar() {
   profileBg.strokeRoundedRect(profileX + 20, y - profileBgHeight / 2, profileBgWidth, profileBgHeight, 8);
   profileBg.setDepth(102);
 
-  // 2. Vẽ Avatar người chơi (96x96 bo tròn + viền vàng kim sang trọng)
+  // 2. Vẽ Avatar người chơi (nguyên ảnh bo góc trắng + bóng đổ mềm giống Bảng Xếp Hạng)
   const avX = profileX + avatarRadius;
   const avY = y - 2;
-  const avMaskG = this.make.graphics({ add: false });
-  avMaskG.fillStyle(0xffffff);
-  avMaskG.fillCircle(avX, avY, avatarRadius - 1);
-  const avMask = avMaskG.createGeometryMask();
-
-  // Viền kính mỏng tinh tế nằm trên ảnh (depth 106)
-  const avRing = this.add.graphics().setDepth(106);
-  avRing.lineStyle(1.2, 0xffffff, 0.36);
-  avRing.strokeCircle(avX, avY, avatarRadius - 0.5);
+  const avBoxSize = avatarSize - 2;
+  const avShadow = this.add.graphics().setDepth(103);
+  avShadow.fillStyle(0x000000, 0.28);
+  avShadow.fillRoundedRect(avX - avBoxSize / 2 + 1, avY - avBoxSize / 2 + 3, avBoxSize - 2, avBoxSize - 2, Math.round(avBoxSize * 0.2));
 
   this._lobbyAvatarGlow = null;
   this._lobbyAvatarImg = null;
   this._refreshLobbyAvatar = (avatarId) => {
-    const id = Math.max(1, Math.min(50, Number(avatarId || 1)));
+    const id = ((Math.max(1, Math.floor(Number(avatarId) || 1)) - 1) % 35) + 1;
     const key = `avatar_96_${id}`;
-    const glowKey = `avatar_glow_${id}`;
-
-    const buildGlowTex = () => {
-      if (this.textures.exists(glowKey)) return glowKey;
-      const srcImg = this.textures.get(key)?.getSourceImage?.();
-      if (!srcImg) return null;
-      const sz = 128;
-      const cTex = this.textures.createCanvas(glowKey, sz, sz);
-      const ctx = cTex.getContext();
-      ctx.clearRect(0, 0, sz, sz);
-      ctx.save();
-      ctx.filter = "blur(9px) saturate(1.5) brightness(1.18)";
-      ctx.drawImage(srcImg, 18, 18, sz - 36, sz - 36);
-      ctx.restore();
-      ctx.globalCompositeOperation = "destination-in";
-      const grad = ctx.createRadialGradient(sz / 2, sz / 2, sz * 0.24, sz / 2, sz / 2, sz * 0.5);
-      grad.addColorStop(0, "rgba(255,255,255,1)");
-      grad.addColorStop(0.68, "rgba(255,255,255,0.72)");
-      grad.addColorStop(1, "rgba(255,255,255,0)");
-      ctx.fillStyle = grad;
-      ctx.fillRect(0, 0, sz, sz);
-      ctx.globalCompositeOperation = "source-over";
-      cTex.refresh();
-      return glowKey;
-    };
 
     const applyTex = () => {
       if (!this.sys?.isActive?.() || !this.textures?.exists(key)) return;
-      const gk = buildGlowTex();
-      if (gk) {
-        if (this._lobbyAvatarGlow?.active) {
-          this._lobbyAvatarGlow.setTexture(gk).setDisplaySize(avatarSize + 24, avatarSize + 24);
-        } else {
-          this._lobbyAvatarGlow = this.add.image(avX, avY, gk)
-            .setDisplaySize(avatarSize + 24, avatarSize + 24)
-            .setDepth(103)
-            .setAlpha(0.95);
-        }
-      }
       if (this._lobbyAvatarImg?.active) {
-        this._lobbyAvatarImg.setTexture(key).setDisplaySize(avatarSize - 2, avatarSize - 2);
+        this._lobbyAvatarImg.setTexture(key).setDisplaySize(avBoxSize, avBoxSize);
       } else {
         this._lobbyAvatarImg = this.add.image(avX, avY, key)
-          .setDisplaySize(avatarSize - 2, avatarSize - 2)
-          .setDepth(104)
-          .setMask(avMask);
+          .setDisplaySize(avBoxSize, avBoxSize)
+          .setDepth(104);
       }
     };
     if (this.textures.exists(key)) {
       applyTex();
     } else {
-      this.load.image(key, `assets/resources/Avatar/PNG/thumbs_96/${id}.png`);
+      this.load.image(key, `assets/resources/Avatar/PNG/avatar_${String(id).padStart(2, "0")}.png`);
       this.load.once(`filecomplete-image-${key}`, applyTex);
       this.load.start();
     }
@@ -1687,48 +1660,47 @@ createTopBar() {
     const scaleX = canvasRect.width  / this.scale.width;
     const scaleY = canvasRect.height / this.scale.height;
 
-    const btnY    = y + h - 26;
+    const btnW    = 108;
+    const btnH    = 34;
+    const btnY    = y + h - 27;
     const acceptX = x + w / 2 - 68;
     const cancelX = x + w / 2 + 68;
 
-    // Vẽ button Phaser style (visual)
-    const makeBtn = (cx, label, c1, c2) => {
-      const g = this.add.graphics().setDepth(D + 1);
-      g.fillGradientStyle(c1, c1, c2, c2, 1);
-      g.fillRoundedRect(cx - 48, btnY - 16, 96, 32, 16);
-      g.fillStyle(0xffffff, 0.20);
-      g.fillRoundedRect(cx - 42, btnY - 12, 84, 10, 8);
-      g.lineStyle(1.5, 0xffffff, 0.35);
-      g.strokeRoundedRect(cx - 48, btnY - 16, 96, 32, 16);
-      const t = this.add.text(cx, btnY, label, {
-        fontFamily: "Signika", fontSize: "15px",
-        color: "#ffffff", fontStyle: "bold",
-        stroke: "#001122", strokeThickness: 2
-      }).setOrigin(0.5).setDepth(D + 2);
-      ui.push(g, t);
-      return g;
+    // Vẽ button Candy/Gel Pill đồng bộ toàn game
+    const makeBtn = (cx, label, variant) => {
+      const btn = createCandyPillButton(this, {
+        x: cx, y: btnY, w: btnW, h: btnH,
+        label,
+        variant,
+        depth: D + 1,
+        zoneDepth: D + 2,
+      });
+      ui.push(btn.img, btn.zone);
+      return btn.img;
     };
 
-    const gAccept = makeBtn(acceptX, "Đăng xuất", 0xc63a4a, 0xef5b6a);
-    const gCancel = makeBtn(cancelX, "Hủy",       0x1a5fa8, 0x2e8fe8);
+    const gAccept = makeBtn(acceptX, "Đăng xuất", "red");
+    const gCancel = makeBtn(cancelX, "Hủy",       "blue");
 
     // DOM hit area trong suốt đè lên để bắt click (tránh Phaser input conflict)
-    const makeDomHitArea = (cx, g, cb) => {
+    const makeDomHitArea = (cx, img, cb) => {
+      const baseScaleX = img.scaleX;
+      const baseScaleY = img.scaleY;
       const btn = document.createElement("div");
       btn.style.cssText = `
         position: fixed;
-        left:   ${canvasRect.left + (cx - 48) * scaleX}px;
-        top:    ${canvasRect.top  + (btnY - 16) * scaleY}px;
-        width:  ${96 * scaleX}px;
-        height: ${32 * scaleY}px;
-        border-radius: ${16 * scaleY}px;
+        left:   ${canvasRect.left + (cx - btnW / 2) * scaleX}px;
+        top:    ${canvasRect.top  + (btnY - btnH / 2) * scaleY}px;
+        width:  ${btnW * scaleX}px;
+        height: ${btnH * scaleY}px;
+        border-radius: ${(btnH / 2) * scaleY}px;
         cursor: pointer;
         z-index: 99999;
         background: transparent;
       `;
-      btn.onmouseenter = () => g.setAlpha(0.78);
-      btn.onmouseleave = () => g.setAlpha(1);
-      btn.onmousedown  = () => g.setAlpha(0.55);
+      btn.onmouseenter = () => { if (img.active) img.setPosition(cx, btnY - 1.5); };
+      btn.onmouseleave = () => { if (img.active) { img.setPosition(cx, btnY); img.setScale(baseScaleX, baseScaleY); } };
+      btn.onmousedown  = () => { if (img.active) { img.setPosition(cx, btnY + 1.5); img.setScale(baseScaleX * 0.96, baseScaleY * 0.96); } };
       btn.onclick = () => { this._destroyLogoutConfirm(); cb(); };
       document.body.appendChild(btn);
       this._logoutDomBtns = this._logoutDomBtns || [];
@@ -2061,10 +2033,10 @@ createTopBar() {
       const skin     = profile.skin_id || 1;
       const userName = user.name || this.playerName;
 
-      // Avatar tròn cạnh Tên người chơi & tên nhân vật (đồng bộ PlayerProfilePanel)
-      const avBadgeSize = 38;
+      // Avatar vuông bo góc lớn hơn + tên người chơi & tên nhân vật căn giữa chiều dọc
+      const avBadgeSize = 52;
       const avBadgeX = leftX + IP + avBadgeSize / 2 + 1;
-      const avBadgeY = BODY_T + IP + 20;
+      const avBadgeY = BODY_T + IP + avBadgeSize / 2;
       renderAvatarBadge(this, {
         x: avBadgeX,
         y: avBadgeY,
@@ -2075,23 +2047,23 @@ createTopBar() {
         glow: true,
       });
 
-      const nameStartX = leftX + IP + avBadgeSize + 10;
-      // Tên người chơi (To, rõ như bên Friend)
-      tabContent.push(this.add.text(nameStartX, BODY_T + IP + 1, userName, {
+      const nameStartX = leftX + IP + avBadgeSize + 12;
+      // Tên người chơi căn giữa chiều dọc theo Avatar
+      tabContent.push(this.add.text(nameStartX, avBadgeY - 10, userName, {
         fontFamily: "Signika", fontSize: "17px",
         fontStyle: "bold", color: "#4a2500",
-      }).setDepth(D + 4));
+      }).setOrigin(0, 0.5).setDepth(D + 4));
 
-      // Tên nhân vật bên dưới
-      tabContent.push(this.add.text(nameStartX, BODY_T + IP + 22,
+      // Tên nhân vật bên dưới, cân đối theo tâm Avatar
+      tabContent.push(this.add.text(nameStartX, avBadgeY + 11,
         charName.replace(/_/g, " "), {
         fontFamily: "Signika", fontSize: "13px",
         fontStyle: "bold", color: "#8a5a18",
-      }).setDepth(D + 4));
+      }).setOrigin(0, 0.5).setDepth(D + 4));
 
-      // Khung hiển thị Nhân vật
-      const AVT_TOP = BODY_T + IP + 46;
-      const AVT_H   = BODY_H - IP * 2 - 46;
+      // Khung hiển thị Nhân vật (thu gọn nhẹ chiều cao 16px nhường chỗ cho header Avatar lớn hơn)
+      const AVT_TOP = BODY_T + IP + 62;
+      const AVT_H   = BODY_H - IP * 2 - 62;
       const AVT_W   = COL_W - IP * 2;
       const AVX     = leftX + IP + AVT_W / 2;
       const AVY     = AVT_TOP + AVT_H / 2;
@@ -2608,9 +2580,11 @@ createTopBar() {
 
       const renderAvatarGrid = (avatars, ownedIds, activeAvId) => {
         if (!avatarDomEl || !this._myProfilePanelOpen) return;
-        const ownedSet = new Set(ownedIds.map(Number));
+        const list35 = (avatars || []).filter(av => Number(av.id) >= 1 && Number(av.id) <= 35);
+        const ownedSet = new Set(ownedIds.map(Number).filter(id => id >= 1 && id <= 35));
+        ownedSet.add(1);
         statusBar.innerHTML = `
-          <span>Đã sở hữu: <b>${ownedSet.size}/${avatars.length}</b> • Chọn avatar đã mở khóa để trang bị</span>
+          <span>Đã sở hữu: <b>${ownedSet.size}/${list35.length}</b> • Chọn avatar đã mở khóa để trang bị</span>
           <button type="button" id="goAvatarShopBtn" style="
             background: linear-gradient(180deg,#ff9800,#d97706); color:#fff; border:1px solid #8b5e1a;
             border-radius:6px; padding:3px 9px; font-size:11px; font-weight:700; cursor:pointer;
@@ -2622,7 +2596,7 @@ createTopBar() {
         };
 
         grid.innerHTML = "";
-        avatars.forEach((av) => {
+        list35.forEach((av) => {
           const isOwned = av.id === 1 || ownedSet.has(Number(av.id));
           const isActive = Number(activeAvId) === Number(av.id);
 
@@ -2634,19 +2608,20 @@ createTopBar() {
           cell.style.cssText = `
             position: relative; width: ${cellSize}px; height: ${cellSize}px;
             padding: 0; margin: 0; box-sizing: border-box;
-            border-radius: 10px; overflow: hidden; cursor: pointer;
-            border: 2.5px solid ${isActive ? "#16a34a" : (isOwned ? "#b88628" : "#5c4a32")};
-            background: #101828;
-            box-shadow: ${isActive ? "0 0 0 2px rgba(22,163,74,0.4)" : "0 2px 6px rgba(0,0,0,0.22)"};
+            border-radius: 12px; overflow: visible; cursor: pointer;
+            border: ${isActive ? "2px solid #ef4444" : "none"};
+            background: transparent;
+            box-shadow: ${isActive ? "0 0 0 2px rgba(239,68,68,0.28), 0 3px 8px rgba(0,0,0,0.28)" : "none"};
+            filter: ${isActive ? "none" : "drop-shadow(0 2px 4px rgba(0,0,0,0.24))"};
             transition: transform 0.12s ease;
           `;
 
           const img = document.createElement("img");
-          img.src = `/${av.image_path}`;
+          img.src = `/assets/resources/Avatar/PNG/avatar_${String(av.id).padStart(2, "0")}.png`;
           img.alt = av.name;
           img.loading = "lazy";
           img.style.cssText = `
-            width: 100%; height: 100%; object-fit: cover; display: block;
+            width: 100%; height: 100%; object-fit: contain; display: block; border-radius: 10px;
             ${isOwned ? "" : "filter: grayscale(0.25) brightness(0.65);"}
           `;
           cell.appendChild(img);
@@ -2654,22 +2629,24 @@ createTopBar() {
           if (!isOwned) {
             const lockMask = document.createElement("div");
             lockMask.style.cssText = `
-              position: absolute; inset: 0;
-              background: rgba(0, 0, 0, 0.58);
+              position: absolute; inset: 0; border-radius: 10px;
+              background: rgba(0, 0, 0, 0.52);
               display: flex; flex-direction: column; align-items: center; justify-content: center;
               color: #f8fafc; font-size: 20px; text-shadow: 0 2px 6px rgba(0,0,0,0.9);
             `;
             lockMask.innerHTML = `<span>🔒</span>`;
             cell.appendChild(lockMask);
           } else if (isActive) {
-            const tick = document.createElement("div");
-            tick.style.cssText = `
-              position: absolute; bottom: 0; left: 0; right: 0;
-              background: rgba(22, 163, 74, 0.92); color: #fff;
-              font-size: 9px; font-weight: 800; padding: 1px 0; text-align: center;
+            const ribbon = document.createElement("img");
+            ribbon.src = "/assets/ui/tarot/ribbon_used.png";
+            ribbon.alt = "Đã dùng";
+            ribbon.style.cssText = `
+              position: absolute; top: -4px; left: -4px;
+              width: 64%; height: 64%; object-fit: contain;
+              pointer-events: none; z-index: 3;
+              filter: drop-shadow(0 2px 3px rgba(0,0,0,0.45));
             `;
-            tick.textContent = "ĐANG DÙNG";
-            cell.appendChild(tick);
+            cell.appendChild(ribbon);
           }
 
           cell.onmouseenter = () => { cell.style.transform = "scale(1.06)"; };

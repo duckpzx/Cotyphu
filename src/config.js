@@ -7,7 +7,7 @@ const SERVER_PORT = 3000;
 const SERVER_HOST = window.location.hostname;
 
 export const SERVER_URL = `http://${SERVER_HOST}:${SERVER_PORT}`;
-// export const SERVER_URL = `https://country-final-incurred-republican.trycloudflare.com`;
+// export const SERVER_URL = `https://section-image-development-tabs.trycloudflare.com`;
 
 
 // cloudflared tunnel --url http://localhost:3000

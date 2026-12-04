@@ -142,8 +142,9 @@ function injectRankingModalStylesOnce() {
     .rk-row.top3 .rk-pos { background: linear-gradient(180deg, #e0f2fe, #38bdf8); color: #082f49; border-color: #0369a1; }
 
     .rk-avatar {
-      width: 42px; height: 42px; border-radius: 50%; flex-shrink: 0;
-      object-fit: cover; border: 2px solid #d4a640; background: #1c2434;
+      width: 44px; height: 44px; flex-shrink: 0;
+      object-fit: contain; border: none; background: transparent;
+      filter: drop-shadow(0 2px 3px rgba(0, 0, 0, 0.22));
     }
     .rk-info { flex: 1; min-width: 0; }
     .rk-name-line { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
@@ -180,9 +181,9 @@ function injectRankingModalStylesOnce() {
       padding: 12px 15px; margin-bottom: 10px; position: relative; z-index: 2;
     }
     .rk-prof-av {
-      width: 72px; height: 72px; border-radius: 50%; object-fit: cover;
-      border: 3.5px solid #e5a324; box-shadow: 0 4px 12px rgba(180,120,10,0.35);
-      background: #1c2434; flex-shrink: 0;
+      width: 74px; height: 74px; object-fit: contain;
+      border: none; background: transparent; flex-shrink: 0;
+      filter: drop-shadow(0 4px 8px rgba(80, 48, 0, 0.28));
     }
     .rk-stat-grid {
       display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px;
@@ -260,7 +261,7 @@ export function openRankingTop20Modal({ scene, tab = "season", ranking = [], me 
           return `
             <div class="rk-row ${topCls} ${meCls}" data-inspect-uid="${r.user_id}" title="Bấm để soi hồ sơ chi tiết">
               <div class="rk-pos">#${r.rank}</div>
-              <img class="rk-avatar" src="assets/resources/Avatar/thumbs_96/${avId}.png" alt="" onerror="this.src='assets/resources/Avatar/thumbs_96/1.png'" />
+              <img class="rk-avatar" src="assets/resources/Avatar/PNG/avatar_${String(((Math.max(1, Number(avId || 1)) - 1) % 35) + 1).padStart(2, "0")}.png" alt="" onerror="this.src='assets/resources/Avatar/PNG/avatar_01.png'" />
               <div class="rk-info">
                 <div class="rk-name-line">
                   <span class="rk-name">${esc(r.username)}</span>
@@ -385,7 +386,7 @@ export async function openPlayerProfileModal({ scene, userId, myUserId = null, o
     body.style.textAlign = "left";
     body.innerHTML = `
       <div class="rk-prof-head">
-        <img class="rk-prof-av" src="assets/resources/Avatar/thumbs_96/${avId}.png" alt="" onerror="this.src='assets/resources/Avatar/thumbs_96/1.png'" />
+        <img class="rk-prof-av" src="assets/resources/Avatar/PNG/avatar_${String(((Math.max(1, Number(avId || 1)) - 1) % 35) + 1).padStart(2, "0")}.png" alt="" onerror="this.src='assets/resources/Avatar/PNG/avatar_01.png'" />
         <div style="flex:1;min-width:0;">
           <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
             <span style="font-size:19px;font-weight:900;color:#3d1f02;">${esc(p.username)}</span>

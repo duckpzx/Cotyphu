@@ -2,12 +2,14 @@
 import dotenv from "dotenv";
 dotenv.config({ quiet: true });
 import logger from "./src/server/utils/logger.js";
+logger.installConsoleNormalizer();
 
 // ===== CORE =====
 import express from "express";
 import http from "http";
 import cors from "cors";
 import compression from "compression";
+import morgan from "morgan";
 import { Server } from "socket.io";
 import path from "path";
 import { fileURLToPath } from "url";
@@ -42,6 +44,7 @@ import supportService from "./src/server/services/support.service.js";
 import rankingService from "./src/server/services/ranking.service.js";
 import labService from "./src/server/services/lab.service.js";
 import systemConsoleService from "./src/server/services/systemConsole.service.js";
+import socketAuthMiddleware from "./src/server/middleware/auth.socket.js";
 
 const SECRET = process.env.JWT_SECRET;
 const app    = express();
@@ -54,6 +57,10 @@ app.use(compression()); // gzip tất cả response
 app.use(express.json({ limit: "40mb" }));
 app.use((req, res, next) => securityService.ipGuardMiddleware(req, res, next));
 app.use((req, res, next) => systemConsoleService.httpLoggerMiddleware(req, res, next));
+app.use(morgan(":method :url :status :res[content-length] - :response-time ms", {
+  stream: logger.httpStream,
+  skip: (req) => req.path.startsWith("/assets/"),
+}));
 
 // ── SECURITY SHIELD: HONEYPOT & SENSITIVE STATIC FILE BLOCKER ────
 const ADMIN_GATE_COOKIE = "admin_portal_gate";
@@ -153,47 +160,8 @@ app.use(express.static(path.join(__dirname), {
 // ===== SOCKET.IO =====
 const io = new Server(server, { cors: { origin: "*" } });
 
-io.use(async (socket, next) => {
-  try {
-    const ip = extractClientIp(socket.handshake);
-    const ua = extractUserAgent(socket.handshake);
-    socket.client_ip = ip;
-    socket.user_agent = ua;
-
-    // Chặn IP nằm trong Blacklist
-    const blockedIp = securityService.isIpBlocked(ip);
-    if (blockedIp) {
-      securityService.recordEvent({
-        ip_address: ip,
-        user_agent: ua,
-        event_type: "IP_BLOCKED",
-        endpoint: "socket:handshake",
-        payload: { reason: blockedIp.reason },
-      });
-      return next(new Error(`IP bị chặn: ${blockedIp.reason}`));
-    }
-
-    const token = socket.handshake.auth?.token;
-    if (!token) return next(new Error("No token"));
-    const decoded = jwt.verify(token, SECRET);
-    socket.user_id = decoded.id;
-
-    // Chặn socket nếu tài khoản đang bị khóa (Ban)
-    try {
-      const mod = await adminRepo.getUserModerationStatus(decoded.id);
-      if (mod && Number(mod.is_banned) === 1) {
-        const until = mod.banned_until ? new Date(mod.banned_until) : null;
-        if (!until || until.getTime() > Date.now()) {
-          return next(new Error(`Tài khoản bị khóa: ${mod.ban_reason || "Vi phạm quy định"}`));
-        }
-      }
-    } catch (_) {}
-
-    next();
-  } catch (err) {
-    return next(new Error("Invalid token"));
-  }
-});
+// Middleware xác thực JWT Token + IP Blacklist + Ban status (tách tại src/server/middleware/auth.socket.js)
+io.use(socketAuthMiddleware);
 
 // ===== GAME STATE =====
 const players = {};
@@ -1095,6 +1063,90 @@ async function initGameState(room_id, sockets, bet_ecoin = 5000, match_mode = "s
 // ===== BOT AI TAKEOVER CONTROLLER =====
 let _registerGameplayOnSocket = null;
 
+const TURN_AFK_TIMEOUT_MS = 15000;
+
+function clearTurnAfkTimer(gs) {
+  if (gs?._turnAfkTimer) {
+    clearTimeout(gs._turnAfkTimer);
+    gs._turnAfkTimer = null;
+  }
+}
+
+function startTurnAfkTimer(room_id, delayMs = TURN_AFK_TIMEOUT_MS) {
+  const gs = gameStates[room_id];
+  if (!gs) return;
+  clearTurnAfkTimer(gs);
+  if (gs.phase !== "IDLE") return;
+  const cur = getCurrentTurnPlayer(room_id);
+  if (!cur || cur.eliminated || cur.is_bot_controlled || cur.must_answer_next) return;
+
+  const expectedTurn = gs.turn_number;
+  const expectedUid = Number(cur.user_id);
+
+  gs._turnAfkTimer = setTimeout(() => {
+    const liveGs = gameStates[room_id];
+    if (!liveGs || liveGs !== gs) return;
+    liveGs._turnAfkTimer = null;
+    if (liveGs.phase !== "IDLE" || liveGs.turn_number !== expectedTurn) return;
+
+    const liveCur = getCurrentTurnPlayer(room_id);
+    if (!liveCur || Number(liveCur.user_id) !== expectedUid || liveCur.eliminated || liveCur.is_bot_controlled) return;
+
+    // Hết 15s không tung xúc xắc -> Bot AI tự động tiếp quản để trận đấu không bị kẹt
+    liveCur.is_bot_controlled = true;
+    liveCur.afk_takeover = true;
+    logger.warn("AFK", `Turn timeout (${TURN_AFK_TIMEOUT_MS}ms) — Bot AI takeover`, {
+      room: room_id,
+      uid: liveCur.user_id,
+      name: liveCur.name,
+    });
+
+    io.to(`room_${room_id}`).to(`game_${room_id}`).emit("game:bot_status", {
+      room_id,
+      user_id: liveCur.user_id,
+      name: liveCur.name,
+      is_bot: true,
+      reason: "afk_timeout",
+    });
+    emitGameStateSync(room_id);
+    scheduleBotTurn(room_id);
+  }, delayMs);
+}
+
+function reclaimControlFromAfkBot(room_id, socket) {
+  if (!socket || socket.is_bot) return false;
+  const gs = gameStates[room_id];
+  if (!gs) return false;
+  const player = gs.players.find(p => Number(p.user_id) === Number(socket.user_id));
+  if (!player || !player.is_bot_controlled) return false;
+
+  player.is_bot_controlled = false;
+  player.afk_takeover = false;
+  player.is_connected = true;
+  player.socket_id = socket.id;
+
+  const cur = getCurrentTurnPlayer(room_id);
+  if (cur && Number(cur.user_id) === Number(player.user_id)) {
+    clearBotActionTimer(gs);
+  }
+
+  logger.ok("AFK", `Player reclaimed control from Bot AI`, {
+    room: room_id,
+    uid: player.user_id,
+    name: player.name,
+  });
+
+  io.to(`room_${room_id}`).to(`game_${room_id}`).emit("game:bot_status", {
+    room_id,
+    user_id: player.user_id,
+    name: player.name,
+    is_bot: false,
+    reason: "player_reclaimed",
+  });
+  emitGameStateSync(room_id);
+  return true;
+}
+
 function clearBotActionTimer(gs) {
   if (gs?._botActionTimer) {
     clearTimeout(gs._botActionTimer);
@@ -1104,6 +1156,7 @@ function clearBotActionTimer(gs) {
 
 function clearRoomBotTimers(gs) {
   if (!gs) return;
+  clearTurnAfkTimer(gs);
   clearBotActionTimer(gs);
   if (gs._buildTimer) { clearTimeout(gs._buildTimer); gs._buildTimer = null; }
   if (gs._quizTimer) { clearTimeout(gs._quizTimer); gs._quizTimer = null; }
@@ -1674,7 +1727,7 @@ async function handleGameOver(room_id, gs, allPlayerIds) {
     console.error("handleGameOver updateRoomStatus error:", err);
   }
 
-  // ── 4. Broadcast kết quả + ecoin mới cho từng người ────────────
+  // ── 4. Broadcast kết quả + ecoin mới cho từng người + tạo phiên chọn 3 rương quà ──
   const ecoinsAfter = {};
   try {
     const allIds = [...new Set([...winnerIds, ...loserIds])];
@@ -1684,16 +1737,50 @@ async function handleGameOver(room_id, gs, allPlayerIds) {
     }
   } catch(e) {}
 
+  // Tạo phiên chọn rương sau trận (chống nhận trùng, tự dọn sau 10 phút)
+  const chestSessionId = `chest_${room_id}_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
+  const allParticipantIds = [...new Set([...winnerIds.map(Number), ...loserIds.map(Number)])];
+  const playersSummary = (gs.players || []).map((pl) => {
+    const uid = Number(pl.user_id);
+    const isWin = winnerIds.map(Number).includes(uid);
+    return {
+      user_id: uid,
+      name: pl.name || `Player ${uid}`,
+      active_avatar_id: Number(pl.active_avatar_id || 1),
+      is_winner: isWin,
+      ecoin_delta: isWin ? amountPerWinner : -bet,
+      stars: isWin ? Math.max(20, Math.round(bet / 250)) : Math.max(5, Math.round(bet / 500)),
+      cups: isWin ? 20 : 0,
+    };
+  });
+
+  if (!global._matchChestSessions) global._matchChestSessions = new Map();
+  global._matchChestSessions.set(chestSessionId, {
+    room_id,
+    bet,
+    winnerIds: winnerIds.map(Number),
+    participantIds: allParticipantIds,
+    claimedBy: new Set(),
+    createdAt: Date.now(),
+  });
+  // Dọn các phiên cũ quá 15 phút
+  const nowTs = Date.now();
+  for (const [k, v] of global._matchChestSessions.entries()) {
+    if (nowTs - v.createdAt > 15 * 60 * 1000) global._matchChestSessions.delete(k);
+  }
+
   io.to(`room_${room_id}`).to(`game_${room_id}`).emit("game:game_over", {
-    is_team:        isTeam,
-    winner_ids:     winnerIds,        // Array: [id1, id2] cho team, [id] cho solo
-    winner_names:   winnerNames,      // Array: ["Player1", "Player2"]
-    winner_user_id: winnerIds[0],     // Backward compat
-    winner_name:    winnerNames[0],   // Backward compat
-    win_amount:     amountPerWinner,  // Amount mỗi người nhận
-    total_win:      totalWinAmount,   // Tổng tiền thắng
-    bet_ecoin:      bet,
-    ecoins_after:   ecoinsAfter,
+    is_team:          isTeam,
+    winner_ids:       winnerIds,        // Array: [id1, id2] cho team, [id] cho solo
+    winner_names:     winnerNames,      // Array: ["Player1", "Player2"]
+    winner_user_id:   winnerIds[0],     // Backward compat
+    winner_name:      winnerNames[0],   // Backward compat
+    win_amount:       amountPerWinner,  // Amount mỗi người nhận
+    total_win:        totalWinAmount,   // Tổng tiền thắng
+    bet_ecoin:        bet,
+    ecoins_after:     ecoinsAfter,
+    players_summary:  playersSummary,
+    chest_session_id: chestSessionId,
   });
 
   // ── 5. Xóa game state khỏi bộ nhớ ───────────────────────────────
@@ -1708,6 +1795,7 @@ function endTurn(room_id) {
     clearTimeout(gs._buildTimer);
     gs._buildTimer = null;
   }
+  clearTurnAfkTimer(gs);
   clearBotActionTimer(gs);
   gs._pendingPrompt = null;
   gs._pendingMoveTarget = null;
@@ -1730,11 +1818,14 @@ function endTurn(room_id) {
       turn_number: gs.turn_number,
       must_answer: false,
       server_now_ms: now,
+      turn_timeout_ms: TURN_AFK_TIMEOUT_MS,
       is_extra_turn: true
     });
     emitTarotState(room_id);
     if (curPlayer.is_bot_controlled) {
       scheduleBotTurn(room_id);
+    } else {
+      startTurnAfkTimer(room_id, TURN_AFK_TIMEOUT_MS);
     }
     return;
   }
@@ -1795,7 +1886,8 @@ function endTurn(room_id) {
     planet_color: next.planet_color,
     turn_number: gs.turn_number,
     must_answer: !!next.must_answer_next,
-    server_now_ms: now
+    server_now_ms: now,
+    turn_timeout_ms: TURN_AFK_TIMEOUT_MS,
   });
 
   // Tick boost mỗi lượt (giảm đếm ngược, reset hết hạn, trigger mới nếu cần)
@@ -1884,9 +1976,11 @@ function endTurn(room_id) {
   emitTarotState(room_id);
   emitCharSkillState(room_id);
 
-  // Nếu lượt kế thuộc người chơi đang do Bot AI tiếp quản → tự động đi
+  // Nếu lượt kế thuộc người chơi đang do Bot AI tiếp quản → tự động đi; ngược lại bật bộ đếm AFK 15s
   if (next.is_bot_controlled && gs.phase === "IDLE") {
     scheduleBotTurn(room_id);
+  } else if (!next.is_bot_controlled && gs.phase === "IDLE") {
+    startTurnAfkTimer(room_id, TURN_AFK_TIMEOUT_MS);
   }
 }
 
@@ -2478,7 +2572,10 @@ io.on("connection", (socket) => {
           current_turn_user_id: first.user_id, turn_number: 1,
           room_id, build_cost: gs.build_cost, bet_ecoin,
           match_mode: gs.match_mode,
+          turn_timeout_ms: TURN_AFK_TIMEOUT_MS,
         });
+        // Khởi động bộ đếm AFK 15s cho lượt đầu tiên (cộng thêm ~3.5s thời gian intro ván đấu)
+        startTurnAfkTimer(room_id, TURN_AFK_TIMEOUT_MS + 3500);
       }, 3700);
     } catch (err) { console.error("room:start error:", err); }
   });
@@ -2842,10 +2939,26 @@ socket.on("game:use_tarot", async ({ room_id, tarot_id, target_user_id = null, t
     emitCharSkillState(room_id);
   });
 
+  // ── NHẬN LẠI QUYỀN ĐIỀU KHIỂN KHI BỊ BOT TIẾP QUẢN DO AFK ────────
+  socket.on("game:take_control", ({ room_id } = {}) => {
+    const rid = Number(room_id || socket.game_room_id || socket.current_game_id);
+    if (!rid) return;
+    const reclaimed = reclaimControlFromAfkBot(rid, socket);
+    if (reclaimed) {
+      const gs = gameStates[rid];
+      const cur = getCurrentTurnPlayer(rid);
+      if (gs && gs.phase === "IDLE" && cur && Number(cur.user_id) === Number(socket.user_id)) {
+        startTurnAfkTimer(rid, TURN_AFK_TIMEOUT_MS);
+      }
+    }
+  });
+
   // ── GAME ROLL ────────────────────────────────────────────────────
   socket.on("game:roll", ({ room_id }) => {
     const gs = gameStates[room_id];
     if (!gs) return socket.emit("game:error", { message: "Không tìm thấy game" });
+    // Nếu người chơi thật đang bị Bot tiếp quản do AFK bấm tung xúc xắc -> trả lại quyền điều khiển ngay
+    if (!socket.is_bot) reclaimControlFromAfkBot(room_id, socket);
     if (gs.phase !== "IDLE") return socket.emit("game:error", { message: "Đang xử lý, chờ tí" });
     const cur = getCurrentTurnPlayer(room_id);
     if (!cur || cur.user_id !== socket.user_id) {
@@ -2861,6 +2974,8 @@ socket.on("game:use_tarot", async ({ room_id, tarot_id, target_user_id = null, t
       }
       return socket.emit("game:error", { message: "Chưa tới lượt của bạn!" });
     }
+    // Hủy bộ đếm AFK ngay khi đã tung xúc xắc
+    clearTurnAfkTimer(gs);
 
     // ── Giảm cooldown_turns_left của tất cả thẻ khi người chơi tung xúc xắc ──
     Object.values(cur.tarot_runtime || {}).forEach(rt => {
@@ -3990,9 +4105,12 @@ socket.on("game:use_tarot", async ({ room_id, tarot_id, target_user_id = null, t
           turn_order: cur.turn_order,
           planet_color: cur.planet_color,
           turn_number: gs.turn_number,
+          turn_timeout_ms: TURN_AFK_TIMEOUT_MS,
         });
         if (cur.is_bot_controlled) {
           scheduleBotTurn(room_id);
+        } else {
+          startTurnAfkTimer(room_id, TURN_AFK_TIMEOUT_MS);
         }
       }, 200);
       return;
@@ -4940,6 +5058,83 @@ app.post("/users/:userId/tarots/active", async (req, res) => {
 });
 
 // ══════════════════════════════════════════════════════════════════
+//  MỞ RƯƠNG QUÀ SAU TRẬN ĐẤU (1 trong 3 rương: Lọ Nâng Thẻ / Ecoin / Chúc may mắn)
+// ══════════════════════════════════════════════════════════════════
+app.post("/api/match/claim-chest", async (req, res) => {
+  try {
+    const sessionId  = String(req.body?.session_id || "");
+    const userId     = Number(req.body?.user_id || 0);
+    const chestIndex = Number(req.body?.chest_index);
+
+    if (!sessionId || !userId || !Number.isInteger(chestIndex) || chestIndex < 0 || chestIndex > 2) {
+      return res.status(400).json({ success: false, message: "Dữ liệu mở rương không hợp lệ" });
+    }
+
+    const store = global._matchChestSessions;
+    const sess = store?.get(sessionId);
+    if (!sess) {
+      return res.json({ success: false, message: "Phiên nhận thưởng đã hết hạn" });
+    }
+    if (!sess.participantIds.includes(userId)) {
+      return res.status(403).json({ success: false, message: "Bạn không thuộc trận đấu này" });
+    }
+    if (sess.claimedBy.has(userId)) {
+      return res.json({ success: false, message: "Bạn đã mở rương cho trận này rồi" });
+    }
+    sess.claimedBy.add(userId);
+
+    const isWinner = sess.winnerIds.includes(userId);
+    const bet = Math.max(1000, Number(sess.bet) || 5000);
+
+    // Người thắng có quà giá trị cao hơn người thua
+    const pool = isWinner
+      ? [
+          { type: "potion", amount: 1, label: "+1 Lọ Nâng Thẻ" },
+          { type: "ecoin",  amount: Math.max(1000, Math.round(bet * 0.4)), label: `+${Math.max(1000, Math.round(bet * 0.4)).toLocaleString("vi-VN")} Ecoin` },
+          { type: "luck",   amount: 0, label: "Chúc may mắn!" },
+        ]
+      : [
+          { type: "ecoin",  amount: Math.max(250, Math.round(bet * 0.1)), label: `+${Math.max(250, Math.round(bet * 0.1)).toLocaleString("vi-VN")} Ecoin` },
+          { type: "luck",   amount: 0, label: "Chúc may mắn!" },
+          { type: "luck",   amount: 0, label: "Chúc may mắn!" },
+        ];
+
+    // Trộn ngẫu nhiên 3 rương
+    for (let i = pool.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1));
+      [pool[i], pool[j]] = [pool[j], pool[i]];
+    }
+
+    const picked = pool[chestIndex];
+    let ecoinAfter = null;
+
+    if (picked.type === "ecoin" && picked.amount > 0) {
+      await db.query("UPDATE users SET ecoin = ecoin + ? WHERE id = ?", [picked.amount, userId]);
+      const [[uRow]] = await db.query("SELECT ecoin FROM users WHERE id = ?", [userId]);
+      if (uRow) ecoinAfter = Number(uRow.ecoin);
+    } else if (picked.type === "potion" && picked.amount > 0) {
+      await db.query(
+        `INSERT INTO user_lab_buffs (user_id, buff_key, charges)
+         VALUES (?, 'tarot_luck', ?)
+         ON DUPLICATE KEY UPDATE charges = charges + VALUES(charges)`,
+        [userId, picked.amount]
+      );
+    }
+
+    return res.json({
+      success: true,
+      picked_index: chestIndex,
+      reward: picked,
+      all_chests: pool,
+      ecoin_after: ecoinAfter,
+    });
+  } catch (err) {
+    logger.err("MATCH", "claim-chest failed", err);
+    return res.status(500).json({ success: false, message: "Lỗi hệ thống khi mở rương" });
+  }
+});
+
+// ══════════════════════════════════════════════════════════════════
 //  NÂNG CẤP TAROT (Lv1 → Lv2) bằng May Mắn — LabScene
 // ══════════════════════════════════════════════════════════════════
 const TAROT_UPGRADE_BASE_COST = 10000;  // Nâng cấp thường: 10K Ecoin — tỷ lệ gốc 5%
@@ -5659,23 +5854,25 @@ app.post("/users/:userId/backgrounds/active", async (req, res) => {
 });
 
 // ══════════════════════════════════════════════════════════════════
-//  AVATAR SHOP & PROFILE SYSTEM (50 AVATARS 96x96)
+//  AVATAR SHOP & PROFILE SYSTEM (35 AVATARS — assets/resources/Avatar/PNG/avatar_01..35.png)
 // ══════════════════════════════════════════════════════════════════
-const AVATAR_CATALOG = Array.from({ length: 50 }, (_, idx) => {
+const AVATAR_COUNT = 35;
+const AVATAR_CATALOG = Array.from({ length: AVATAR_COUNT }, (_, idx) => {
   const id = idx + 1;
+  const padId = String(id).padStart(2, "0");
   let price_ecoin = 15000;
   let tier = "Phổ thông";
   if (id === 1) { price_ecoin = 0; tier = "Mặc định"; }
-  else if (id <= 15) { price_ecoin = 15000; tier = "Phổ thông"; }
-  else if (id <= 30) { price_ecoin = 25000; tier = "Hiếm"; }
-  else if (id <= 42) { price_ecoin = 40000; tier = "Sử thi"; }
+  else if (id <= 12) { price_ecoin = 15000; tier = "Phổ thông"; }
+  else if (id <= 22) { price_ecoin = 25000; tier = "Hiếm"; }
+  else if (id <= 30) { price_ecoin = 40000; tier = "Sử thi"; }
   else { price_ecoin = 60000; tier = "Huyền thoại"; }
   return {
     id,
     name: id === 1 ? "Avatar Khởi Đầu" : `Avatar #${id}`,
     tier,
     price_ecoin,
-    image_path: `assets/resources/Avatar/PNG/thumbs_96/${id}.png`,
+    image_path: `assets/resources/Avatar/PNG/avatar_${padId}.png`,
   };
 });
 

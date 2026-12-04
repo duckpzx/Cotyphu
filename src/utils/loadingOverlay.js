@@ -45,10 +45,12 @@ export function createLoadingOverlay(scene, text = "Đang tải dữ liệu...")
   const geoMask = maskShape.createGeometryMask();
   stripeGfx.setMask(geoMask);
 
-  let progress = 0;
+  let targetProgress = 0;
+  let displayProgress = 0;
+  let stripeOffset = 0;
   let isDestroyed = false;
 
-  const drawProgress = (p) => {
+  const drawProgress = (p, offset = 0) => {
     barFill.clear();
     stripeGfx.clear();
     maskShape.clear();
@@ -100,73 +102,103 @@ export function createLoadingOverlay(scene, text = "Đang tải dữ liệu...")
     maskShape.fillStyle(0xffffff, 1);
     maskShape.fillRoundedRect(barX, barY, fillW, barH, radius);
 
-    // ===== Sọc đẹp hơn =====
+    // ===== Sọc trượt mượt mà =====
     const stripeSpacing = 16;   // khoảng cách đều
     const stripeWidth   = 8;    // độ rộng mỗi sọc
     const angleOffset   = barH; // độ nghiêng
+    const shift         = ((offset % stripeSpacing) + stripeSpacing) % stripeSpacing;
 
-    stripeGfx.fillStyle(0xffffff, 0.12);
+    stripeGfx.fillStyle(0xffffff, 0.14);
 
-    // QUAN TRỌNG: bắt đầu từ 0 để sọc luôn đều
-    for (let i = 0; i < fillW + barH; i += stripeSpacing) {
-      const x = barX + i;
+    for (let i = -stripeSpacing - angleOffset; i < fillW + barH + stripeSpacing; i += stripeSpacing) {
+      const x = barX + i + shift;
 
       stripeGfx.fillPoints([
-        { x: x,                   y: barY },
-        { x: x + stripeWidth,     y: barY },
-        { x: x + stripeWidth + angleOffset, y: barY + barH },
-        { x: x + angleOffset,     y: barY + barH },
+        { x: x,                               y: barY },
+        { x: x + stripeWidth,                 y: barY },
+        { x: x + stripeWidth + angleOffset,   y: barY + barH },
+        { x: x + angleOffset,                 y: barY + barH },
       ], true);
     }
   };
 
-  drawProgress(0);
+  drawProgress(0, 0);
 
   // ===== TEXT =====
   const loadingText = scene.add
     .text(width / 2, barY + barH + gap, `${text}0%`, {
       fontFamily: "Signika",
-      fontSize: "17px",   // thu nhỏ từ 20px → 14px
+      fontSize: "17px",
       color: "#ffffff",
       fontStyle: "bold",
     })
-    .setOrigin(0.5, 0)   // origin top-center để text không bị lệch
+    .setOrigin(0.5, 0)
     .setDepth(504)
     .setAlpha(0);
 
   objs.push(loadingText);
 
-  // ===== Loading tracking =====
+  // ===== Loading tracking (chỉ tăng tiến, không bao giờ lùi %) =====
   let totalAssets = 0;
   let loadedAssets = 0;
+  let hasExternalProgress = false;
+  let lastRenderedPct = 0;
 
-  const originalStart = scene.load.start.bind(scene.load);
-
-  scene.load.start = function () {
-    totalAssets = this.list.size;
-    loadedAssets = 0;
-    return originalStart();
+  const setTarget = (p) => {
+    const clamped = Math.max(0, Math.min(Number(p) || 0, 0.99));
+    if (clamped > targetProgress) {
+      targetProgress = clamped;
+    }
   };
 
-  scene.load.on("filecomplete", () => {
-    if (!isDestroyed && totalAssets > 0) {
-      loadedAssets++;
-      progress = Math.min(loadedAssets / totalAssets, 0.99);
-      drawProgress(progress);
-      loadingText.setText(`${text}${Math.floor(progress * 100)}%`);
+  const originalStart = scene.load.start;
+  scene.load.start = function (...args) {
+    if (!isDestroyed && !hasExternalProgress) {
+      totalAssets = Math.max(totalAssets, this.list?.size || 0);
     }
-  });
+    return originalStart.apply(this, args);
+  };
 
-  // fallback
+  const onFileComplete = () => {
+    if (!isDestroyed && !hasExternalProgress && totalAssets > 0) {
+      loadedAssets++;
+      setTarget(loadedAssets / totalAssets);
+    }
+  };
+  scene.load.on("filecomplete", onFileComplete);
+
+  // Fallback chỉ chạy khi chưa có progress thật và chưa biết totalAssets
   const fallbackTimer = scene.time.addEvent({
     delay: 80,
     loop: true,
     callback: () => {
-      if (!isDestroyed && totalAssets === 0) {
-        const remaining = 0.95 - progress;
-        progress = Math.min(progress + Math.max(0.005, remaining * 0.03), 0.95);
-        drawProgress(progress);
-        loadingText.setText(`${text}${Math.floor(progress * 100)}%`);
+      if (!isDestroyed && !hasExternalProgress && totalAssets === 0) {
+        const remaining = 0.92 - targetProgress;
+        if (remaining > 0.002) {
+          setTarget(targetProgress + Math.max(0.004, remaining * 0.025));
+        }
+      }
+    },
+  });
+
+  // Nội suy mượt thanh tiến độ + hiệu ứng sọc chạy liên tục (~60fps)
+  const smoothTimer = scene.time.addEvent({
+    delay: 16,
+    loop: true,
+    callback: () => {
+      if (isDestroyed) return;
+      const diff = targetProgress - displayProgress;
+      if (diff > 0.0005) {
+        displayProgress += Math.max(0.003, diff * 0.18);
+        if (displayProgress > targetProgress) displayProgress = targetProgress;
+      }
+      stripeOffset = (stripeOffset + 0.65) % 16;
+      drawProgress(displayProgress, stripeOffset);
+
+      const pct = Math.min(99, Math.floor(displayProgress * 100));
+      if (pct > lastRenderedPct) {
+        lastRenderedPct = pct;
+        loadingText.setText(`${text}${pct}%`);
       }
     },
   });
@@ -179,34 +211,62 @@ export function createLoadingOverlay(scene, text = "Đang tải dữ liệu...")
     ease: "Sine.easeOut",
   });
 
-  // ===== Update manual =====
+  // ===== Update manual (khóa tăng tiến + tắt fallback tranh chấp) =====
   const updateProgress = (p) => {
     if (!isDestroyed) {
-      progress = Math.min(p, 0.99);
-      drawProgress(progress);
-      loadingText.setText(`${text}${Math.floor(progress * 100)}%`);
+      hasExternalProgress = true;
+      setTarget(p);
     }
+  };
+
+  // ===== Cleanup listeners an toàn =====
+  const cleanupListeners = () => {
+    try { fallbackTimer?.remove(false); } catch (_) {}
+    try { smoothTimer?.remove(false); } catch (_) {}
+    try { scene.load?.off("filecomplete", onFileComplete); } catch (_) {}
+    try {
+      if (scene.load && scene.load.start !== originalStart) {
+        scene.load.start = originalStart;
+      }
+    } catch (_) {}
   };
 
   // ===== Destroy =====
   const destroy = (callback) => {
+    if (isDestroyed) return;
     isDestroyed = true;
-    fallbackTimer.remove();
+    cleanupListeners();
 
-    // Nhảy 100% rồi fade out ngay, không delay
-    progress = 1;
-    drawProgress(1);
-    loadingText.setText(`${text}100%`);
-
+    // Lướt mượt lên 100% rồi fade out
+    const finishState = { p: displayProgress };
     scene.tweens.add({
-      targets: [overlay, barBg, barFill, stripeGfx, loadingText],
-      alpha: 0,
-      duration: 250,
+      targets: finishState,
+      p: 1,
+      duration: 140,
       ease: "Sine.easeOut",
+      onUpdate: () => {
+        stripeOffset = (stripeOffset + 0.65) % 16;
+        drawProgress(finishState.p, stripeOffset);
+        const pct = Math.min(100, Math.floor(finishState.p * 100));
+        if (pct > lastRenderedPct) {
+          lastRenderedPct = pct;
+          loadingText.setText(`${text}${pct}%`);
+        }
+      },
       onComplete: () => {
-        geoMask.destroy();
-        objs.forEach((o) => o?.destroy());
-        callback && callback();
+        drawProgress(1, stripeOffset);
+        loadingText.setText(`${text}100%`);
+        scene.tweens.add({
+          targets: [overlay, barBg, barFill, stripeGfx, loadingText],
+          alpha: 0,
+          duration: 240,
+          ease: "Sine.easeOut",
+          onComplete: () => {
+            geoMask.destroy();
+            objs.forEach((o) => o?.destroy());
+            callback && callback();
+          },
+        });
       },
     });
   };

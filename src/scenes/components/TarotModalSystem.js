@@ -5,6 +5,7 @@
 //  Tích hợp: this.tarotModal = new TarotModalSystem(scene)
 import { playBoardTarotSound } from "../../utils/clickSound.js";
 import { getTarotLevel, tarotLevelKey, ensureTarotLevelTexture } from "../../utils/tarotLevel.js";
+import { createCandyPillButton } from "../../utils/candyButton.js";
 //
 //  Thay thế hoàn toàn file TarotModalSystem.js cũ.
 // ═══════════════════════════════════════════════════════════════════════════
@@ -15,6 +16,7 @@ export default class TarotModalSystem {
     this._objs  = [];
     this._timer = null;
     this._open  = false;
+    this._hidPowerDice = false;
 
     
     // Targeting state
@@ -73,6 +75,14 @@ export default class TarotModalSystem {
       return;
     }
 
+    // Tạm ẩn nút tung xúc xắc (PowerDice) để người chơi nhìn rõ toàn bộ thẻ bài
+    if (sc.powerDice?.active && !sc.powerDice?.rolling) {
+      this._hidPowerDice = true;
+      sc.powerDice.hide();
+    } else {
+      this._hidPowerDice = false;
+    }
+
     this._build(cards, me, activeIds, focusTarotId);
     this._open = true;
     this._startLiveCooldownTicker(cards, myUid);
@@ -92,6 +102,14 @@ export default class TarotModalSystem {
     this._open = false;
     // Tắt hiệu ứng tối map
     this.scene._stopDarkMapEffect?.();
+    // Hiện lại nút tung xúc xắc nếu vẫn đang đến lượt và chưa tung
+    if (this._hidPowerDice) {
+      this._hidPowerDice = false;
+      const sc = this.scene;
+      if (sc?.isMyTurn && sc?.canRoll && sc?.powerDice && !sc.powerDice.rolling) {
+        sc.powerDice.showForMyTurn();
+      }
+    }
   }
 
   isOpen() { return this._open; }
@@ -495,53 +513,20 @@ export default class TarotModalSystem {
   _buildCloseBtn(bx, by, S, D, push) {
     const sc  = this.scene;
     const BW  = Math.round(188 * S);
-    const BH  = Math.round(48 * S);
-    const BR  = BH / 2;
+    const BH  = Math.round(46 * S);
 
-    const g = push(sc.add.graphics().setDepth(D + 5).setAlpha(0));
-    const draw = (h) => {
-      g.clear();
-      // Hào quang vàng dịu ngoài nút
-      g.fillStyle(0xffa000, h ? 0.30 : 0.16);
-      g.fillRoundedRect(bx - BW/2 - 4*S, by - BH/2 - 4*S, BW + 8*S, BH + 8*S, BR + 3*S);
-      // Bóng đổ
-      g.fillStyle(0x000000, 0.32);
-      g.fillRoundedRect(bx - BW/2 + 2*S, by - BH/2 + 4*S, BW, BH, BR);
-      // Thân nút gradient vàng cam bóng chuẩn mẫu "Để sau"
-      g.fillGradientStyle(
-        h ? 0xffe066 : 0xffcc33, h ? 0xffe066 : 0xffcc33,
-        h ? 0xff8c00 : 0xe67300, h ? 0xff8c00 : 0xe67300, 1
-      );
-      g.fillRoundedRect(bx - BW/2, by - BH/2, BW, BH, BR);
-      // Vệt bóng sáng trắng phía trên
-      g.fillStyle(0xffffff, h ? 0.45 : 0.32);
-      g.fillRoundedRect(bx - BW/2 + 10*S, by - BH/2 + 4*S, BW - 20*S, BH * 0.38, BR - 4*S);
-      // Viền sáng vàng kem
-      g.lineStyle(2*S, 0xfff3b0, h ? 1 : 0.85);
-      g.strokeRoundedRect(bx - BW/2, by - BH/2, BW, BH, BR);
-    };
-    draw(false);
-    sc.tweens.add({ targets: g, alpha: 1, duration: 240, delay: 180 });
-
-    const txt = push(sc.add.text(bx, by - 1 * S, "Để sau", {
-      fontFamily: "Signika",
-      fontSize: Math.max(16, Math.round(20 * S)) + "px",
-      color: "#ffffff",
-      fontStyle: "bold",
-      stroke: "#8a3a00",
-      strokeThickness: 3.5,
-      shadow: { offsetX: 0, offsetY: 2, color: "rgba(90,30,0,0.65)", blur: 3, fill: true },
-    }).setOrigin(0.5).setDepth(D + 6).setAlpha(0));
-    sc.tweens.add({ targets: txt, alpha: 1, duration: 240, delay: 180 });
-
-    const zone = push(sc.add.zone(bx, by, BW + 10*S, BH + 10*S)
-      .setInteractive({ useHandCursor: true }).setDepth(D + 10));
-    zone.on("pointerover",  () => draw(true));
-    zone.on("pointerout",   () => draw(false));
-    zone.on("pointerdown",  () => {
-      sc.tweens.add({ targets: [g, txt], alpha: 0.72, duration: 60, yoyo: true,
-        onComplete: () => this.close() });
+    const btn = createCandyPillButton(sc, {
+      x: bx, y: by, w: BW, h: BH,
+      label: "Để sau",
+      variant: "orange",
+      depth: D + 5,
+      zoneDepth: D + 10,
+      alpha: 0,
+      onClick: () => this.close(),
     });
+    push(btn.img);
+    push(btn.zone);
+    sc.tweens.add({ targets: btn.img, alpha: 1, duration: 240, delay: 180 });
   }
 
   // ─────────────────────────────────────────────────────────────────────────

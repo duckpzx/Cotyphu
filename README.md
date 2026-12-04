@@ -16,7 +16,7 @@
 
 ## Về game này
 
-Bạn từng chơi Monopoly và nghĩ "game này thiếu thẻ bài ma thuật và hành tinh vũ trụ"? Không? Thôi thì giờ có rồi đấy.
+Bạn từng chơi Monopoly và nghĩ "game này thiếu thẻ bài ma thuật và hành tinh vũ trụ"? Không? Thôi thì giờ có rồi đấy.function 
 
 **Cờ Tỷ Phú** là game board multiplayer realtime — tung xúc xắc, mua hành tinh, thu thuế, và dùng thẻ Tarot để phá đám đối thủ. Người cuối cùng còn tiền thắng. Đơn giản vậy thôi (nhưng không dễ đâu).
 

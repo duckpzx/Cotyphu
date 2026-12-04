@@ -5,6 +5,7 @@ import { showCharacterEmojiBubble } from "../utils/emojiBubble.js";
 import PlayerProfilePanel from "./components/PlayerProfilePanel.js";
 import voiceChat from "../utils/voiceChatManager.js";
 import { setupClickSound, playOutSound, isMusicEnabled, isSoundEnabled, setMusicEnabled, setSoundEnabled } from "../utils/clickSound.js";
+import { createCandyPillButton } from "../utils/candyButton.js";
 
 export default class RoomScene extends Phaser.Scene {
 
@@ -696,6 +697,7 @@ export default class RoomScene extends Phaser.Scene {
       myId,
       enableMic: true,
       onEmojiMessage: (uid, eid) => this._showSlotEmoji(uid, eid),
+      onTextMessage:  (uid, text) => this._showSlotChatBubble(uid, text),
     });
     this._chatWidget.build(0, this._chatPanelY, this._chatW, this._chatPanelH);
     this._chatWidget.addSystemMessage("Chào mừng vào phòng chờ!");
@@ -724,6 +726,136 @@ export default class RoomScene extends Phaser.Scene {
       depth: 320,
       size: 44,
     });
+  }
+
+  // Bong bóng tin nhắn nền transparent blur (frosted glass) hiện ngay phía trên đầu khung người chơi
+  _showSlotChatBubble(userId, message) {
+    const uid = Number(userId);
+    const anchor = this._slotAnchors?.[uid];
+    const canvas = this.game?.canvas;
+    if (!anchor || !canvas || !message) return;
+
+    this._slotChatBubbles = this._slotChatBubbles || new Map();
+
+    // Hủy bong bóng cũ của cùng người chơi nếu đang hiển thị
+    const prev = this._slotChatBubbles.get(uid);
+    if (prev) {
+      clearTimeout(prev.hideTimer);
+      clearTimeout(prev.removeTimer);
+      try { prev.el?.remove(); } catch {}
+      this._slotChatBubbles.delete(uid);
+    }
+
+    // Bảo đảm CSS animation chỉ inject 1 lần
+    if (!document.getElementById("room-chat-bubble-style")) {
+      const style = document.createElement("style");
+      style.id = "room-chat-bubble-style";
+      style.textContent = `
+        .room-glass-bubble {
+          position: fixed;
+          z-index: 9500;
+          pointer-events: none;
+          transform: translate(-50%, -100%) scale(0.84);
+          opacity: 0;
+          transition: transform 220ms cubic-bezier(0.22, 1.25, 0.36, 1), opacity 220ms ease;
+          background: rgba(14, 38, 72, 0.42);
+          backdrop-filter: blur(12px);
+          -webkit-backdrop-filter: blur(12px);
+          border: 1.5px solid rgba(190, 232, 255, 0.58);
+          border-radius: 14px;
+          padding: 7px 14px;
+          color: #ffffff;
+          font-family: 'Signika', 'Segoe UI', sans-serif;
+          font-size: 14px;
+          font-weight: 700;
+          line-height: 1.3;
+          text-align: center;
+          white-space: normal;
+          overflow-wrap: anywhere;
+          word-break: break-word;
+          box-shadow: 0 8px 22px rgba(4, 16, 40, 0.42), inset 0 1px 0 rgba(255, 255, 255, 0.32);
+          text-shadow: 0 1px 3px rgba(0, 10, 28, 0.72);
+        }
+        .room-glass-bubble.show {
+          transform: translate(-50%, -100%) scale(1);
+          opacity: 1;
+        }
+        .room-glass-bubble.hide {
+          transform: translate(-50%, calc(-100% - 8px)) scale(0.95);
+          opacity: 0;
+        }
+        /* Mũi nhọn tam giác đặt hoàn toàn bên ngoài mép dưới -> KHÔNG đè màu tạo hình thoi bên trong */
+        .room-glass-bubble::before {
+          content: '';
+          position: absolute;
+          left: 50%;
+          top: 100%;
+          width: 16px;
+          height: 9px;
+          transform: translateX(-50%);
+          clip-path: polygon(0 0, 100% 0, 50% 100%);
+          background: rgba(190, 232, 255, 0.58);
+        }
+        .room-glass-bubble::after {
+          content: '';
+          position: absolute;
+          left: 50%;
+          top: calc(100% - 1.5px);
+          width: 13px;
+          height: 8px;
+          transform: translateX(-50%);
+          clip-path: polygon(0 0, 100% 0, 50% 100%);
+          background: rgba(14, 38, 72, 0.42);
+          backdrop-filter: blur(12px);
+          -webkit-backdrop-filter: blur(12px);
+        }
+      `;
+      document.head.appendChild(style);
+    }
+
+    const rect = canvas.getBoundingClientRect();
+    const scaleX = rect.width / this.scale.width;
+    const scaleY = rect.height / this.scale.height;
+
+    const screenX = rect.left + anchor.x * scaleX;
+    const topYPhaser = (anchor.cardTopY != null ? anchor.cardTopY : anchor.y) - 8;
+    const screenY = rect.top + topYPhaser * scaleY;
+    const maxW = Math.max(150, Math.min(260, Math.round((anchor.cardW || 220) * scaleX)));
+
+    const el = document.createElement("div");
+    el.className = "room-glass-bubble";
+    el.style.left = `${Math.round(screenX)}px`;
+    el.style.top  = `${Math.round(screenY)}px`;
+    el.style.minWidth = `${Math.min(120, maxW)}px`;
+    el.style.maxWidth = `${maxW}px`;
+    el.textContent = String(message).slice(0, 90);
+    document.body.appendChild(el);
+
+    requestAnimationFrame(() => el.classList.add("show"));
+
+    const hideTimer = setTimeout(() => {
+      el.classList.remove("show");
+      el.classList.add("hide");
+    }, 4400);
+
+    const removeTimer = setTimeout(() => {
+      try { el.remove(); } catch {}
+      if (this._slotChatBubbles?.get(uid)?.el === el) {
+        this._slotChatBubbles.delete(uid);
+      }
+    }, 4700);
+
+    this._slotChatBubbles.set(uid, { el, hideTimer, removeTimer });
+  }
+
+  _clearAllSlotChatBubbles() {
+    if (!this._slotChatBubbles) return;
+    this._slotChatBubbles.forEach((entry) => {
+      clearTimeout(entry.hideTimer);
+      clearTimeout(entry.removeTimer);
+      try { entry.el?.remove(); } catch {}
+    });
+    this._slotChatBubbles.clear();
   }
 
   // Rebuild phần bottom panel (nút bắt đầu / sẵn sàng)
@@ -812,64 +944,36 @@ export default class RoomScene extends Phaser.Scene {
     bg.lineStyle(2, 0x2a4a6a, 0.6);
     bg.strokeRoundedRect(-hw, -hh, sw, sh, 14);
 
-    // ── 2 nút pill: Mời bạn + Đổi chỗ ───────────────────────────────
-    const btnW = sw - 60, btnH = 38, btnR = btnH / 2;
+    // ── 2 nút pill: Mời bạn + Đổi chỗ (đồng bộ Candy/Gel Pill) ──────
+    const btnW = sw - 60, btnH = 38;
     const gap  = 10;
     const totalH = btnH * 2 + gap;
     const btn1Y  = -totalH / 2 + btnH / 2;
     const btn2Y  = btn1Y + btnH + gap;
 
-    const drawBtn = (g, by, c1, c2, hover = false) => {
-      g.clear();
-      g.fillStyle(c1, 0.18);
-      g.fillRoundedRect(-btnW/2 - 4, by - btnH/2 - 4, btnW + 8, btnH + 8, btnR + 3);
-      g.fillStyle(0x000000, 0.25);
-      g.fillRoundedRect(-btnW/2 + 3, by - btnH/2 + 5, btnW, btnH, btnR);
-      g.fillGradientStyle(c1, c1, c2, c2, 1);
-      g.fillRoundedRect(-btnW/2, by - btnH/2, btnW, btnH, btnR);
-      g.fillStyle(0xffffff, hover ? 0.38 : 0.22);
-      g.fillRoundedRect(-btnW/2 + 8, by - btnH/2 + 5, btnW - 16, btnH / 3, btnR - 4);
-      g.lineStyle(2, 0xffffff, hover ? 0.7 : 0.5);
-      g.strokeRoundedRect(-btnW/2, by - btnH/2, btnW, btnH, btnR);
-    };
-
-    const g1 = this.add.graphics();
-    drawBtn(g1, btn1Y, 0x22aa44, 0x44cc66);
-    const t1 = this.add.text(0, btn1Y, "Mời bạn", {
-      fontFamily: "Signika", fontSize: "18px", color: "#ffffff",
-      fontStyle: "bold", stroke: "#000000", strokeThickness: 3,
-    }).setOrigin(0.5);
-
-    const g2 = this.add.graphics();
-    drawBtn(g2, btn2Y, 0xff8800, 0xffaa00);
-    const t2 = this.add.text(0, btn2Y, "Đổi chỗ", {
-      fontFamily: "Signika", fontSize: "18px", color: "#ffffff",
-      fontStyle: "bold", stroke: "#000000", strokeThickness: 3,
-    }).setOrigin(0.5);
-
-    container.add([bg, g1, t1, g2, t2]);
-
-    // Zone nút 1: Mời bạn
-    const z1 = this.add.zone(0, btn1Y, btnW, btnH).setInteractive({ cursor: "pointer" });
-    z1.on("pointerover",  () => drawBtn(g1, btn1Y, 0x22aa44, 0x44cc66, true));
-    z1.on("pointerout",   () => drawBtn(g1, btn1Y, 0x22aa44, 0x44cc66, false));
-    z1.on("pointerdown",  () => {
-      this.tweens.add({ targets: g1, alpha: 0.65, duration: 60, yoyo: true });
-      this._openInviteFriendModal();
+    const btn1 = createCandyPillButton(this, {
+      x: 0, y: btn1Y, w: btnW, h: btnH,
+      label: "Mời bạn",
+      variant: "green",
+      depth: 2,
+      zoneDepth: 3,
+      onClick: () => this._openInviteFriendModal(),
     });
 
-    // Zone nút 2: Đổi chỗ
-    const z2 = this.add.zone(0, btn2Y, btnW, btnH).setInteractive({ cursor: "pointer" });
-    z2.on("pointerover",  () => drawBtn(g2, btn2Y, 0xff8800, 0xffaa00, true));
-    z2.on("pointerout",   () => drawBtn(g2, btn2Y, 0xff8800, 0xffaa00, false));
-    z2.on("pointerdown",  () => {
-      this.tweens.add({ targets: g2, alpha: 0.65, duration: 60, yoyo: true });
-      const myPlayer = this._getMyPlayer();
-      if (!myPlayer || myPlayer.slot_index === slotIndex) return;
-      this.socket.emit("room:swap_slot", { target_slot: slotIndex });
+    const btn2 = createCandyPillButton(this, {
+      x: 0, y: btn2Y, w: btnW, h: btnH,
+      label: "Đổi chỗ",
+      variant: "orange",
+      depth: 2,
+      zoneDepth: 3,
+      onClick: () => {
+        const myPlayer = this._getMyPlayer();
+        if (!myPlayer || myPlayer.slot_index === slotIndex) return;
+        this.socket.emit("room:swap_slot", { target_slot: slotIndex });
+      },
     });
 
-    container.add([z1, z2]);
+    container.add([bg, btn1.img, btn2.img, btn1.zone, btn2.zone]);
 
     container.on("pointerover", () => {
       bg.lineStyle(2, 0x44aaff, 0.8);
@@ -1002,11 +1106,13 @@ export default class RoomScene extends Phaser.Scene {
 
     container.add([bg, avatarBg, ...(bgImgObj ? [bgImgObj] : []), avatar, charLabel, ...vipItems, ...readyItems, infoIcon]);
 
-    // Lưu tọa độ ngay phía trên đầu nhân vật để bật bong bóng cảm xúc Emoji
+    // Lưu tọa độ ngay phía trên đầu nhân vật & mép trên thẻ để bật Emoji / bong bóng tin nhắn
     this._slotAnchors = this._slotAnchors || {};
     this._slotAnchors[Number(player.user_id)] = {
       x: container.x,
       y: container.y + avatarCY - avatarSize * 0.44,
+      cardTopY: container.y - hh,
+      cardW: sw,
     };
 
     // Bấm vào nhân vật của mình -> mở nhanh bảng chọn 50 Emoji để thả cảm xúc trên đầu
@@ -1485,55 +1591,18 @@ export default class RoomScene extends Phaser.Scene {
   // ACTION BUTTON (dùng cho cả Bắt Đầu & Sẵn Sàng)
   // ══════════════════════════════════════════════════════════════════════
   _buildActionBtn(bx, by, bw, bh, c1, c2, label, enabled, cb) {
-    const br = bh / 2;
-    const g  = this.add.graphics();
-    const alpha = enabled ? 1 : 0.5;
-
-    const draw = (hover = false) => {
-      g.clear();
-      g.fillStyle(c1, 0.22);
-      g.fillRoundedRect(bx - bw/2 - 7, by - bh/2 - 7, bw + 14, bh + 14, br + 5);
-      g.fillStyle(0x000000, 0.28);
-      g.fillRoundedRect(bx - bw/2 + 4, by - bh/2 + 6, bw, bh, br);
-      g.fillGradientStyle(c1, c1, c2, c2, 1);
-      g.fillRoundedRect(bx - bw/2, by - bh/2, bw, bh, br);
-      g.fillStyle(0xffffff, hover ? 0.32 : 0.20);
-      g.fillRoundedRect(bx - bw/2 + 8, by - bh/2 + 5, bw - 16, bh / 3, br - 4);
-      g.lineStyle(2, 0xffffff, 0.45);
-      g.strokeRoundedRect(bx - bw/2, by - bh/2, bw, bh, br);
-    };
-    draw(false);
-    g.setAlpha(alpha);
-
-    const txt = this.add.text(bx, by, label, {
-      fontFamily: "Signika",
-      fontSize:   Math.round(bh * 0.42) + "px",
-      color:      "#ffffff",
-      fontStyle:  "bold",
-      stroke:     "#000000",
-      strokeThickness: 3,
-      shadow: { offsetX: 1, offsetY: 2, color: "#000", blur: 3, fill: true }
-    }).setOrigin(0.5).setAlpha(alpha);
-
-    if (enabled) {
-      this.tweens.add({
-        targets: g, alpha: { from: 1, to: 0.82 },
-        duration: 1100, yoyo: true, repeat: -1, ease: "Sine.easeInOut"
-      });
-    }
-
-    const zone = this.add.zone(bx, by, bw, bh).setInteractive({ cursor: enabled ? "pointer" : "default" });
-    if (enabled) {
-      zone.on("pointerover",  () => { draw(true); });
-      zone.on("pointerout",   () => { draw(false); });
-      zone.on("pointerdown",  () => {
-        this.tweens.add({ targets: [g, txt], scaleX: 0.96, scaleY: 0.96, duration: 60, yoyo: true });
-        cb();
-      });
-    }
+    const btn = createCandyPillButton(this, {
+      x: bx, y: by, w: bw, h: bh,
+      label,
+      colorHint: c1,
+      depth: 5,
+      zoneDepth: 7,
+      disabled: !enabled,
+      onClick: enabled ? cb : null,
+    });
 
     if (this._bottomPanelGroup) {
-      this._bottomPanelGroup.push(g, txt, zone);
+      this._bottomPanelGroup.push(btn.img, btn.zone);
     }
   }
 
@@ -1912,6 +1981,7 @@ export default class RoomScene extends Phaser.Scene {
     this._shutdownHooked = false;
     this._chatWidget?.destroy();
     this._chatWidget = null;
+    this._clearAllSlotChatBubbles();
     this._profilePanel?.destroy();
     this._profilePanel = null;
   }

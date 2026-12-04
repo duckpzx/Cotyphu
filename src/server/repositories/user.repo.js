@@ -19,22 +19,26 @@ const userRepo = {
     return rows[0];
   },
 
-  async login(username, password) {
-    const [users] = await db.query(
-      "SELECT * FROM users WHERE username=? AND password=?",
-      [username, password]
+  async updatePasswordHash(userId, hashedPassword) {
+    await db.query(
+      "UPDATE users SET password = ? WHERE id = ?",
+      [hashedPassword, userId]
     );
+  },
 
-    const user = users[0];
+  async buildLoginPayload(user) {
     if (!user) return null;
 
-    if (user.active_tarot_ids) {
-      user.active_tarot_ids =
-        typeof user.active_tarot_ids === "string"
-          ? JSON.parse(user.active_tarot_ids)
-          : user.active_tarot_ids;
+    const safeUser = { ...user };
+    delete safeUser.password;
+
+    if (safeUser.active_tarot_ids) {
+      safeUser.active_tarot_ids =
+        typeof safeUser.active_tarot_ids === "string"
+          ? JSON.parse(safeUser.active_tarot_ids)
+          : safeUser.active_tarot_ids;
     } else {
-      user.active_tarot_ids = [];
+      safeUser.active_tarot_ids = [];
     }
 
     const [active] = await db.query(`
@@ -48,7 +52,7 @@ const userRepo = {
       LEFT JOIN character_skins cs ON cs.id = uc.active_skin_id
       WHERE uc.user_id = ? 
         AND uc.character_id = ?
-    `, [user.id, user.active_character_id]);
+    `, [safeUser.id, safeUser.active_character_id]);
 
     const [characters] = await db.query(`
       SELECT 
@@ -60,28 +64,39 @@ const userRepo = {
       JOIN characters c ON c.id = uc.character_id
       LEFT JOIN character_skins cs ON cs.id = uc.active_skin_id
       WHERE uc.user_id = ?
-    `, [user.id]);
+    `, [safeUser.id]);
 
     const [skins] = await db.query(`
       SELECT skin_id 
       FROM user_skins 
       WHERE user_id = ?
-    `, [user.id]);
+    `, [safeUser.id]);
 
     const [backgrounds] = await db.query(`
       SELECT ub.background_id, b.image_path, b.name
       FROM user_backgrounds ub
       JOIN backgrounds b ON b.id = ub.background_id
       WHERE ub.user_id = ?
-    `, [user.id]);
+    `, [safeUser.id]);
 
     return {
-      user,
+      user: safeUser,
       active: active[0] || null,
       characters,
       skins,
       backgrounds
     };
+  },
+
+  async login(username, password) {
+    const [users] = await db.query(
+      "SELECT * FROM users WHERE username=? AND password=?",
+      [username, password]
+    );
+
+    const user = users[0];
+    if (!user) return null;
+    return await this.buildLoginPayload(user);
   },
 
   async findById(user_id) {

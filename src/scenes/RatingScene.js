@@ -728,28 +728,57 @@ export default class RatingScene extends Phaser.Scene {
       const badgeImg = this.add.image(0, 0, texKey).setDisplaySize(cw, ch);
       badgeContainer.add(badgeImg);
 
-      // Huy hiệu Avatar trang bị (viền Vàng / Bạc / Đồng) ngay góc trái bảng tên bục Top 3
-      const avId = Math.max(1, Math.min(50, Number(data.active_avatar_id || 1)));
+      // Avatar đặt ngay phía SAU tên người chơi trên bục Top 3, có gradient trong suốt mờ dần xuống dưới
+      const avId = ((Math.max(1, Math.floor(Number(data.active_avatar_id) || 1)) - 1) % 35) + 1;
       const avKey = `rank_av_${avId}`;
-      const rimColor = rank === 1 ? 0xffd700 : rank === 2 ? 0xe2e8f0 : 0xf6ad55;
+      const avFadeKey = `rank_av_fade_${avId}`;
       const mountPodiumAvatar = () => {
         if (!badgeContainer?.active || !this.textures.exists(avKey)) return;
-        const avX = -cw / 2 + 12;
-        const avY = -2;
-        const avR = 20;
-        const rim = this.add.circle(avX, avY, avR + 2.5, rimColor, 1).setStrokeStyle(2, 0x2b1200, 0.9);
-        const avImg = this.add.image(avX, avY, avKey).setDisplaySize(avR * 2, avR * 2);
-        const maskG = this.make.graphics({ add: false });
-        maskG.fillStyle(0xffffff);
-        maskG.fillCircle(px + avX, badgeY + avY, avR);
-        this._trackObj(maskG);
-        avImg.setMask(maskG.createGeometryMask());
-        badgeContainer.add([rim, avImg]);
+        const srcImg = this.textures.get(avKey)?.getSourceImage?.();
+        if (!srcImg) return;
+
+        if (!this.textures.exists(avFadeKey)) {
+          const sz = 96;
+          const fTex = this.textures.createCanvas(avFadeKey, sz, sz);
+          const fCtx = fTex.getContext();
+          fCtx.clearRect(0, 0, sz, sz);
+
+          // Vẽ nguyên ảnh avatar gốc (đã có sẵn nền trong suốt + viền bo góc tự nhiên, không cắt thừa)
+          fCtx.drawImage(srcImg, 0, 0, sz, sz);
+
+          // Gradient trong suốt nhẹ ở phần trên (rõ nét) và mờ dần mượt xuống đáy (0.96 -> 0.78 -> 0.28 -> 0)
+          fCtx.globalCompositeOperation = "destination-in";
+          const vGrad = fCtx.createLinearGradient(0, 0, 0, sz);
+          vGrad.addColorStop(0.0,  "rgba(255, 255, 255, 0.96)");
+          vGrad.addColorStop(0.55, "rgba(255, 255, 255, 0.78)");
+          vGrad.addColorStop(0.82, "rgba(255, 255, 255, 0.28)");
+          vGrad.addColorStop(1.0,  "rgba(255, 255, 255, 0.0)");
+          fCtx.fillStyle = vGrad;
+          fCtx.fillRect(0, 0, sz, sz);
+          fCtx.globalCompositeOperation = "source-over";
+          fTex.refresh();
+        }
+
+        const avDisplaySize = rank === 1 ? 82 : 70;
+        const avBaseY = rank === 1 ? -58 : -52;
+        const avImg = this.add.image(0, avBaseY, avFadeKey)
+          .setDisplaySize(avDisplaySize, avDisplaySize)
+          .setAlpha(1);
+        // Đặt ở chỉ số 0 -> nằm ngay SAU badgeImg (tên & danh hiệu), nhô cao lên trên tên cho rõ
+        badgeContainer.addAt(avImg, 0);
+        this.tweens.add({
+          targets: avImg,
+          y: avBaseY - 4,
+          duration: 1800,
+          yoyo: true,
+          repeat: -1,
+          ease: "Sine.easeInOut",
+        });
       };
       if (this.textures.exists(avKey)) {
         mountPodiumAvatar();
       } else {
-        this.load.image(avKey, `assets/resources/Avatar/thumbs_96/${avId}.png`);
+        this.load.image(avKey, `assets/resources/Avatar/PNG/avatar_${String(avId).padStart(2, "0")}.png`);
         this.load.once(`filecomplete-image-${avKey}`, mountPodiumAvatar);
         this.load.start();
       }

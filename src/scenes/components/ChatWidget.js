@@ -28,7 +28,7 @@ export function drawMicVectorIcon(g, cx, cy, scale = 1, active = false) {
 }
 
 export default class ChatWidget {
-  constructor(scene, { channel, socket, depth = 200, myId = null, enableMic = false, onEmojiMessage = null }) {
+  constructor(scene, { channel, socket, depth = 200, myId = null, enableMic = false, onEmojiMessage = null, onTextMessage = null }) {
     this.scene     = scene;
     this.channel   = channel;
     this.socket    = socket;
@@ -36,6 +36,7 @@ export default class ChatWidget {
     this.myId      = myId ? Number(myId) : null;
     this.enableMic = !!enableMic;
     this.onEmojiMessage = typeof onEmojiMessage === "function" ? onEmojiMessage : null;
+    this.onTextMessage  = typeof onTextMessage === "function" ? onTextMessage : null;
 
     this._objects     = [];
     this._msgObjs     = []; // text objects trong vùng chat (bị mask)
@@ -686,6 +687,58 @@ export default class ChatWidget {
     }
   }
 
+  // Tách tin nhắn dài (kể cả chuỗi dính liền không có khoảng trắng) thành các dòng vừa khít chiều rộng khung chat
+  _wrapLineToWidth(text, maxWidth) {
+    const str = String(text || "");
+    if (!str || maxWidth <= 40 || /\[e:(\d{1,2})\]/.test(str)) return [str];
+
+    if (!this._measureCtx) {
+      const c = document.createElement("canvas");
+      this._measureCtx = c.getContext("2d");
+    }
+    const ctx = this._measureCtx;
+    ctx.font = "13.5px Signika, sans-serif";
+
+    const lines = [];
+    const paragraphs = str.split(/\r?\n/);
+
+    for (const para of paragraphs) {
+      if (!para) { lines.push(""); continue; }
+      const words = para.split(" ");
+      let cur = "";
+
+      for (const word of words) {
+        const candidate = cur ? `${cur} ${word}` : word;
+        if (ctx.measureText(candidate).width <= maxWidth) {
+          cur = candidate;
+          continue;
+        }
+        if (cur) {
+          lines.push(cur);
+          cur = "";
+        }
+        // Nếu bản thân từ đơn dài hơn cả maxWidth (vd: "xvfxcbbbbbb...") -> cắt theo ký tự
+        if (ctx.measureText(word).width > maxWidth) {
+          let chunk = "";
+          for (const ch of word) {
+            if (ctx.measureText(chunk + ch).width > maxWidth && chunk) {
+              lines.push(chunk);
+              chunk = ch;
+            } else {
+              chunk += ch;
+            }
+          }
+          cur = chunk;
+        } else {
+          cur = word;
+        }
+      }
+      if (cur) lines.push(cur);
+    }
+
+    return lines.length ? lines : [str];
+  }
+
   _appendLine(text, color = "#ffffff", time = null) {
     // Format timestamp
     let tsStr = "";
@@ -700,10 +753,20 @@ export default class ChatWidget {
         tsStr = d.toLocaleDateString("vi-VN", { day: "2-digit", month: "2-digit" });
     }
 
-    this._allMessages.push({ text, color, tsStr });
+    const cbW = this._chatBox?.w || 260;
+    const maxW = Math.max(80, cbW - (tsStr ? 58 : 8));
+    const wrapped = this._wrapLineToWidth(text, maxW);
 
-    // Giới hạn 200 tin
-    if (this._allMessages.length > 200) this._allMessages.shift();
+    wrapped.forEach((line, idx) => {
+      this._allMessages.push({
+        text: line,
+        color,
+        tsStr: idx === 0 ? tsStr : "",
+      });
+    });
+
+    // Giới hạn 200 dòng
+    while (this._allMessages.length > 200) this._allMessages.shift();
 
     // Auto-scroll xuống bottom khi đang ở bottom
     if (this._scrollOffset === 0) {
@@ -761,9 +824,14 @@ export default class ChatWidget {
       const isMe = this.myId && Number(data.user_id) === this.myId;
       const label = isMe ? `[Bạn] ${data.message}` : `[${data.name}] ${data.message}`;
       this._appendLine(label, isMe ? "#aaddff" : "#ffffff", data.time);
-      const em = String(data.message || "").match(/\[e:(\d{1,2})\]/);
+      const rawMsg = String(data.message || "");
+      const em = rawMsg.match(/\[e:(\d{1,2})\]/);
       if (em && this.onEmojiMessage) {
         this.onEmojiMessage(Number(data.user_id), Number(em[1]));
+      }
+      const cleanText = rawMsg.replace(/\[e:\d{1,2}\]/g, "").trim();
+      if (cleanText && this.onTextMessage) {
+        this.onTextMessage(Number(data.user_id), cleanText, data);
       }
     };
     this._onHistory = (history) => {

@@ -2,8 +2,10 @@
 import { SERVER_URL } from "../config.js";
 import { setupClickSound, playTabSound, playOutSound, playUseSound } from "../utils/clickSound.js";
 import { createLoadingOverlay } from "../utils/loadingOverlay.js";
-import { loadCharSkills, findCharSkill, renderCharSkillBox } from "../utils/charSkillCard.js";
+import { loadCharSkills, findCharSkill, renderCharSkillBox, measureCharSkillBox, drawRecessedInfoTray } from "../utils/charSkillCard.js";
 import { getItemRarityTier, ensureRarityCardTexture } from "../utils/rarityCard.js";
+import { createCandyPillButton } from "../utils/candyButton.js";
+import { drawCreamBoxPanel, applyFolderTabStyle } from "../utils/creamPanel.js";
 
 export default class BagScene extends Phaser.Scene {
     constructor() {
@@ -526,18 +528,22 @@ export default class BagScene extends Phaser.Scene {
 
         // ── Nội dung bên dưới preview ────────────────────────────────
         const infoY    = PREVIEW_Y + PREVIEW_H + 12;
-        const infoBot  = top + PANEL_H - 16;
-        const infoH    = infoBot - infoY;
-        const infoCY   = infoY + infoH / 2 - 12;
+        const infoBot  = top + PANEL_H - 18;
+        const trayY    = infoY - 2;
+        const trayH    = Math.max(80, infoBot - trayY);
+        const trayW    = LEFT_W - 32;
+        const innerW   = trayW - 24;
+
+        // Khay lõm 3D tự dãn chạm sát mép dưới đường chỉ khâu
+        drawRecessedInfoTray(this, push, leftCX, trayY, trayW, trayH, 13);
 
         if (this.activeTab === "background") {
             const currentBg = this.myBackgrounds.find(b => Number(b.background_id || b.id) === Number(this.selectedBgId));
             const isCurrentActive = currentBg && Number(currentBg.background_id || currentBg.id) === activeBgId;
             const displayName = currentBg?.name || `Phông nền ${this.selectedBgId || ""}`;
 
-            // tên(~28) + divider(21) + trạng thái(~18) = ~67
-            const blockH   = 67;
-            const blockTop = infoCY - blockH / 2;
+            const blockH   = 56;
+            const blockTop = trayY + (trayH - blockH) / 2;
 
             push(this.add.text(leftCX, blockTop, displayName, {
                 fontFamily: "Signika", fontSize: "20px", color: "#5c3300", fontStyle: "bold",
@@ -545,66 +551,84 @@ export default class BagScene extends Phaser.Scene {
             }).setOrigin(0.5, 0).setDepth(5));
 
             const dg = push(this.add.graphics().setDepth(5));
-            dg.lineStyle(1.5, 0xc8a060, 0.6);
-            dg.lineBetween(leftCX - LEFT_W / 2 + 20, blockTop + 38, leftCX + LEFT_W / 2 - 20, blockTop + 38);
+            dg.lineStyle(1.5, 0xa67f3d, 0.55);
+            dg.lineBetween(leftCX - innerW / 2 + 12, blockTop + 34, leftCX + innerW / 2 - 12, blockTop + 34);
+
+            push(this.add.text(leftCX, blockTop + 42, isCurrentActive ? "✦ Đang sử dụng" : "✦ Đã sở hữu", {
+                fontFamily: "Signika", fontSize: "13px", fontStyle: "bold",
+                color: isCurrentActive ? "#1c5c2d" : "#6b4412",
+            }).setOrigin(0.5, 0).setDepth(5));
 
         } else {
             const displayName = currentChar?.name || "Chưa chọn";
             const desc = currentChar?.description || currentChar?.desc || null;
             const skill = findCharSkill(this._charSkills, currentChar?.character_id || currentChar?.id, currentChar?.name);
             const isCurrentActive = currentChar && Number(currentChar.is_active_character) === 1;
-
             const hasBtn = !isCurrentActive;
-            let cy = infoY + 4;
+
+            // Đo tổng chiều cao nội dung để căn giữa dọc (justify-content: center; gap: 8px)
+            const gap = 8;
+            const nameH = 22;
+            const divH = 1;
+            const pillH = 22;
+            const skillH = skill ? measureCharSkillBox(this, innerW, skill) : (desc ? 38 : 0);
+            const btnH = hasBtn ? 38 : 0;
+
+            let totalH = nameH + gap + divH + gap + pillH;
+            if (skillH > 0) totalH += gap + skillH;
+            if (hasBtn) totalH += gap + btnH;
+
+            let cy = Math.max(trayY + 10, trayY + (trayH - totalH) / 2);
 
             push(this.add.text(leftCX, cy, displayName, {
-                fontFamily: "Signika", fontSize: "19px", color: "#5c3300", fontStyle: "bold",
-                stroke: "#f5dfa0", strokeThickness: 2,
+                fontFamily: "Signika", fontSize: "19px", color: "#5a3708", fontStyle: "bold",
             }).setOrigin(0.5, 0).setDepth(5));
-            cy += 26;
+            cy += nameH + gap;
 
             const dg = push(this.add.graphics().setDepth(5));
-            dg.lineStyle(1.5, 0xc8a060, 0.6);
-            dg.lineBetween(leftCX - LEFT_W / 2 + 20, cy + 4, leftCX + LEFT_W / 2 - 20, cy + 4);
-            cy += 11;
+            dg.lineStyle(1.2, 0x8b5e1a, 0.45);
+            dg.lineBetween(leftCX - innerW / 2 + 12, cy, leftCX + innerW / 2 - 12, cy);
+            cy += divH + gap;
 
             const activeSkinNum = this.selectedSkinNum || currentChar?.active_skin_number || 1;
             const skinLabelMap  = { 1: "Sơ cấp", 2: "Trung cấp", 3: "Cao cấp" };
 
-            // Thanh chỉ số/mô tả con dạng rãnh viên thuốc lõm (#d4b272 + inset shadow)
-            const skinTxt = push(this.add.text(leftCX, cy + 11, `✦  Trang phục: ${skinLabelMap[activeSkinNum] || `Skin ${activeSkinNum}`}`, {
-                fontFamily: "Signika", fontSize: "12.5px", color: "#5a2f00", fontStyle: "bold",
+            // Thanh chỉ số/mô tả con dạng rãnh viên thuốc lõm
+            const skinTxt = push(this.add.text(leftCX, cy + pillH / 2, `✦  Trang phục: ${skinLabelMap[activeSkinNum] || `Skin ${activeSkinNum}`}`, {
+                fontFamily: "Signika", fontSize: "12.5px", color: "#52320c", fontStyle: "bold",
             }).setOrigin(0.5, 0.5).setDepth(6));
-            const pillW = Math.min(LEFT_W - 44, Math.max(150, skinTxt.width + 26));
-            const pillH = 22;
+            const pillW = Math.min(innerW, Math.max(150, skinTxt.width + 26));
             const pillX = leftCX - pillW / 2;
             const pillY = cy;
             const pillG = push(this.add.graphics().setDepth(5));
-            pillG.fillStyle(0xffffff, 0.55);
+            pillG.fillStyle(0xffffff, 0.45);
             pillG.fillRoundedRect(pillX, pillY + 1, pillW, pillH, pillH / 2);
-            pillG.fillStyle(0xd4b272, 1);
+            pillG.fillStyle(0xd4b06a, 1);
             pillG.fillRoundedRect(pillX, pillY, pillW, pillH, pillH / 2);
             pillG.fillStyle(0x644114, 0.22);
             pillG.fillRoundedRect(pillX + 2, pillY + 1, pillW - 4, 4, pillH / 2);
-            pillG.lineStyle(1, 0xa68550, 0.75);
+            pillG.lineStyle(1, 0xa67f3d, 0.8);
             pillG.strokeRoundedRect(pillX, pillY, pillW, pillH, pillH / 2);
-            cy += pillH + 8;
+            cy += pillH;
 
             if (skill) {
-                const boxH = renderCharSkillBox(this, push, leftCX, cy, LEFT_W - 44, skill);
-                cy += boxH + 10;
+                cy += gap;
+                const boxH = renderCharSkillBox(this, push, leftCX, cy, innerW, skill, { inTray: true });
+                cy += boxH;
             } else if (desc) {
+                cy += gap;
                 push(this.add.text(leftCX, cy, desc, {
-                    fontFamily: "Signika", fontSize: "12px", color: "#6b4a1a",
-                    align: "center", wordWrap: { width: LEFT_W - 52 },
+                    fontFamily: "Signika", fontSize: "12px", color: "#5c390f",
+                    align: "center", wordWrap: { width: innerW - 8 },
                 }).setOrigin(0.5, 0).setDepth(5));
-                cy += 44;
+                cy += 38;
             }
 
             if (hasBtn) {
-                const btnY = Math.min(infoBot - 22, cy + 22);
-                this._buildActionBtn(leftCX, btnY, 200, 42,
-                    "⚔️ Trang Bị", 0xd4a030, 0x8a5e10,
+                cy += gap;
+                const btnY = Math.min(infoBot - btnH / 2 - 8, cy + btnH / 2);
+                this._buildActionBtn(leftCX, btnY, 196, btnH,
+                    "Trang Bị", 0xd4a030, 0x8a5e10,
                     async () => {
                         if (this.playerUserId && this.selectedCharId) {
                             try {
@@ -644,14 +668,14 @@ export default class BagScene extends Phaser.Scene {
 
         const tabs   = ["NHÂN VẬT", "TRANG PHỤC", "PHÔNG NỀN"];
         const ids    = ["character", "skin", "background"];
-        const tabW   = 160;
-        const tabH   = 46;
-        const gap    = 8;
+        const gap    = 7;
+        const tabW   = 166;
+        const tabH   = 48;
         const totalTabsWidth = tabs.length * tabW + (tabs.length - 1) * gap;
         const startX = rightCX - totalTabsWidth / 2;
-        const tabY   = PANEL_Y - tabH - 2;
+        const tabY   = PANEL_Y - tabH;
 
-        // Khởi tạo graphics và text
+        // Khởi tạo ảnh tab và text
         this._tabGraphics = this._tabGraphics || [];
         this._tabTexts    = this._tabTexts    || [];
         this._tabGraphics.forEach(g => { try { g?.destroy(); } catch(e){} });
@@ -660,14 +684,14 @@ export default class BagScene extends Phaser.Scene {
         this._tabTexts    = [];
 
         tabs.forEach((label, i) => {
-            const tx = startX + i * (tabW + gap);
-            const g  = push(this.add.graphics().setDepth(1));
-            this._tabGraphics.push(g);
+            const tx  = startX + i * (tabW + gap);
+            const img = push(this.add.image(tx + tabW / 2, tabY, "__DEFAULT").setOrigin(0.5, 0));
+            this._tabGraphics.push(img);
 
             const txt = push(this.add.text(tx + tabW / 2, tabY + tabH / 2, label, {
-                fontFamily: "Signika", fontSize: "18px", color: "#502700",
+                fontFamily: "Signika", fontSize: "18.5px", color: "#5a3308",
                 fontStyle: "bold",
-            }).setOrigin(0.5).setPadding(6, 4, 6, 4).setDepth(16));
+            }).setOrigin(0.5).setPadding(6, 4, 6, 4));
             this._tabTexts.push(txt);
 
             push(this.add.zone(tx + tabW / 2, tabY + tabH / 2, tabW, tabH)
@@ -680,40 +704,28 @@ export default class BagScene extends Phaser.Scene {
                         this.ensureSelectedCharacter();
                         await this.loadSkinsForCharacter(this.selectedCharId);
                     }
-                    this._drawAllTabs(startX, tabY, tabW, tabH, gap);
+                    this._drawAllTabs(startX, PANEL_Y, tabW, tabH, gap);
                     this._fadeRefresh();
                 });
         });
 
-        this._drawAllTabs(startX, tabY, tabW, tabH, gap);
-        this._tabMeta = { startX, tabY, tabW, tabH, gap };
+        this._drawAllTabs(startX, PANEL_Y, tabW, tabH, gap);
+        this._tabMeta = { startX, tabY: PANEL_Y, tabW, tabH, gap };
     } 
 
-    _drawAllTabs(startX, tabY, tabW, tabH, gap) {
+    _drawAllTabs(startX, panelTopY, tabW, tabH, gap) {
         const ids = ["character", "skin", "background"];
-        this._tabGraphics.forEach((g, i) => {
+        this._tabGraphics.forEach((img, i) => {
             const tx     = startX + i * (tabW + gap);
             const active = this.activeTab === ids[i];
-            g.clear();
-            if (active) {
-                g.fillStyle(0x000000, 0.2);
-                g.fillRoundedRect(tx + 3, tabY - 2, tabW, tabH, { tl: 10, tr: 10, bl: 0, br: 0 });
-                g.fillStyle(0xebe3c0, 1);
-                g.fillRoundedRect(tx, tabY - 4, tabW, tabH + 4, { tl: 10, tr: 10, bl: 0, br: 0 });
-                g.lineStyle(2, 0xb89040, 1);
-                g.strokeRoundedRect(tx, tabY - 4, tabW, tabH + 4, { tl: 10, tr: 10, bl: 0, br: 0 });
-                g.fillStyle(0xffffff, 0.28);
-                g.fillRoundedRect(tx + 8, tabY, tabW - 16, 10, 4);
-                this._tabTexts[i].setColor("#502700");
-            } else {
-                g.fillStyle(0x000000, 0.18);
-                g.fillRoundedRect(tx + 3, tabY + 2, tabW, tabH, { tl: 8, tr: 8, bl: 0, br: 0 });
-                g.fillStyle(0xc4a865, 1);
-                g.fillRoundedRect(tx, tabY, tabW, tabH, { tl: 8, tr: 8, bl: 0, br: 0 });
-                g.lineStyle(1.5, 0x8a6a20, 0.6);
-                g.strokeRoundedRect(tx, tabY, tabW, tabH, { tl: 8, tr: 8, bl: 0, br: 0 });
-                this._tabTexts[i].setColor("#502700");
-            }
+            applyFolderTabStyle(this, img, this._tabTexts[i], {
+                x: tx,
+                panelTopY,
+                w: tabW,
+                h: tabH,
+                active,
+                panelDepth: 2,
+            });
         });
     }
 
@@ -1244,35 +1256,15 @@ export default class BagScene extends Phaser.Scene {
     //  UI HELPERS
     // ═══════════════════════════════════════════════════════════════
     _buildActionBtn(bx, by, bw, bh, label, c1, c2, cb) {
-        const br = bh / 2;
-        const g  = this.add.graphics().setDepth(8);
-        const drawBtn = (hover = false) => {
-            g.clear();
-            g.fillStyle(c1, hover ? 0.28 : 0.15);
-            g.fillRoundedRect(bx - bw/2 - 8, by - bh/2 - 8, bw + 16, bh + 16, br + 6);
-            g.fillStyle(0x000000, 0.30);
-            g.fillRoundedRect(bx - bw/2 + 3, by - bh/2 + 6, bw, bh, br);
-            g.fillGradientStyle(c1, c1, c2, c2, 1);
-            g.fillRoundedRect(bx - bw/2, by - bh/2, bw, bh, br);
-            g.fillStyle(0xffffff, hover ? 0.38 : 0.22);
-            g.fillRoundedRect(bx - bw/2 + 10, by - bh/2 + 5, bw - 20, bh * 0.38, br - 3);
-            g.lineStyle(2, 0xffffff, 0.55);
-            g.strokeRoundedRect(bx - bw/2, by - bh/2, bw, bh, br);
-        };
-        drawBtn(false);
-
-        const txt = this.add.text(bx, by, label, {
-            fontFamily: "Signika", fontSize: "16px",
-            color: "#ffffff", fontStyle: "bold",
-            stroke: "#00000099", strokeThickness: 3,
-        }).setOrigin(0.5).setDepth(9);
-
-        const zone = this.add.zone(bx, by, bw, bh).setInteractive({ useHandCursor: true }).setDepth(10);
-        zone.on("pointerover", () => { drawBtn(true); this.tweens.add({ targets: [g, txt], scaleX: 1.05, scaleY: 1.05, duration: 85 }); });
-        zone.on("pointerout",  () => { drawBtn(false); this.tweens.add({ targets: [g, txt], scaleX: 1, scaleY: 1, duration: 85 }); });
-        zone.on("pointerup",   () => { this.tweens.add({ targets: [g, txt], scaleX: 0.93, scaleY: 0.93, duration: 55, yoyo: true, onComplete: cb }); });
-
-        this._previewObjs.push(g, txt, zone);
+        const btn = createCandyPillButton(this, {
+            x: bx, y: by, w: bw, h: bh,
+            label,
+            colorHint: c1,
+            depth: 8,
+            zoneDepth: 10,
+            onClick: cb,
+        });
+        this._previewObjs.push(btn.img, btn.zone);
     }
 
     showToast(msg) {
@@ -1292,66 +1284,16 @@ export default class BagScene extends Phaser.Scene {
     // ═══════════════════════════════════════════════════════════════
     //  PANEL ĐẸP — copy từ TarotScene
     // ═══════════════════════════════════════════════════════════════
-    createStyledPanel(cx, cy, w, h, radius) {
-        const left = cx - w / 2;
-        const top  = cy - h / 2;
-        const g    = this.add.graphics().setDepth(2);
-
-        // Bóng đổ
-        g.fillStyle(0x000000, 0.25);
-        g.fillRoundedRect(left + 6, top + 6, w, h, radius);
-
-        // Nền gradient vàng kem
-        g.fillGradientStyle(0xf6eac6, 0xf6eac6, 0xf6eac6, 0xf6eac6, 1);
-        g.fillRoundedRect(left, top, w, h, radius);
-
-        // Viền trắng ngoài
-        g.lineStyle(3, 0xffffff, 1);
-        g.strokeRoundedRect(left, top, w, h, radius);
-
-        // Gloss trên cùng
-        g.fillStyle(0xffffff, 0.18);
-        g.fillRoundedRect(left + 6, top + 4, w - 12, 20, 8);
-
-        // Viền đứt nét bên trong
-        const ins = 10;
-        const cornerR = radius - 4;
-        g.lineStyle(1.5, 0xb8922e, 0.5);
-
-        const drawD = (x1, y1, x2, y2) => {
-            const dist = Phaser.Math.Distance.Between(x1, y1, x2, y2);
-            const ang  = Phaser.Math.Angle.Between(x1, y1, x2, y2);
-            for (let d = 0; d < dist; d += 14) {
-                g.beginPath();
-                g.moveTo(x1 + Math.cos(ang) * d, y1 + Math.sin(ang) * d);
-                g.lineTo(x1 + Math.cos(ang) * Math.min(d + 8, dist), y1 + Math.sin(ang) * Math.min(d + 8, dist));
-                g.strokePath();
-            }
-        };
-
-        const drawArc = (acx, acy, r, startAngle, endAngle) => {
-            const arcLength = r * Math.abs(endAngle - startAngle);
-            const steps = Math.ceil(arcLength / 14);
-            for (let i = 0; i < steps; i++) {
-                const a1 = startAngle + (endAngle - startAngle) * (i / steps);
-                const a2 = startAngle + (endAngle - startAngle) * Math.min((i + 0.57) / steps, 1);
-                g.beginPath();
-                g.arc(acx, acy, r, a1, a2);
-                g.strokePath();
-            }
-        };
-
-        drawD(left+ins+cornerR, top+ins, left+w-ins-cornerR, top+ins);
-        drawD(left+w-ins, top+ins+cornerR, left+w-ins, top+h-ins-cornerR);
-        drawD(left+w-ins-cornerR, top+h-ins, left+ins+cornerR, top+h-ins);
-        drawD(left+ins, top+h-ins-cornerR, left+ins, top+ins+cornerR);
-
-        drawArc(left+ins+cornerR,   top+ins+cornerR,   cornerR, Math.PI,      Math.PI*1.5);
-        drawArc(left+w-ins-cornerR, top+ins+cornerR,   cornerR, Math.PI*1.5,  Math.PI*2);
-        drawArc(left+w-ins-cornerR, top+h-ins-cornerR, cornerR, 0,            Math.PI*0.5);
-        drawArc(left+ins+cornerR,   top+h-ins-cornerR, cornerR, Math.PI*0.5,  Math.PI);
-
-        return g;
+    createStyledPanel(cx, cy, w, h, radius, opts = {}) {
+        return drawCreamBoxPanel(this, {
+            left: cx - w / 2,
+            top: cy - h / 2,
+            width: w,
+            height: h,
+            radius,
+            depth: 2,
+            ...opts,
+        });
     }
 
     // ═══════════════════════════════════════════════════════════════

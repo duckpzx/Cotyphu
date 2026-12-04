@@ -2,6 +2,50 @@
  * Helper hiển thị Avatar 96x96 bo tròn sắc nét + hào quang blur ánh xạ từ chính ảnh.
  * Dùng CanvasTexture đã cắt tròn sẵn nên cuộn/di chuyển mượt mà không bị lỗi GeometryMask.
  */
+export const AVATAR_TOTAL = 35;
+
+export function normalizeAvatarId(avatarId) {
+  const n = Math.max(1, Math.floor(Number(avatarId) || 1));
+  return ((n - 1) % AVATAR_TOTAL) + 1;
+}
+
+export function avatarImagePath(avatarId) {
+  const id = normalizeAvatarId(avatarId);
+  return `assets/resources/Avatar/PNG/avatar_${String(id).padStart(2, "0")}.png`;
+}
+
+function drawClippedAvatar(cTex, srcImg, isCircle) {
+  const sz = 96;
+  const ctx = cTex.getContext();
+  ctx.clearRect(0, 0, sz, sz);
+  if (isCircle) {
+    ctx.save();
+    ctx.beginPath();
+    ctx.arc(sz / 2, sz / 2, sz / 2 - 2, 0, Math.PI * 2);
+    ctx.closePath();
+    ctx.clip();
+    ctx.drawImage(srcImg, 0, 0, sz, sz);
+    ctx.restore();
+    ctx.beginPath();
+    ctx.arc(sz / 2, sz / 2, sz / 2 - 2.5, 0, Math.PI * 2);
+    ctx.lineWidth = 2;
+    ctx.strokeStyle = "rgba(255, 255, 255, 0.52)";
+    ctx.stroke();
+  } else {
+    // Vẽ nguyên ảnh avatar trong suốt kèm đổ bóng mềm đồng bộ với Bảng Xếp Hạng
+    const pad = 7;
+    const drawSz = sz - pad * 2;
+    ctx.save();
+    ctx.shadowColor = "rgba(0, 0, 0, 0.30)";
+    ctx.shadowBlur = 7;
+    ctx.shadowOffsetX = 0;
+    ctx.shadowOffsetY = 3;
+    ctx.drawImage(srcImg, pad, pad - 1, drawSz, drawSz);
+    ctx.restore();
+  }
+  cTex.refresh();
+}
+
 export function renderAvatarBadge(scene, {
   x,
   y,
@@ -10,10 +54,13 @@ export function renderAvatarBadge(scene, {
   depth = 10,
   push = null,
   glow = true,
+  shape = "rounded",
 } = {}) {
-  const id = Math.max(1, Math.min(50, Number(avatarId || 1)));
+  const id = normalizeAvatarId(avatarId);
+  const isCircle = shape === "circle";
+  const shapeTag = isCircle ? "circ" : "sq";
   const rawKey  = `avatar_96_${id}`;
-  const circKey = `avatar_circ_${id}`;
+  const circKey = `avatar_${shapeTag}_${id}`;
   const glowKey = `avatar_glow_${id}`;
 
   const reg = (obj) => {
@@ -21,7 +68,6 @@ export function renderAvatarBadge(scene, {
     return obj;
   };
 
-  // Placeholder tròn tối gọn gàng trong lúc chờ ảnh tải (nếu chưa có trong cache)
   let glowImg = null;
   let mainImg = null;
   let destroyed = false;
@@ -31,24 +77,8 @@ export function renderAvatarBadge(scene, {
     if (!srcImg) return false;
 
     if (!scene.textures.exists(circKey)) {
-      const sz = 96;
-      const cTex = scene.textures.createCanvas(circKey, sz, sz);
-      const ctx = cTex.getContext();
-      ctx.clearRect(0, 0, sz, sz);
-      ctx.save();
-      ctx.beginPath();
-      ctx.arc(sz / 2, sz / 2, sz / 2 - 2, 0, Math.PI * 2);
-      ctx.closePath();
-      ctx.clip();
-      ctx.drawImage(srcImg, 0, 0, sz, sz);
-      ctx.restore();
-      // Viền kính mảnh sáng nhẹ tách mép tròn
-      ctx.beginPath();
-      ctx.arc(sz / 2, sz / 2, sz / 2 - 2.5, 0, Math.PI * 2);
-      ctx.lineWidth = 2.2;
-      ctx.strokeStyle = "rgba(255, 255, 255, 0.48)";
-      ctx.stroke();
-      cTex.refresh();
+      const cTex = scene.textures.createCanvas(circKey, 96, 96);
+      drawClippedAvatar(cTex, srcImg, isCircle);
     }
 
     if (glow && !scene.textures.exists(glowKey)) {
@@ -57,7 +87,7 @@ export function renderAvatarBadge(scene, {
       const ctx = gTex.getContext();
       ctx.clearRect(0, 0, sz, sz);
       ctx.save();
-      ctx.filter = "blur(9px) saturate(1.5) brightness(1.18)";
+      ctx.filter = "blur(9px) saturate(1.45) brightness(1.15)";
       ctx.drawImage(srcImg, 18, 18, sz - 36, sz - 36);
       ctx.restore();
       ctx.globalCompositeOperation = "destination-in";
@@ -96,9 +126,9 @@ export function renderAvatarBadge(scene, {
   };
 
   const setAvatar = (newId) => {
-    const nid = Math.max(1, Math.min(50, Number(newId || 1)));
+    const nid = normalizeAvatarId(newId);
     const nRaw = `avatar_96_${nid}`;
-    const nCirc = `avatar_circ_${nid}`;
+    const nCirc = `avatar_${shapeTag}_${nid}`;
     const nGlow = `avatar_glow_${nid}`;
 
     const applyNew = () => {
@@ -106,23 +136,8 @@ export function renderAvatarBadge(scene, {
       const srcImg = scene.textures.get(nRaw)?.getSourceImage?.();
       if (!srcImg) return;
       if (!scene.textures.exists(nCirc)) {
-        const sz = 96;
-        const cTex = scene.textures.createCanvas(nCirc, sz, sz);
-        const ctx = cTex.getContext();
-        ctx.clearRect(0, 0, sz, sz);
-        ctx.save();
-        ctx.beginPath();
-        ctx.arc(sz / 2, sz / 2, sz / 2 - 2, 0, Math.PI * 2);
-        ctx.closePath();
-        ctx.clip();
-        ctx.drawImage(srcImg, 0, 0, sz, sz);
-        ctx.restore();
-        ctx.beginPath();
-        ctx.arc(sz / 2, sz / 2, sz / 2 - 2.5, 0, Math.PI * 2);
-        ctx.lineWidth = 2.2;
-        ctx.strokeStyle = "rgba(255, 255, 255, 0.48)";
-        ctx.stroke();
-        cTex.refresh();
+        const cTex = scene.textures.createCanvas(nCirc, 96, 96);
+        drawClippedAvatar(cTex, srcImg, isCircle);
       }
       if (glow && !scene.textures.exists(nGlow)) {
         const sz = 128;
@@ -157,7 +172,7 @@ export function renderAvatarBadge(scene, {
     if (scene.textures.exists(nRaw)) {
       applyNew();
     } else {
-      scene.load.image(nRaw, `assets/resources/Avatar/PNG/thumbs_96/${nid}.png`);
+      scene.load.image(nRaw, avatarImagePath(nid));
       scene.load.once(`filecomplete-image-${nRaw}`, applyNew);
       scene.load.start();
     }
@@ -166,7 +181,7 @@ export function renderAvatarBadge(scene, {
   if (scene.textures.exists(rawKey)) {
     apply();
   } else {
-    scene.load.image(rawKey, `assets/resources/Avatar/PNG/thumbs_96/${id}.png`);
+    scene.load.image(rawKey, avatarImagePath(id));
     scene.load.once(`filecomplete-image-${rawKey}`, apply);
     scene.load.start();
   }

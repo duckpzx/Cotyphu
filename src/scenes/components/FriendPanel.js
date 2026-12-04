@@ -6,7 +6,8 @@
 import PlayerProfilePanel from "./PlayerProfilePanel.js";
 import { playTabSound } from "../../utils/clickSound.js";
 import { renderAvatarBadge } from "../../utils/avatarBadge.js";
-import { drawCreamModalPanel, drawCreamInnerBox } from "../../utils/creamPanel.js";
+import { drawCreamModalPanel, applyFolderTabStyle } from "../../utils/creamPanel.js";
+import { createCandyPillButton, getCandyPillBgTexture } from "../../utils/candyButton.js";
 
 export default class FriendPanel {
   /**
@@ -126,27 +127,27 @@ export default class FriendPanel {
     push(this.scene.add.zone(L + W / 2, T + H / 2, W, H)
       .setInteractive().setDepth(D + 1));
 
-    // ── Tabs (giữ nguyên phong cách 3 tab phía trên) ─────────────
-    const TAB_LABELS = ["D.S Bạn Bè", "Y.C Kết Bạn", "Tìm Kiếm"];
-    const TAB_W = 160;
-    const TAB_GAP = 8;
+    // ── Tabs kiểu tai bìa hồ sơ đồng bộ BagScene / ShopScene ─────
+    const TAB_LABELS = ["D.S BẠN BÈ", "Y.C KẾT BẠN", "TÌM KIẾM"];
+    const TAB_W = 166;
+    const TAB_GAP = 7;
     const TAB_TOTAL = TAB_LABELS.length * TAB_W + (TAB_LABELS.length - 1) * TAB_GAP;
-    const TAB_START = L + (W - TAB_TOTAL) / 2 - 20; // căn giữa theo panel
-    const TAB_Y = T - TAB_H - 2.5;
+    const TAB_START = L + (W - TAB_TOTAL) / 2 - 14;
+    const TAB_Y = T - TAB_H;
 
     this._tabGfx  = [];
     this._tabTxts = [];
 
     TAB_LABELS.forEach((label, i) => {
-      const tx = TAB_START + i * (TAB_W + TAB_GAP);
-      const g  = push(this.scene.add.graphics().setDepth(D - 1));
-      this._tabGfx.push(g);
+      const tx  = TAB_START + i * (TAB_W + TAB_GAP);
+      const img = push(this.scene.add.image(tx + TAB_W / 2, TAB_Y, "__DEFAULT").setOrigin(0.5, 0));
+      this._tabGfx.push(img);
       const txt = push(this.scene.add.text(tx + TAB_W / 2, TAB_Y + TAB_H / 2, label, {
-        fontFamily: "Signika", fontSize: "16px", color: "#502700", fontStyle: "bold"
-      }).setOrigin(0.5).setDepth(D));
+        fontFamily: "Signika", fontSize: "17px", color: "#5a3308", fontStyle: "bold"
+      }).setOrigin(0.5));
       this._tabTxts.push(txt);
       const zone = push(this.scene.add.zone(tx + TAB_W / 2, TAB_Y + TAB_H / 2, TAB_W, TAB_H)
-        .setInteractive({ cursor: "pointer" }).setDepth(D + 1));
+        .setInteractive({ cursor: "pointer" }).setDepth(D + 2));
       zone.on("pointerdown", () => {
         if (this._tabIdx !== i) {
           playTabSound(this.scene);
@@ -155,30 +156,26 @@ export default class FriendPanel {
           if (i === 1) {
             this.scene.events.emit("friendrequest:count", 0);
           }
-          this._drawTabs(TAB_START, TAB_Y, TAB_W, TAB_H, TAB_GAP);
+          this._drawTabs(TAB_START, T, TAB_W, TAB_H, TAB_GAP);
           this._rebuildList();
         }
       });
     });
-    this._drawTabs(TAB_START, TAB_Y, TAB_W, TAB_H, TAB_GAP);
+    this._drawTabs(TAB_START, T, TAB_W, TAB_H, TAB_GAP);
     this._tabMeta = { TAB_START, TAB_Y, TAB_W, TAB_H, TAB_GAP };
 
-    // ── 2 khung nội dung kem sáng (tái sử dụng drawCreamInnerBox) ──
-    const BOX_X    = L + 22;
-    const BOX_W    = W - 44;
-    const TOP_BOX_Y = T + 22;
-    const TOP_BOX_H = 54;
-    const MAIN_BOX_Y = TOP_BOX_Y + TOP_BOX_H + 12;
-    const MAIN_BOX_H = H - (MAIN_BOX_Y - T) - 22;
+    // ── Bố cục nội dung đặt trực tiếp trên nền giấy kem vân sọc chéo (bỏ khung nền trắng phụ) ──
+    const BOX_X      = L + 22;
+    const BOX_W      = W - 44;
+    const TOP_BOX_Y  = T + 22;
+    const TOP_BOX_H  = 50;
+    const MAIN_BOX_Y = TOP_BOX_Y + TOP_BOX_H + 10;
+    const MAIN_BOX_H = H - (MAIN_BOX_Y - T) - 20;
 
-    drawCreamInnerBox(this.scene, {
-      left: BOX_X, top: TOP_BOX_Y, width: BOX_W, height: TOP_BOX_H,
-      radius: 14, depth: D + 1, fillColor: 0xfffaea, fillAlpha: 0.88, borderAlpha: 0.48, push,
-    });
-    drawCreamInnerBox(this.scene, {
-      left: BOX_X, top: MAIN_BOX_Y, width: BOX_W, height: MAIN_BOX_H,
-      radius: 14, depth: D + 1, fillColor: 0xfffbee, fillAlpha: 0.92, borderAlpha: 0.52, push,
-    });
+    // Đường phân cách mảnh giữa thanh công cụ và danh sách bạn bè
+    const sepG = push(this.scene.add.graphics().setDepth(D + 2));
+    sepG.lineStyle(1.2, 0xb88e2a, 0.38);
+    sepG.lineBetween(BOX_X + 6, TOP_BOX_Y + TOP_BOX_H + 4, BOX_X + BOX_W - 6, TOP_BOX_Y + TOP_BOX_H + 4);
 
     // ── Toolbar bên trong khung trên ─────────────────────────────
     const PAD   = 36;
@@ -282,34 +279,18 @@ export default class FriendPanel {
     drawArc(L + ins + cr,     T + H - ins - cr, cr, Math.PI * 0.5, Math.PI);
   }
 
-  _drawTabs(L, TAB_Y, TAB_W, TAB_H, GAP = 0) {
-    this._tabGfx.forEach((g, i) => {
+  _drawTabs(L, panelTopY, TAB_W, TAB_H, GAP = 0) {
+    this._tabGfx.forEach((img, i) => {
       const tx = L + i * (TAB_W + GAP);
       const active = this._tabIdx === i;
-      g.clear();
-      if (active) {
-        // Bóng đổ nhẹ
-        g.fillStyle(0x000000, 0.18);
-        g.fillRoundedRect(tx + 3, TAB_Y - 2, TAB_W, TAB_H, { tl: 10, tr: 10, bl: 0, br: 0 });
-        // Nền sáng hơn panel
-        g.fillStyle(0xf0e4b8, 1);
-        g.fillRoundedRect(tx, TAB_Y - 4, TAB_W, TAB_H + 4, { tl: 10, tr: 10, bl: 0, br: 0 });
-        // Viền vàng
-        g.lineStyle(2, 0xb89040, 1);
-        g.strokeRoundedRect(tx, TAB_Y - 4, TAB_W, TAB_H + 4, { tl: 10, tr: 10, bl: 0, br: 0 });
-        // Gloss
-        g.fillStyle(0xffffff, 0.28);
-        g.fillRoundedRect(tx + 8, TAB_Y, TAB_W - 16, 10, 4);
-        this._tabTxts[i].setColor("#502700");
-      } else {
-        g.fillStyle(0x000000, 0.15);
-        g.fillRoundedRect(tx + 3, TAB_Y + 2, TAB_W, TAB_H, { tl: 8, tr: 8, bl: 0, br: 0 });
-        g.fillStyle(0xc4a865, 1);
-        g.fillRoundedRect(tx, TAB_Y, TAB_W, TAB_H, { tl: 8, tr: 8, bl: 0, br: 0 });
-        g.lineStyle(1.5, 0x8a6a20, 0.6);
-        g.strokeRoundedRect(tx, TAB_Y, TAB_W, TAB_H, { tl: 8, tr: 8, bl: 0, br: 0 });
-        this._tabTxts[i].setColor("#6b4a10");
-      }
+      applyFolderTabStyle(this.scene, img, this._tabTxts[i], {
+        x: tx,
+        panelTopY,
+        w: TAB_W,
+        h: TAB_H,
+        active,
+        panelDepth: this.depth + 1,
+      });
     });
 
     // ── Badge đỏ trên tab "Y.C Kết Bạn" (index 1) ───────────────
@@ -355,43 +336,37 @@ export default class FriendPanel {
       fontFamily: "Signika", fontSize: "13.5px", color: "#6b3b09", fontStyle: "bold"
     }).setOrigin(0, 0.5).setDepth(D + 2));
 
-    // ── Nút sort pill xanh bóng (giống pill đang chọn của Nạp Tiền) ──
+    // ── Nút sort Candy/Gel Pill màu xanh ngọc ("Tự do") đồng bộ bộ button ──
     const SORT_BW = 132, SORT_BH = 32;
     const SORT_X  = L + PAD + 66;
     const SORT_Y  = BAR_Y + (BAR_H - SORT_BH) / 2;
-    const SORT_R  = SORT_BH / 2;
+    const SORT_CX = SORT_X + SORT_BW / 2;
+    const SORT_CY = SORT_Y + SORT_BH / 2;
 
-    const sortG = push(this.scene.add.graphics().setDepth(D + 2));
-    const sortTxt = push(this.scene.add.text(SORT_X + SORT_BW / 2 - 7, SORT_Y + SORT_BH / 2, "", {
+    const bgNorm  = getCandyPillBgTexture(this.scene, SORT_BW, SORT_BH, "cyan", false);
+    const bgHover = getCandyPillBgTexture(this.scene, SORT_BW, SORT_BH, "cyan", true);
+
+    const sortImg = push(this.scene.add.image(SORT_CX, SORT_CY, bgNorm.key)
+      .setDisplaySize(bgNorm.displayW, bgNorm.displayH).setDepth(D + 2));
+    const sortTxt = push(this.scene.add.text(SORT_CX - 7, SORT_CY, "", {
       fontFamily: "Signika", fontSize: "13px",
-      color: "#ffffff", fontStyle: "bold",
-      stroke: "#00375f", strokeThickness: 2.5
+      color: "#f4f8fb", fontStyle: "bold",
+      stroke: "#343b42", strokeThickness: 2.6,
+      shadow: { offsetX: 0, offsetY: 1.5, color: "rgba(0,0,0,0.45)", blur: 1, fill: true },
     }).setOrigin(0.5).setDepth(D + 3));
-    const arrowTxt = push(this.scene.add.text(SORT_X + SORT_BW - 15, SORT_Y + SORT_BH / 2, "▶", {
-      fontFamily: "Signika", fontSize: "12px",
-      color: "#ffffff",
-      stroke: "#00375f", strokeThickness: 2
+    const arrowTxt = push(this.scene.add.text(SORT_X + SORT_BW - 15, SORT_CY, "▶", {
+      fontFamily: "Signika", fontSize: "11px",
+      color: "#f4f8fb",
+      stroke: "#343b42", strokeThickness: 2.2
     }).setOrigin(0.5).setDepth(D + 3));
 
     const drawSort = (hover = false) => {
-      sortG.clear();
-      // Bóng xanh dịu
-      sortG.fillStyle(0x0284c7, 0.28);
-      sortG.fillRoundedRect(SORT_X + 1, SORT_Y + 3, SORT_BW, SORT_BH, SORT_R);
-      // Gradient xanh cyan bóng giống pill active Nạp Tiền
-      sortG.fillGradientStyle(hover ? 0x62dcff : 0x4bd5ff, hover ? 0x62dcff : 0x4bd5ff, 0x0284c7, 0x0284c7, 1);
-      sortG.fillRoundedRect(SORT_X, SORT_Y, SORT_BW, SORT_BH, SORT_R);
-      // Gloss trắng trên
-      sortG.fillStyle(0xffffff, 0.34);
-      sortG.fillRoundedRect(SORT_X + 8, SORT_Y + 3, SORT_BW - 16, SORT_BH * 0.38, SORT_R - 4);
-      // Viền xanh đậm
-      sortG.lineStyle(1.8, 0x0284c7, 1);
-      sortG.strokeRoundedRect(SORT_X, SORT_Y, SORT_BW, SORT_BH, SORT_R);
+      sortImg.setTexture(hover ? bgHover.key : bgNorm.key);
       sortTxt.setText(this._sortMode === "status" ? "TRẠNG THÁI" : "TÊN A-Z");
     };
     drawSort(false);
 
-    const sortZone = push(this.scene.add.zone(SORT_X + SORT_BW / 2, SORT_Y + SORT_BH / 2, SORT_BW, SORT_BH)
+    const sortZone = push(this.scene.add.zone(SORT_CX, SORT_CY, SORT_BW, SORT_BH)
       .setInteractive({ cursor: "pointer" }).setDepth(D + 4));
     sortZone.on("pointerover", () => drawSort(true));
     sortZone.on("pointerout",  () => drawSort(false));
@@ -401,31 +376,25 @@ export default class FriendPanel {
       this._rebuildList();
     });
 
-    // ── Ô tìm kiếm dạng pill kem sáng (đồng bộ Nạp Tiền) ─────────
+    // ── Ô tìm kiếm dạng thanh rãnh lõm 3D (đồng bộ với dòng bạn bè) ──
     const SW = W * 0.42;
     const SX = L + W - PAD - SW;
     const SH = 32;
     const SY = BAR_Y + (BAR_H - SH) / 2;
     const SR = SH / 2;
 
-    const sbg = push(this.scene.add.graphics().setDepth(D + 2));
-    sbg.fillStyle(0x5a3200, 0.08);
-    sbg.fillRoundedRect(SX + 1, SY + 2, SW, SH, SR);
-    sbg.fillGradientStyle(0xfffdf5, 0xfffdf5, 0xf7ebd0, 0xf7ebd0, 1);
-    sbg.fillRoundedRect(SX, SY, SW, SH, SR);
-    sbg.lineStyle(1.6, 0xc9a76a, 0.9);
-    sbg.strokeRoundedRect(SX, SY, SW, SH, SR);
+    this._drawRecessedBar(SX, SY, SW, SH, SR, D + 2, push);
 
     this._searchPh = push(this.scene.add.text(SX + 14, SY + SH / 2, "Tìm theo tên", {
-      fontFamily: "Signika", fontSize: "13.5px", color: "#b08a42"
+      fontFamily: "Signika", fontSize: "13.5px", color: "#8c6930"
     }).setOrigin(0, 0.5).setDepth(D + 3));
 
     this._searchTxt = push(this.scene.add.text(SX + 14, SY + SH / 2, "", {
-      fontFamily: "Signika", fontSize: "13.5px", color: "#3f1d00", fontStyle: "bold"
+      fontFamily: "Signika", fontSize: "13.5px", color: "#4a2906", fontStyle: "bold"
     }).setOrigin(0, 0.5).setDepth(D + 3));
 
-    push(this.scene.add.image(SX + SW - 14, SY + SH / 2, "icon_search")
-      .setDisplaySize(20, 20).setOrigin(0.9, 0.5).setDepth(D + 3));
+    push(this.scene.add.image(SX + SW - 13, SY + SH / 2, "icon_search")
+      .setDisplaySize(18, 18).setOrigin(0.9, 0.5).setTint(0x8c6930).setDepth(D + 3));
 
     const zone = push(this.scene.add.zone(SX + SW / 2, SY + SH / 2, SW, SH)
       .setInteractive({ cursor: "text" }).setDepth(D + 4));
@@ -489,8 +458,8 @@ export default class FriendPanel {
     const D = this.depth;
     const L = this._listL, W = this._listW;
     const T = this._listTop;
-    const ROW_H = 58;
-    const ROW_GAP = 8;
+    const ROW_H = 54;
+    const ROW_GAP = 10;
     const q = (this._searchQuery || "").toLowerCase();
 
     // ── Sentinel để cắt rowObjs khi scroll (đã có 2 khung kem riêng biệt nên không cần nét đứt giữa) ──
@@ -676,25 +645,113 @@ export default class FriendPanel {
     this._listObjs.push(t);
   }
 
-  /** Row bạn bè: giống _buildRequestRow — avatar nhân vật + tên + online + nút Chat + Mời + Xóa */
+  /** Vẽ thanh rãnh lõm 3D nhạt dịu khắc vào mặt giấy kem (dùng chung cho ô tìm kiếm & dòng bạn bè) */
+  _drawRecessedBar(L, topY, W, H, radius, depth, push) {
+    const w = Math.round(W);
+    const h = Math.round(H);
+    const r = Math.round(radius);
+    const PAD = 4;
+    const key = `friend_recessed_v2_${w}x${h}_r${r}`;
+
+    if (!this.scene.textures.exists(key)) {
+      const canvas = document.createElement("canvas");
+      canvas.width = w + PAD * 2;
+      canvas.height = h + PAD * 2;
+      const ctx = canvas.getContext("2d");
+
+      const x = PAD;
+      const y = PAD;
+
+      const traceRR = (rx, ry, rw, rh, rad) => {
+        const cr = Math.min(rad, rw / 2, rh / 2);
+        ctx.beginPath();
+        ctx.moveTo(rx + cr, ry);
+        ctx.lineTo(rx + rw - cr, ry);
+        ctx.arcTo(rx + rw, ry, rx + rw, ry + cr, cr);
+        ctx.arcTo(rx + rw, ry + rh, rx + rw - cr, ry + rh, cr);
+        ctx.lineTo(rx + cr, ry + rh);
+        ctx.arcTo(rx, ry + rh, rx, ry + rh - cr, cr);
+        ctx.arcTo(rx, ry, rx + cr, ry, cr);
+        ctx.closePath();
+      };
+
+      // 1) Gờ sáng trắng kem ở mép dưới ngoài (tạo cảm giác khắc lõm dịu)
+      ctx.save();
+      traceRR(x, y + 1.4, w, h, r);
+      ctx.fillStyle = "rgba(255, 255, 255, 0.72)";
+      ctx.fill();
+      ctx.restore();
+
+      // 2) Nền rãnh vàng kem nhạt dịu hơn (#e5d2a7 -> #efe1c0 -> #f6ecd3) + bóng lõm mềm cạnh trên
+      ctx.save();
+      traceRR(x, y, w, h, r);
+      ctx.clip();
+
+      const grad = ctx.createLinearGradient(0, y, 0, y + h);
+      grad.addColorStop(0, "#e5d2a7");
+      grad.addColorStop(0.38, "#efe1c0");
+      grad.addColorStop(1, "#f6ecd3");
+      ctx.fillStyle = grad;
+      ctx.fillRect(x, y, w, h);
+
+      // Bóng lõm dịu ở cạnh trên (nhạt và êm mắt hơn bản v1)
+      const topShade = ctx.createLinearGradient(0, y, 0, y + 10);
+      topShade.addColorStop(0, "rgba(110, 72, 18, 0.22)");
+      topShade.addColorStop(0.5, "rgba(110, 72, 18, 0.08)");
+      topShade.addColorStop(1, "rgba(110, 72, 18, 0)");
+      ctx.fillStyle = topShade;
+      ctx.fillRect(x, y, w, 10);
+
+      // Bóng rất nhẹ dọc 2 mép trái/phải
+      const leftShade = ctx.createLinearGradient(x, 0, x + 5, 0);
+      leftShade.addColorStop(0, "rgba(110, 72, 18, 0.10)");
+      leftShade.addColorStop(1, "rgba(110, 72, 18, 0)");
+      ctx.fillStyle = leftShade;
+      ctx.fillRect(x, y, 5, h);
+
+      const rightShade = ctx.createLinearGradient(x + w - 5, 0, x + w, 0);
+      rightShade.addColorStop(0, "rgba(110, 72, 18, 0)");
+      rightShade.addColorStop(1, "rgba(110, 72, 18, 0.09)");
+      ctx.fillStyle = rightShade;
+      ctx.fillRect(x + w - 5, y, 5, h);
+      ctx.restore();
+
+      // 3) Viền rãnh nâu mảnh dịu hơn
+      ctx.save();
+      traceRR(x + 0.5, y + 0.5, w - 1, h - 1, r);
+      const borderGrad = ctx.createLinearGradient(0, y, 0, y + h);
+      borderGrad.addColorStop(0, "rgba(150, 110, 48, 0.68)");
+      borderGrad.addColorStop(0.55, "rgba(176, 138, 76, 0.50)");
+      borderGrad.addColorStop(1, "rgba(196, 160, 98, 0.38)");
+      ctx.strokeStyle = borderGrad;
+      ctx.lineWidth = 1.3;
+      ctx.stroke();
+      ctx.restore();
+
+      this.scene.textures.addCanvas(key, canvas);
+    }
+
+    return push(
+      this.scene.add.image(Math.round(L + w / 2), Math.round(topY + h / 2), key)
+        .setDepth(depth)
+    );
+  }
+
+  _drawPersonCardBg(L, rowY, W, H, D, push) {
+    return this._drawRecessedBar(L, rowY, W, H, 12, D + 1, push);
+  }
+
+  /** Row bạn bè: thanh rãnh lõm 3D gọn gàng — avatar + tên + online + nút Chat + Mời + Xóa */
   _buildFriendRow(L, rowY, W, H, friend, D) {
     const midY = rowY + H / 2;
     const push = o => { this._listObjs.push(o); return o; };
+    const PAD_X = 10;
 
-    // ── Nền row kem sáng thanh lịch (giống .topup-row của Nạp Tiền) ──
-    const rowBg = push(this.scene.add.graphics().setDepth(D + 1));
-    const bx = L, by = rowY + 2, bw = W, bh = H - 4, br = 12;
+    this._drawPersonCardBg(L, rowY, W, H, D, push);
 
-    rowBg.fillStyle(0xf7eac6, 0.65);
-    rowBg.fillRoundedRect(bx, by, bw, bh, br);
-    rowBg.fillStyle(0xffffff, 0.22);
-    rowBg.fillRoundedRect(bx + 3, by + 2, bw - 6, bh * 0.34, br - 2);
-    rowBg.lineStyle(1.2, 0xc9a76a, 0.65);
-    rowBg.strokeRoundedRect(bx, by, bw, bh, br);
-
-    // ── Avatar tròn 96x96 + hào quang blur ánh xạ từ chính ảnh ──
-    const avR = 22;
-    const avX = L + 14 + avR;
+    // ── Avatar gọn đẹp (padding trên/dưới ~7px, trái 10px) ───────
+    const avR = 20;
+    const avX = L + PAD_X + avR;
     renderAvatarBadge(this.scene, {
       x: avX,
       y: midY,
@@ -705,36 +762,33 @@ export default class FriendPanel {
       glow: true,
     });
 
-    // Chấm trạng thái
+    // Chấm trạng thái gọn gàng góc dưới phải avatar
     const dotColor = friend.in_game ? 0xe05030
                    : friend.in_room ? 0xe8a020
-                   : friend.online  ? 0x3db85a
-                   : 0x8a7a60;
-    const dotBorder = friend.in_game ? 0xb83820
-                    : friend.in_room ? 0xc07810
-                    : friend.online  ? 0x2a9444
-                    : 0x6a5a40;
+                   : friend.online  ? 0x22c55e
+                   : 0x8f7d62;
     const dotG = push(this.scene.add.graphics().setDepth(D + 5));
     dotG.fillStyle(dotColor, 1);
-    dotG.fillCircle(avX + avR - 4, midY + avR - 4, 6);
-    dotG.lineStyle(1.5, dotBorder, 1);
-    dotG.strokeCircle(avX + avR - 4, midY + avR - 4, 6);
+    dotG.fillCircle(avX + avR - 3, midY + avR - 3, 5);
+    dotG.lineStyle(1.5, 0xfff8e6, 1);
+    dotG.strokeCircle(avX + avR - 3, midY + avR - 3, 5);
 
-    // ── Tên + trạng thái ─────────────────────────────────────────
-    push(this.scene.add.text(avX + avR + 12, midY - 9, friend.name || "?", {
-      fontFamily: "Signika", fontSize: "15px", color: "#3a2000", fontStyle: "bold"
+    // ── Tên trắng viền nâu đậm nổi bật trên nền rãnh lõm + trạng thái ──
+    push(this.scene.add.text(avX + avR + 12, midY - 8, friend.name || "?", {
+      fontFamily: "Signika", fontSize: "15.5px", color: "#ffffff", fontStyle: "bold",
+      stroke: "#4a2a06", strokeThickness: 3,
     }).setOrigin(0, 0.5).setDepth(D + 2));
 
-    push(this.scene.add.text(avX + avR + 12, midY + 9,
+    push(this.scene.add.text(avX + avR + 12, midY + 10,
       friend.in_game ? "Trong trận"
     : friend.in_room ? "Trong phòng"
     : friend.online  ? "Online"
     : "Offline", {
-      fontFamily: "Signika", fontSize: "12px",
-      color: friend.in_game ? "#e05030"
-           : friend.in_room ? "#c88010"
-           : friend.online  ? "#2a9444"
-           : "#7a6a50"
+      fontFamily: "Signika", fontSize: "12px", fontStyle: "bold",
+      color: friend.in_game ? "#c81e1e"
+           : friend.in_room ? "#b45309"
+           : friend.online  ? "#15803d"
+           : "#9c3322"
     }).setOrigin(0, 0.5).setDepth(D + 2));
 
     // ── Click avatar/tên → mở PlayerProfilePanel ─────────────────
@@ -758,12 +812,12 @@ export default class FriendPanel {
       .setInteractive({ cursor: "pointer" }).setDepth(D + 5))
       .on("pointerdown", openProfile);
 
-    // ── Nút Chat (icon) + Mời (icon) + Xóa (icon) ───────────────
-    const iconSize = 38;
-    const btnGap = 10;
+    // ── Nút Chat (icon) + Mời (icon) + Xóa (icon) — gọn cân padding ──
+    const iconSize = 36;
+    const btnGap = 7;
 
-    // Xóa — sát phải
-    const btn3X = L + W - 14 - iconSize / 2;
+    // Xóa — sát phải (cách mép 10px bằng PAD_X bên trái)
+    const btn3X = L + W - 10 - iconSize / 2;
     // Mời — giữa
     const btn2X = btn3X - iconSize - btnGap;
     // Chat — trái nhất
@@ -810,19 +864,11 @@ export default class FriendPanel {
     const midY = rowY + H / 2;
     const push = o => { this._listObjs.push(o); return o; };
 
-    // Nền row đồng bộ .topup-row của Nạp Tiền
-    const rowBg = push(this.scene.add.graphics().setDepth(D + 1));
-    const bx = L, by = rowY + 2, bw = W, bh = H - 4, br = 12;
-    rowBg.fillStyle(0xf7eac6, 0.65);
-    rowBg.fillRoundedRect(bx, by, bw, bh, br);
-    rowBg.fillStyle(0xffffff, 0.22);
-    rowBg.fillRoundedRect(bx + 3, by + 2, bw - 6, bh * 0.34, br - 2);
-    rowBg.lineStyle(1.2, 0xc9a76a, 0.65);
-    rowBg.strokeRoundedRect(bx, by, bw, bh, br);
+    this._drawPersonCardBg(L, rowY, W, H, D, push);
 
-    // ── Avatar tròn 96x96 + hào quang blur ───────────────────────
-    const avR = 22;
-    const avX = L + 14 + avR;
+    // ── Avatar gọn đẹp trên rãnh lõm ─────────────────────────────
+    const avR = 20;
+    const avX = L + 10 + avR;
     renderAvatarBadge(this.scene, {
       x: avX,
       y: midY,
@@ -833,9 +879,10 @@ export default class FriendPanel {
       glow: true,
     });
 
-    // Tên
+    // Tên trắng viền nâu đậm nổi bật trên nền rãnh lõm
     push(this.scene.add.text(avX + avR + 12, midY, req.from_name || "?", {
-      fontFamily: "Signika", fontSize: "15px", color: "#3a2000", fontStyle: "bold"
+      fontFamily: "Signika", fontSize: "15.5px", color: "#ffffff", fontStyle: "bold",
+      stroke: "#4a2a06", strokeThickness: 3,
     }).setOrigin(0, 0.5).setDepth(D + 2));
 
     // ── Click avatar hoặc tên → mở PlayerProfilePanel ────────────
@@ -877,37 +924,19 @@ export default class FriendPanel {
     });
   }
 
-  /** Pill button dùng trong list (giống RoomListScene._buildPillBtn) */
+  /** Pill button Candy/Gel dùng trong list (đồng bộ toàn game) */
   _buildPillBtnList(bx, by, bw, bh, c1, c2, label, D, cb) {
     const push = o => { this._listObjs.push(o); return o; };
-    const br = bh / 2;
-    const g  = push(this.scene.add.graphics().setDepth(D + 2));
-    const draw = (hover = false) => {
-      g.clear();
-      g.fillStyle(c1, 0.18);
-      g.fillRoundedRect(bx - bw/2 - 3, by - bh/2 - 3, bw + 6, bh + 6, br + 2);
-      g.fillStyle(0x000000, 0.25);
-      g.fillRoundedRect(bx - bw/2 + 2, by - bh/2 + 4, bw, bh, br);
-      g.fillGradientStyle(c1, c1, c2, c2, 1);
-      g.fillRoundedRect(bx - bw/2, by - bh/2, bw, bh, br);
-      g.fillStyle(0xffffff, hover ? 0.38 : 0.22);
-      g.fillRoundedRect(bx - bw/2 + 6, by - bh/2 + 4, bw - 12, bh * 0.35, br - 3);
-      g.lineStyle(1.5, 0xffffff, hover ? 0.7 : 0.45);
-      g.strokeRoundedRect(bx - bw/2, by - bh/2, bw, bh, br);
-    };
-    draw(false);
-    push(this.scene.add.text(bx, by, label, {
-      fontFamily: "Signika", fontSize: "14px", color: "#ffffff",
-      fontStyle: "bold", stroke: "#000000", strokeThickness: 2.5,
-    }).setOrigin(0.5).setDepth(D + 3));
-    const zone = push(this.scene.add.zone(bx, by, bw, bh)
-      .setInteractive({ cursor: "pointer" }).setDepth(D + 4));
-    zone.on("pointerover",  () => draw(true));
-    zone.on("pointerout",   () => draw(false));
-    zone.on("pointerdown",  () => {
-      this.scene.tweens?.add({ targets: g, alpha: 0.6, duration: 60, yoyo: true });
-      cb();
+    const btn = createCandyPillButton(this.scene, {
+      x: bx, y: by, w: bw, h: bh,
+      label,
+      colorHint: c1,
+      depth: D + 2,
+      zoneDepth: D + 4,
+      onClick: cb,
     });
+    push(btn.img);
+    push(btn.zone);
   }
 
   /** Row kết quả tìm kiếm: tên + nút Kết Bạn */
@@ -915,18 +944,11 @@ export default class FriendPanel {
     const midY = rowY + H / 2;
     const push = o => { this._listObjs.push(o); return o; };
 
-    const rowBg = push(this.scene.add.graphics().setDepth(D + 1));
-    const bx = L, by = rowY + 2, bw = W, bh = H - 4, br = 12;
-    rowBg.fillStyle(0xf7eac6, 0.65);
-    rowBg.fillRoundedRect(bx, by, bw, bh, br);
-    rowBg.fillStyle(0xffffff, 0.22);
-    rowBg.fillRoundedRect(bx + 3, by + 2, bw - 6, bh * 0.34, br - 2);
-    rowBg.lineStyle(1.2, 0xc9a76a, 0.65);
-    rowBg.strokeRoundedRect(bx, by, bw, bh, br);
+    this._drawPersonCardBg(L, rowY, W, H, D, push);
 
-    // ── Avatar tròn 96x96 + hào quang blur ───────────────────────
-    const avR = 22;
-    const avX = L + 14 + avR;
+    // ── Avatar gọn đẹp trên rãnh lõm ─────────────────────────────
+    const avR = 20;
+    const avX = L + 10 + avR;
     renderAvatarBadge(this.scene, {
       x: avX,
       y: midY,
@@ -938,10 +960,11 @@ export default class FriendPanel {
     });
 
     push(this.scene.add.text(avX + avR + 12, midY - 8, user.name || "?", {
-      fontFamily: "Signika", fontSize: "15px", color: "#3a2000", fontStyle: "bold"
+      fontFamily: "Signika", fontSize: "15.5px", color: "#ffffff", fontStyle: "bold",
+      stroke: "#4a2a06", strokeThickness: 3,
     }).setOrigin(0, 0.5).setDepth(D + 2));
-    push(this.scene.add.text(avX + avR + 12, midY + 8, `@${user.username || ""}`, {
-      fontFamily: "Signika", fontSize: "12px", color: "#8a6a30"
+    push(this.scene.add.text(avX + avR + 12, midY + 10, `@${user.username || ""}`, {
+      fontFamily: "Signika", fontSize: "12px", color: "#6b4816", fontStyle: "bold"
     }).setOrigin(0, 0.5).setDepth(D + 2));
 
     this._buildTextBtn(L + W - 14 - 90, midY, 90, 30, "Kết Bạn", 0x1a6abf, D, () => {

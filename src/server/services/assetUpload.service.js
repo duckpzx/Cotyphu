@@ -807,8 +807,10 @@ const assetUploadService = {
       if (!inp) return { ...def };
       const nx = Math.min(0.96, Math.max(0.04, Number(inp.x)));
       const ny = Math.min(0.96, Math.max(0.04, Number(inp.y)));
+      const rawLabel = typeof inp.label === "string" ? inp.label.trim().slice(0, 48) : "";
       return {
         ...def,
+        label: rawLabel || def.label,
         x: Number.isFinite(nx) ? Number(nx.toFixed(4)) : def.x,
         y: Number.isFinite(ny) ? Number(ny.toFixed(4)) : def.y,
       };
