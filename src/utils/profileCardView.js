@@ -366,7 +366,7 @@ export function renderProfileCardView(scene, {
   let bgImgObj = null;
   let charSpriteObj = null;
   let charPlaceholder = null;
-  const DEFAULT_BG_PATH = "assets/ui/bg/0-ngocphumedia_0.png";
+  const DEFAULT_BG_PATH = "assets/ui/backgrounds/bg_00.png";
 
   const setBackground = (bgKey, bgPath) => {
     if (!isAlive()) return;
@@ -403,7 +403,7 @@ export function renderProfileCardView(scene, {
     if (bgKey && bgPath) {
       const safePath = bgPath.startsWith("assets/") ? bgPath
         : bgPath.startsWith("/") ? bgPath.slice(1)
-        : `assets/ui/bg/${bgPath.split("/").pop()}`;
+        : `assets/ui/backgrounds/${bgPath.split("/").pop()}`;
       loadBg(bgKey, safePath, () => loadBg("profile_bg_default", DEFAULT_BG_PATH, null));
     } else {
       loadBg("profile_bg_default", DEFAULT_BG_PATH, null);

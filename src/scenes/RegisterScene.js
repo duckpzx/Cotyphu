@@ -6,7 +6,7 @@ export default class RegisterScene extends Phaser.Scene {
   }
 
   preload() {
-    this.load.image("bg_account", "assets/nen_1.png");
+    this.load.image("bg_account", "assets/scenes/bg_register.png");
   }
 
   create() {

@@ -11,7 +11,7 @@ export function normalizeAvatarId(avatarId) {
 
 export function avatarImagePath(avatarId) {
   const id = normalizeAvatarId(avatarId);
-  return `assets/resources/Avatar/PNG/avatar_${String(id).padStart(2, "0")}.png`;
+  return `assets/gameplay/avatars/PNG/avatar_${String(id).padStart(2, "0")}.png`;
 }
 
 function drawClippedAvatar(cTex, srcImg, isCircle) {

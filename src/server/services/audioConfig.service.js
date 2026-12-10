@@ -3,49 +3,17 @@ import path from "path";
 import { fileURLToPath } from "url";
 import db from "../config/db.js";
 import logger from "../utils/logger.js";
+import { AUDIO_TRACKS } from "../../shared/audioCatalog.js";
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 const PROJECT_ROOT = path.resolve(__dirname, "../../..");
-const MUSIC_DIR = path.join(PROJECT_ROOT, "assets", "music");
-const CUSTOM_AUDIO_DIR = path.join(MUSIC_DIR, "custom");
+const AUDIO_DIR = path.join(PROJECT_ROOT, "assets", "audio");
+const CUSTOM_AUDIO_DIR = path.join(AUDIO_DIR, "custom");
 
 const MAX_AUDIO_BYTES = 12 * 1024 * 1024; // 12MB
 
-/**
- * Danh mục toàn bộ 19 file âm thanh & nhạc nền đang sử dụng trong game:
- *  - bgm    (2): Nhạc nền Sảnh Chờ, Nhạc nền Trong Trận Đấu
- *  - shared (5): Click, Chuyển Tab, Đóng/Thoát, Mua Shop, Trang bị/Dùng
- *  - board (12): Khai cuộc, Tung xúc xắc, Bước chân nhân vật, Nhận tiền/thuế,
- *                Mua đất/xây nhà, Nâng cấp, Quiz đúng, Lỗi/Sai, Thẻ Tarot,
- *                Kỹ năng nhân vật, Thợ Săn (Hunter), Thầy Giáo (Teacher)
- */
-export const AUDIO_TRACKS = [
-  // ── NHẠC NỀN (BGM) ─────────────────────────────────────────────
-  { id: "lobby_bgm",      category: "bgm",    label: "Nhạc nền Sảnh Chờ",        desc: "Phát lặp lại ở màn hình đăng nhập, Sảnh Chờ, Cửa Hàng, Tủ Đồ", default_url: "assets/music/lobby/lobbyscene.mp3", default_volume: 0.56 },
-  { id: "board_bgm",      category: "bgm",    label: "Nhạc nền Trong Trận Đấu",  desc: "Phát lặp lại trong suốt ván chơi Cờ Tỷ Phú",                    default_url: "assets/music/board/game.mp3",       default_volume: 0.44 },
-
-  // ── ÂM THANH GIAO DIỆN DÙNG CHUNG (SHARED SFX) ────────────────
-  { id: "click_sfx",      category: "shared", label: "Click nút chung",          desc: "Phát mỗi khi người chơi chạm/click vào giao diện",              default_url: "assets/music/shared/click.mp3",     default_volume: 0.90 },
-  { id: "click2_sfx",     category: "shared", label: "Chuyển Tab",               desc: "Phát khi chuyển tab Cửa Hàng, Tủ Đồ, Bạn Bè",                   default_url: "assets/music/shared/click2.mp3",    default_volume: 1.00 },
-  { id: "out_sfx",        category: "shared", label: "Đóng / Quay lại",          desc: "Phát khi bấm nút quay lại hoặc đóng hộp thoại",                 default_url: "assets/music/shared/out.mp3",       default_volume: 1.00 },
-  { id: "buy_sfx",        category: "shared", label: "Mua vật phẩm (Shop)",      desc: "Phát khi mua thành công trang phục, avatar, vật phẩm",          default_url: "assets/music/shared/buy.mp3",       default_volume: 1.00 },
-  { id: "use_sfx",        category: "shared", label: "Trang bị / Sử dụng",       desc: "Phát khi trang bị skin hoặc sử dụng vật phẩm trong Tủ Đồ",      default_url: "assets/music/shared/use.mp3",       default_volume: 1.00 },
-
-  // ── ÂM THANH TRONG TRẬN ĐẤU (BOARD SFX) ───────────────────────
-  { id: "board_start",    category: "board",  label: "Bắt đầu ván đấu",          desc: "Hiệu ứng âm thanh khai cuộc khi vào bàn cờ",                    default_url: "assets/music/board/start.mp3",      default_volume: 1.00 },
-  { id: "board_dice",     category: "board",  label: "Tung xúc xắc",             desc: "Âm thanh lắc và thả xúc xắc mỗi lượt",                          default_url: "assets/music/board/dice2.mp3",      default_volume: 1.00 },
-  { id: "board_footstep", category: "board",  label: "Bước chân nhân vật",       desc: "Phát lặp khi nhân vật di chuyển từng ô trên bàn cờ",            default_url: "assets/music/board/footstep3.mp3",  default_volume: 1.00 },
-  { id: "board_coin",     category: "board",  label: "Nhận tiền / Thu tiền thuê", desc: "Hiệu ứng xu vang lên khi nhận tiền hoặc thu thuế",             default_url: "assets/music/board/coin2.mp3",      default_volume: 1.00 },
-  { id: "board_buy",      category: "board",  label: "Mua đất / Xây công trình", desc: "Phát khi mua ô đất hoặc xây nhà trên bàn cờ",                   default_url: "assets/music/board/buy_1.mp3",      default_volume: 1.00 },
-  { id: "board_increase", category: "board",  label: "Nâng cấp / Tăng giá trị",  desc: "Phát khi nâng cấp nhà hoặc tăng sức mạnh",                      default_url: "assets/music/board/increase.mp3",   default_volume: 1.00 },
-  { id: "board_answer",   category: "board",  label: "Trả lời Quiz đúng",        desc: "Phát khi trả lời chính xác câu hỏi trắc nghiệm",                default_url: "assets/music/board/answer.mp3",     default_volume: 1.00 },
-  { id: "board_err",      category: "board",  label: "Lỗi / Trả lời sai",        desc: "Phát khi trả lời sai, hết tiền hoặc thao tác không hợp lệ",     default_url: "assets/music/board/err.mp3",        default_volume: 1.00 },
-  { id: "board_tarot",    category: "board",  label: "Rút / Dùng thẻ Tarot",     desc: "Hiệu ứng huyền bí khi mở hoặc kích hoạt thẻ Tarot",             default_url: "assets/music/board/tarot.mp3",      default_volume: 1.00 },
-  { id: "board_skill",    category: "board",  label: "Tiếng kỹ năng nhân vật",   desc: "Phát khi nhân vật kích hoạt kỹ năng đặc biệt",                  default_url: "assets/music/board/skill.mp3",      default_volume: 1.00 },
-  { id: "board_hunter",   category: "board",  label: "Tiếng Thợ Săn (Hunter)",   desc: "Âm thanh sự kiện Thợ Săn / chiến đấu NPC",                      default_url: "assets/music/board/hunter.mp3",     default_volume: 1.00 },
-  { id: "board_teacher",  category: "board",  label: "Tiếng Thầy Giáo (Teacher)", desc: "Âm thanh sự kiện gặp Thầy Giáo / Quiz đặc biệt",               default_url: "assets/music/board/teacher.mp3",    default_volume: 1.00 },
-];
+export { AUDIO_TRACKS };
 
 const MIME_TO_EXT = {
   "audio/mpeg": "mp3",
@@ -81,8 +49,9 @@ function decodeDataUrlAudio(dataUrl, fallbackName = "") {
 }
 
 function safeUnlinkCustom(relUrl) {
-  if (!relUrl || !String(relUrl).startsWith("assets/music/custom/")) return;
-  const abs = path.join(PROJECT_ROOT, relUrl);
+  const s = String(relUrl || "");
+  if (!s.startsWith("assets/audio/custom/") && !s.startsWith("assets/music/custom/")) return;
+  const abs = path.join(PROJECT_ROOT, s);
   if (fs.existsSync(abs)) {
     try { fs.unlinkSync(abs); } catch {}
   }
@@ -116,9 +85,11 @@ const audioConfigService = {
 
       for (const t of AUDIO_TRACKS) {
         await db.query(
-          `INSERT IGNORE INTO audio_settings
+          `INSERT INTO audio_settings
             (track_id, category, label, description, default_url, volume, enabled, version)
-           VALUES (?, ?, ?, ?, ?, ?, 1, 1)`,
+           VALUES (?, ?, ?, ?, ?, ?, 1, 1)
+           ON DUPLICATE KEY UPDATE
+            default_url = VALUES(default_url)`,
           [t.id, t.category, t.label, t.desc, t.default_url, t.default_volume]
         );
       }
@@ -204,7 +175,7 @@ const audioConfigService = {
       safeUnlinkCustom(customUrl);
       const outName = `${def.id}_${Date.now()}.${dec.ext}`;
       fs.writeFileSync(path.join(CUSTOM_AUDIO_DIR, outName), dec.buffer);
-      customUrl = `assets/music/custom/${outName}`;
+      customUrl = `assets/audio/custom/${outName}`;
       customName = String(file_name || outName).slice(0, 150);
     }
 

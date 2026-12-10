@@ -126,8 +126,8 @@ export function createAdminService({ io, gameStates, onlineUserSockets, clearRoo
         totalNpcs = Array.isArray(npcCfg) ? npcCfg.length : Object.keys(npcCfg).length;
       } catch {}
 
-      const totalAvatars = countPngFiles("assets/resources/Avatar/PNG/thumbs_96");
-      const totalEmojis = countPngFiles("assets/resources/Emoji/PNG/thumbs_40");
+      const totalAvatars = countPngFiles("assets/gameplay/avatars/PNG");
+      const totalEmojis = countPngFiles("assets/gameplay/emojis/PNG/thumbs_40");
       const weather = await weatherConfigService.getConfig().catch(() => ({ mode: "snow", density: 72 }));
 
       return {

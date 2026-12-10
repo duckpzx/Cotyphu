@@ -331,7 +331,7 @@ export default class SplashScene extends Phaser.Scene {
   preload() {
     this.load.image("lobby-bg-light", "assets/ui/lobby/background_light.png");
     this.load.image("lobby-bg-dark",  "assets/ui/lobby/background_dark.png");
-    this.load.audio("lobby_bgm",  "assets/music/lobby/lobbyscene.mp3");
+    this.load.audio("lobby_bgm",  "assets/audio/bgm/bgm_lobby.mp3");
 
     this._lobbyConfig = null;
     if (this.cache.json.exists("lobby_config_live")) {

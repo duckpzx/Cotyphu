@@ -506,7 +506,7 @@ export default class ChatWidget {
     if (!this._loadingEmojiKeys) this._loadingEmojiKeys = new Set();
     if (!this._loadingEmojiKeys.has(key) && this.scene?.load) {
       this._loadingEmojiKeys.add(key);
-      this.scene.load.image(key, `assets/resources/Emoji/PNG/thumbs_40/${id}.png`);
+      this.scene.load.image(key, `assets/gameplay/emojis/PNG/thumbs_40/${id}.png`);
       this.scene.load.once(`filecomplete-image-${key}`, () => {
         this._loadingEmojiKeys.delete(key);
         if (this._chatBox) this._renderMessages();
@@ -557,7 +557,7 @@ export default class ChatWidget {
         transition: transform 0.12s ease, background 0.12s ease, border-color 0.12s ease;
       `;
       const img = document.createElement("img");
-      img.src = `/assets/resources/Emoji/PNG/thumbs_40/${id}.png`;
+      img.src = `/assets/gameplay/emojis/PNG/thumbs_40/${id}.png`;
       img.alt = `e${id}`;
       img.loading = "lazy";
       img.style.cssText = `

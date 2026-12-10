@@ -4,7 +4,7 @@
  * Hỗ trợ:
  *  - Khung tối bo góc đặt giữa đáy màn hình (giữa 2 thẻ HUD người chơi)
  *  - Ô nhập chat trực tiếp (gõ Tiếng Việt mượt, Enter để gửi) + tự hiển thị tin mới nhất
- *  - Nút Mặt Cười xanh cyan bóng: mở bảng 50 Emoji PNG (/assets/resources/Emoji/PNG/thumbs_40/1..50.png)
+ *  - Nút Mặt Cười xanh cyan bóng: mở bảng 50 Emoji PNG (/assets/gameplay/emojis/PNG/thumbs_40/1..50.png)
  *  - Nút Bong Bóng Chat xanh cyan bóng: gửi tin đang nhập hoặc mở danh sách Câu Chat Nhanh
  *  - Mũi tên ▲/▼ góc trên phải: mở rộng xem toàn bộ lịch sử chat trong trận / thu gọn
  */
@@ -347,7 +347,7 @@ function formatMessageHtml(text) {
   return safe.replace(/\[e:(\d{1,2})\]/g, (_, id) => {
     const n = Number(id);
     if (n < 1 || n > 50) return `[e:${id}]`;
-    return `<img class="mcb-msg-emoji" src="/assets/resources/Emoji/PNG/thumbs_40/${n}.png" alt="e${n}" />`;
+    return `<img class="mcb-msg-emoji" src="/assets/gameplay/emojis/PNG/thumbs_40/${n}.png" alt="e${n}" />`;
   });
 }
 
@@ -503,7 +503,7 @@ export function createMatchChatBar({ socket, myUserId, containerId = "root-game"
     btn.type = "button";
     btn.className = "mcb-emoji-item";
     btn.title = `Emoji #${id}`;
-    btn.innerHTML = `<img src="/assets/resources/Emoji/PNG/thumbs_40/${id}.png" alt="e${id}" loading="lazy" />`;
+    btn.innerHTML = `<img src="/assets/gameplay/emojis/PNG/thumbs_40/${id}.png" alt="e${id}" loading="lazy" />`;
     btn.addEventListener("click", () => {
       sendMessage(`[e:${id}]`);
       closePopups();

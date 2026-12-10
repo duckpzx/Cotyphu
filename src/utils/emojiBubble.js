@@ -123,7 +123,7 @@ export function showCharacterEmojiBubble(scene, {
   if (scene.textures?.exists(key)) {
     spawn();
   } else if (scene.load) {
-    scene.load.image(key, `assets/resources/Emoji/PNG/thumbs_96/${id}.png`);
+    scene.load.image(key, `assets/gameplay/emojis/PNG/thumbs_96/${id}.png`);
     scene.load.once(`filecomplete-image-${key}`, spawn);
     scene.load.start();
   }

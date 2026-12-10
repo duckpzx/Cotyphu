@@ -778,7 +778,7 @@ export function showMatchResultOverlay(scene, {
     const sign = ecoinVal >= 0 ? "+" : "-";
     const cupVal = Number(row.exp_gained ?? row.cups ?? (isWinRow ? 35 : 10));
     const avId = ((Math.max(1, Math.floor(Number(row.active_avatar_id) || 1)) - 1) % 35) + 1;
-    const avFile = `assets/resources/Avatar/PNG/avatar_${String(avId).padStart(2, "0")}.png`;
+    const avFile = `assets/gameplay/avatars/PNG/avatar_${String(avId).padStart(2, "0")}.png`;
 
     rEl.className = `cpvm-res-row ${isWinRow ? "win" : "lose"}`;
     rEl.innerHTML = `
@@ -887,7 +887,7 @@ export function showMatchResultOverlay(scene, {
         qtyText = `+${Number(rw.amount || 0).toLocaleString("vi-VN")}`;
       } else if (rw.type === "potion") {
         title = "Sách Cổ May Mắn";
-        iconHtml = `<img src="assets/resources/Book/15.png" style="width:72px;height:72px;object-fit:contain;filter:drop-shadow(0 4px 10px rgba(80,20,120,0.55));" alt="Sách Cổ" />`;
+        iconHtml = `<img src="assets/gameplay/books/15.png" style="width:72px;height:72px;object-fit:contain;filter:drop-shadow(0 4px 10px rgba(80,20,120,0.55));" alt="Sách Cổ" />`;
         qtyText = `${Number(rw.amount || 1)}`;
       } else {
         title = "May Mắn";

@@ -1,13 +1,13 @@
 // Service Worker - Cache game assets
-const CACHE_NAME = 'cotyphu-v2';
+const CACHE_NAME = 'cotyphu-v4';
 const urlsToCache = [
   '/',
   '/index.html',
   '/phaser.js',
   '/src/main.js',
   '/src/config.js',
-  '/assets/icon.png',
-  '/assets/nen_sanh.png'
+  '/assets/branding/app_icon.png',
+  '/assets/scenes/bg_splash.png'
 ];
 
 // Install - cache resources

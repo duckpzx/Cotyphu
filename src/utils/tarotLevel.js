@@ -23,12 +23,12 @@ export function saveTarotLevels(scene, levels) {
 export function tarotImagePath(id, level, small = false) {
   if (level >= 2) {
     return small
-      ? `assets/resources/Tarot/Tarot_2/resize/thebai_${id}.png`
-      : `assets/resources/Tarot/Tarot_2/thebai_${id}.png`;
+      ? `assets/gameplay/tarot/lv2/resize/card_${id}.png`
+      : `assets/gameplay/tarot/lv2/card_${id}.png`;
   }
   return small
-    ? `assets/resources/Tarot/Tarot_1/resize/thebai_${id}.png`
-    : `assets/resources/Tarot/Tarot_1/thebai_${id}.png`;
+    ? `assets/gameplay/tarot/lv1/resize/card_${id}.png`
+    : `assets/gameplay/tarot/lv1/card_${id}.png`;
 }
 
 // Nếu texture `key` đang giữ sai cấp → xoá để load lại đúng cấp.

@@ -21,7 +21,7 @@ export default class LabScene extends Phaser.Scene {
 
     // ────────────────────────────────────────────────────────────────
     preload() {
-        this.load.image("lab-bg", "assets/nen_2.png");
+        this.load.image("lab-bg", "assets/scenes/bg_lab_default.png");
         this.load.image("out",    "assets/ui/shared/return.png");
 
         this._labSceneConfig = null;

@@ -309,7 +309,7 @@ export function openRankingTop20Modal({ scene, tab = "season", ranking = [], me 
           return `
             <div class="rk-row ${topCls} ${meCls}" data-inspect-uid="${r.user_id}" title="Bấm để soi hồ sơ chi tiết">
               <div class="rk-pos">#${r.rank}</div>
-              <img class="rk-avatar" src="assets/resources/Avatar/PNG/avatar_${String(((Math.max(1, Number(avId || 1)) - 1) % 35) + 1).padStart(2, "0")}.png" alt="" onerror="this.src='assets/resources/Avatar/PNG/avatar_01.png'" />
+              <img class="rk-avatar" src="assets/gameplay/avatars/PNG/avatar_${String(((Math.max(1, Number(avId || 1)) - 1) % 35) + 1).padStart(2, "0")}.png" alt="" onerror="this.src='assets/gameplay/avatars/PNG/avatar_01.png'" />
               <div class="rk-info">
                 <div class="rk-name-line">
                   <span class="rk-name">${esc(r.username)}</span>
@@ -434,7 +434,7 @@ export async function openPlayerProfileModal({ scene, userId, myUserId = null, o
     body.style.textAlign = "left";
     body.innerHTML = `
       <div class="rk-prof-head">
-        <img class="rk-prof-av" src="assets/resources/Avatar/PNG/avatar_${String(((Math.max(1, Number(avId || 1)) - 1) % 35) + 1).padStart(2, "0")}.png" alt="" onerror="this.src='assets/resources/Avatar/PNG/avatar_01.png'" />
+        <img class="rk-prof-av" src="assets/gameplay/avatars/PNG/avatar_${String(((Math.max(1, Number(avId || 1)) - 1) % 35) + 1).padStart(2, "0")}.png" alt="" onerror="this.src='assets/gameplay/avatars/PNG/avatar_01.png'" />
         <div style="flex:1;min-width:0;">
           <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
             <span style="font-size:19px;font-weight:900;color:#3d1f02;">${esc(p.username)}</span>

@@ -7,9 +7,9 @@ export default class LoginScene extends Phaser.Scene {
   }
 
   preload() {
-    this.load.image("bg_account", "assets/nen_24.png");
+    this.load.image("bg_account", "assets/scenes/bg_login.png");
     this.load.image("icon", "assets/ui/cotyphu.png");
-    this.load.audio("lobby_bgm", getAudioTrackUrl("lobby_bgm", "assets/music/lobby/lobbyscene.mp3"));
+    this.load.audio("lobby_bgm", getAudioTrackUrl("lobby_bgm", "assets/audio/bgm/bgm_lobby.mp3"));
   }
 
   create() {

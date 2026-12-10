@@ -14,7 +14,7 @@ export default class CreateCharacterScene extends Phaser.Scene {
   }
 
   preload() {
-    this.load.image("create_bg", "./assets/nen_taikhoan.png");
+    this.load.image("create_bg", "./assets/scenes/bg_create_char.png");
     this.load.image("btn_play",  "./assets/ui/buttons/play.png");
     this.load.image("podium",    "assets/ui/shared/podium.png");
     this.load.image("banner",    "assets/ui/shared/banner_cr_ch.png");

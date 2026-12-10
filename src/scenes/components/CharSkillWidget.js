@@ -1,4 +1,4 @@
-// Map icon (assets/resources/Skin/PNG/1..50.png) phù hợp với từng loại kỹ năng
+// Map icon (assets/gameplay/skills/1..50.png) phù hợp với từng loại kỹ năng
 const PASSIVE_ICON_MAP = {
   start_bonus_percent:    35, // Tia lướt tốc độ xanh dương — Bước Chân Thần / Thưởng qua START
   build_discount_percent: 38, // Vòng đá kiến tạo nâu vàng — Giảm chi phí xây dựng

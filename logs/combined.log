@@ -12324,3 +12324,294 @@
 2026-12-10 13:04:16 INFO  [HTTP] GET /api/weather-config?t=1796882656313 200 61 - 3.918 ms
 2026-12-10 13:04:31 INFO  [HTTP] GET /api/weather-config?t=1796882671301 200 61 - 6.020 ms
 2026-12-10 13:04:46 INFO  [HTTP] GET /api/weather-config?t=1796882686300 200 61 - 3.234 ms
+2026-12-10 13:06:13 INFO  [ADMIN] Secret portal active | {"path":"/ops-9x7k2m","ipLock":"off"}
+2026-12-10 13:06:13 INFO  [MYSQL] Database connection pool ready
+2026-12-10 13:06:13 INFO  [WEATHER] Verified table: weather_settings
+2026-12-10 13:06:13 INFO  [LAB] Verified tables: lab_quiz_runs, user_lab_buffs, user_codex_rewards
+2026-12-10 13:06:13 INFO  [AUDIO] Verified table: audio_settings (19 tracks)
+2026-12-10 13:06:13 INFO  [SECURITY] Verified tables: security_events, ip_blacklist, user_sessions_log
+2026-12-10 13:06:13 INFO  [VIP] Verified users VIP columns: total_topup_vnd, vip_tier, vip_claimed_tiers
+2026-12-10 13:06:14 INFO  [DICE] Verified table: dice_settings
+2026-12-10 13:06:14 INFO  [PAYOS] Verified tables: payment_orders, payment_settings
+2026-12-10 13:06:14 INFO  [ADMIN] Verified tables: users(rbac), admin_audit_logs
+2026-12-10 13:06:14 INFO  [SUPPORT] Verified tables: support_tickets, messages, ai_logs, kb, macros, sla
+2026-12-10 13:06:14 INFO  [RANKING] Verified tables: user_scholar_stats, user_kudos_logs, user_rank_rewards
+2026-12-10 13:06:14 INFO  [MYSQL] Verified table: game_results
+2026-12-10 13:06:15 INFO  [HTTP] GET / 304 - - 4.462 ms
+2026-12-10 13:06:16 INFO  [HTTP] GET /phaser.js 304 - - 1.874 ms
+2026-12-10 13:06:16 INFO  [HTTP] GET /src/utils/securityMonitor.js 304 - - 0.841 ms
+2026-12-10 13:06:16 INFO  [HTTP] GET /src/main.js 304 - - 0.881 ms
+2026-12-10 13:06:16 INFO  [HTTP] GET /src/scenes/RegisterScene.js 304 - - 4.049 ms
+2026-12-10 13:06:16 INFO  [HTTP] GET /src/scenes/LoginScene.js 304 - - 4.333 ms
+2026-12-10 13:06:16 INFO  [HTTP] GET /src/scenes/SplashScene.js 304 - - 4.554 ms
+2026-12-10 13:06:16 INFO  [HTTP] GET /src/scenes/LobbyScene.js 200 - - 7.178 ms
+2026-12-10 13:06:16 INFO  [HTTP] GET /src/scenes/TarotScene.js 200 - - 8.286 ms
+2026-12-10 13:06:16 INFO  [HTTP] GET /src/scenes/CreateCharacterScene.js 200 - - 5.514 ms
+2026-12-10 13:06:16 INFO  [HTTP] GET /src/scenes/RoomListScene.js 200 - - 6.538 ms
+2026-12-10 13:06:16 INFO  [HTTP] GET /src/scenes/BagScene.js 200 - - 5.082 ms
+2026-12-10 13:06:16 INFO  [HTTP] GET /src/scenes/RoomScene.js 200 - - 9.428 ms
+2026-12-10 13:06:16 INFO  [HTTP] GET /src/scenes/BoardScene.js 200 - - 7.854 ms
+2026-12-10 13:06:16 INFO  [HTTP] GET /src/scenes/ShopScene.js 200 - - 5.668 ms
+2026-12-10 13:06:16 INFO  [HTTP] GET /src/config.js 304 - - 2.084 ms
+2026-12-10 13:06:16 INFO  [HTTP] GET /src/scenes/RatingScene.js 200 - - 3.934 ms
+2026-12-10 13:06:16 INFO  [HTTP] GET /src/utils/snowEffect.js 304 - - 3.762 ms
+2026-12-10 13:06:16 INFO  [HTTP] GET /src/utils/clickSound.js 304 - - 3.954 ms
+2026-12-10 13:06:16 INFO  [HTTP] GET /src/scenes/LabScene.js 200 - - 2.227 ms
+2026-12-10 13:06:16 INFO  [HTTP] GET /src/server/utils/playerData.js 304 - - 0.743 ms
+2026-12-10 13:06:16 INFO  [HTTP] GET /src/server/utils/ecoinManager.js 304 - - 0.541 ms
+2026-12-10 13:06:16 INFO  [HTTP] GET /src/scenes/components/ChatWidget.js 304 - - 0.505 ms
+2026-12-10 13:06:16 INFO  [HTTP] GET /src/utils/tarotLevel.js 304 - - 0.795 ms
+2026-12-10 13:06:16 INFO  [HTTP] GET /src/utils/payosModal.js 304 - - 0.761 ms
+2026-12-10 13:06:16 INFO  [HTTP] GET /src/scenes/components/FriendPanel.js 200 - - 3.024 ms
+2026-12-10 13:06:16 INFO  [HTTP] GET /src/utils/avatarBadge.js 304 - - 1.290 ms
+2026-12-10 13:06:16 INFO  [HTTP] GET /src/utils/settingsBar.js 200 - - 2.700 ms
+2026-12-10 13:06:16 INFO  [HTTP] GET /src/utils/supportModal.js 200 - - 4.877 ms
+2026-12-10 13:06:16 INFO  [HTTP] GET /src/utils/candyButton.js 200 - - 4.707 ms
+2026-12-10 13:06:16 INFO  [HTTP] GET /src/utils/creamPanel.js 200 - - 2.341 ms
+2026-12-10 13:06:16 INFO  [HTTP] GET /src/utils/charSkillCard.js 200 - - 1.496 ms
+2026-12-10 13:06:16 INFO  [HTTP] GET /src/utils/glassRibbon.js 200 - - 1.026 ms
+2026-12-10 13:06:16 INFO  [HTTP] GET /src/utils/rarityCard.js 200 - - 1.434 ms
+2026-12-10 13:06:16 INFO  [HTTP] GET /src/utils/profileCardView.js 200 - - 2.125 ms
+2026-12-10 13:06:16 INFO  [HTTP] GET /src/scenes/components/PowerDiceSystem.js 304 - - 1.327 ms
+2026-12-10 13:06:16 INFO  [HTTP] GET /src/utils/loadingOverlay.js 200 - - 4.930 ms
+2026-12-10 13:06:16 INFO  [HTTP] GET /src/utils/selectionGlow.js 200 - - 3.698 ms
+2026-12-10 13:06:16 INFO  [HTTP] GET /src/utils/tarotShowcaseModal.js 200 - - 2.733 ms
+2026-12-10 13:06:16 INFO  [HTTP] GET /src/shared/characterCatalog.js 200 - - 2.309 ms
+2026-12-10 13:06:16 INFO  [HTTP] GET /src/utils/jellyBadge.js 200 - - 2.222 ms
+2026-12-10 13:06:16 INFO  [HTTP] GET /src/scenes/components/CharSkillWidget.js 304 - - 1.561 ms
+2026-12-10 13:06:16 INFO  [HTTP] GET /src/scenes/components/TarotButtonWidget.js 304 - - 1.111 ms
+2026-12-10 13:06:16 INFO  [HTTP] GET /src/scenes/components/TarotModalSystem.js 200 - - 2.026 ms
+2026-12-10 13:06:16 INFO  [HTTP] GET /src/scenes/components/CardSystem.js 304 - - 2.411 ms
+2026-12-10 13:06:16 INFO  [HTTP] GET /src/scenes/components/PlayerProfilePanel.js 200 - - 1.073 ms
+2026-12-10 13:06:16 INFO  [HTTP] GET /src/utils/voiceChatManager.js 304 - - 2.304 ms
+2026-12-10 13:06:16 INFO  [HTTP] GET /src/utils/emojiBubble.js 304 - - 0.743 ms
+2026-12-10 13:06:16 INFO  [HTTP] GET /src/utils/boardDemoSandbox.js 304 - - 0.681 ms
+2026-12-10 13:06:16 INFO  [HTTP] GET /src/utils/matchChatBar.js 304 - - 0.559 ms
+2026-12-10 13:06:16 INFO  [HTTP] GET /src/utils/matchResultOverlay.js 200 - - 2.784 ms
+2026-12-10 13:06:16 INFO  [HTTP] GET /src/shared/vipTiers.js 200 - - 3.347 ms
+2026-12-10 13:06:16 INFO  [HTTP] GET /src/utils/vipBadge.js 200 - - 3.661 ms
+2026-12-10 13:06:16 INFO  [HTTP] GET /src/utils/rankingModal.js 200 - - 3.416 ms
+2026-12-10 13:06:16 INFO  [HTTP] GET /src/scenes/components/TarotUpgradeModal.js 200 - - 3.760 ms
+2026-12-10 13:06:16 INFO  [HTTP] GET /src/utils/labModals.js 200 - - 3.175 ms
+2026-12-10 13:06:16 INFO  [HTTP] GET /api/audio-config?t=1796882776528 200 - - 11.647 ms
+2026-12-10 13:06:16 INFO  [HTTP] GET /api/weather-config?t=1796882776682 200 83 - 6.553 ms
+2026-12-10 13:06:16 INFO  [HTTP] GET /auth/me 200 638 - 8.498 ms
+2026-12-10 13:06:16 INFO  [HTTP] GET /api/assets/lobby-config?t=1796882776854 200 527 - 9.650 ms
+2026-12-10 13:06:18 INFO  [HTTP] GET /api/assets/lobby-config?t=1796882778159 200 527 - 1.316 ms
+2026-12-10 13:06:18 INFO  [HTTP] GET /users/2/avatars 304 - - 7.228 ms
+2026-12-10 13:06:19 INFO  [HTTP] GET /api/vip/status?user_id=2 304 - - 2.650 ms
+2026-12-10 13:06:19 INFO  [HTTP] GET /users/2/stats 304 - - 11.310 ms
+2026-12-10 13:06:19 INFO  [HTTP] GET /users/2/backgrounds/bag 304 - - 15.298 ms
+2026-12-10 13:06:19 INFO  [HTTP] GET /users/2/tarots/active 200 506 - 21.770 ms
+2026-12-10 13:06:20 INFO  [HTTP] GET /users/2/avatars 304 - - 4.256 ms
+2026-12-10 13:06:20 INFO  [HTTP] GET /assets/ui/shared/lock.png 200 4258 - 3.771 ms
+2026-12-10 13:06:21 INFO  [HISTORY] History request: uid=2, limit=10
+2026-12-10 13:06:21 INFO  [HISTORY] Total game_results rows: 2
+2026-12-10 13:06:21 INFO  [HISTORY] All rows fetched: 2
+2026-12-10 13:06:21 INFO  [HISTORY] Matched rows for uid=2: 0
+2026-12-10 13:06:21 INFO  [HTTP] GET /users/2/history?limit=10 200 48 - 15.123 ms
+2026-12-10 13:06:23 INFO  [SOCKET] Client connected | {"sid":"1xqoKmiXvfha1MBkAAAB","uid":2}
+2026-12-10 13:06:23 INFO  [HTTP] GET /assets/ui/shared/f_close.png 200 8248 - 15.408 ms
+2026-12-10 13:06:23 INFO  [HTTP] GET /assets/ui/shared/f_join.png 200 7938 - 16.299 ms
+2026-12-10 13:06:23 INFO  [HTTP] GET /assets/ui/shared/f_chat.png 200 7719 - 18.325 ms
+2026-12-10 13:06:23 INFO  [FRIEND] me=2 | online map size=1 | friends=Đức Phạm(1):offline
+2026-12-10 13:06:24 INFO  [HTTP] GET /api/assets/scene-config/lab?t=1796882784788 200 559 - 15.143 ms
+2026-12-10 13:06:24 INFO  [HTTP] GET /assets/characters/Wizard/PNG/wizard/1_IDLE_000.png 200 93889 - 24.086 ms
+2026-12-10 13:06:24 INFO  [HTTP] GET /assets/characters/Wizard/PNG/wizard/1_IDLE_001.png 200 105253 - 10.159 ms
+2026-12-10 13:06:24 INFO  [HTTP] GET /assets/characters/Wizard/PNG/wizard/1_IDLE_002.png 200 104037 - 10.279 ms
+2026-12-10 13:06:24 INFO  [HTTP] GET /assets/characters/Wizard/PNG/wizard/1_IDLE_003.png 200 103987 - 11.089 ms
+2026-12-10 13:06:24 INFO  [HTTP] GET /assets/characters/Wizard/PNG/wizard/1_IDLE_004.png 200 105099 - 13.345 ms
+2026-12-10 13:06:24 INFO  [HTTP] GET /assets/custom_scenes/lab_1795612151545.png?v=1795616652659 200 2596876 - 6.082 ms
+2026-12-10 13:06:24 INFO  [HTTP] GET /assets/nen_2.png 200 5764222 - 30.959 ms
+2026-12-10 13:06:25 INFO  [SOCKET] Client connected | {"sid":"Ek4P31apgwwpxTrFAAAD","uid":2}
+2026-12-10 13:06:25 INFO  [LAB] Vũ môn joined lab_1 | {"spot":0,"members":1}
+2026-12-10 13:06:25 INFO  [HTTP] GET /tarots 304 - - 3.083 ms
+2026-12-10 13:06:25 INFO  [HTTP] GET /users/2/tarots/upgrades 304 - - 6.538 ms
+2026-12-10 13:06:25 INFO  [HTTP] GET /assets/resources/Tarot/Tarot_2/resize/thebai_1.png 200 35337 - 9.114 ms
+2026-12-10 13:06:25 INFO  [HTTP] GET /assets/resources/Tarot/Tarot_2/resize/thebai_2.png 200 32273 - 11.511 ms
+2026-12-10 13:06:25 INFO  [HTTP] GET /assets/resources/Tarot/Tarot_1/resize/thebai_5.png 200 191380 - 5.396 ms
+2026-12-10 13:06:25 INFO  [HTTP] GET /assets/resources/Tarot/Tarot_2/resize/thebai_3.png 200 33390 - 11.890 ms
+2026-12-10 13:06:25 INFO  [HTTP] GET /assets/resources/Tarot/Tarot_2/resize/thebai_4.png 200 36562 - 12.434 ms
+2026-12-10 13:06:25 INFO  [HTTP] GET /assets/resources/Book/15.png 200 491453 - 5.284 ms
+2026-12-10 13:06:25 INFO  [HTTP] GET /assets/ui/shared/plus_minus.png 200 14391 - 3.514 ms
+2026-12-10 13:06:28 INFO  [LAB] Room lab_1 closed (empty)
+2026-12-10 13:06:28 INFO  [HTTP] GET /api/assets/lobby-config?t=1796882788601 200 527 - 2.117 ms
+2026-12-10 13:06:28 INFO  [HTTP] GET /users/2/avatars 304 - - 3.845 ms
+2026-12-10 13:06:29 INFO  [HTTP] GET /api/dice-config?t=1796882789361 200 491 - 5.648 ms
+2026-12-10 13:06:29 INFO  [HTTP] GET /tarots 304 - - 6.380 ms
+2026-12-10 13:06:29 INFO  [HTTP] GET /users/2/tarots/upgrades 304 - - 2.945 ms
+2026-12-10 13:06:29 INFO  [HTTP] GET /assets/resources/Tarot/Tarot_2/thebai_3.png 200 115670 - 3.118 ms
+2026-12-10 13:06:29 INFO  [HTTP] GET /users/2/tarots/active 304 - - 4.593 ms
+2026-12-10 13:06:30 INFO  [HTTP] GET /assets/ui/shared/play.png 200 3059 - 3.653 ms
+2026-12-10 13:06:31 INFO  [HTTP] GET /api/weather-config?t=1796882791694 200 83 - 4.796 ms
+2026-12-10 13:06:35 INFO  [HTTP] GET /api/assets/lobby-config?t=1796882795961 200 527 - 0.969 ms
+2026-12-10 13:06:35 INFO  [HTTP] GET /users/2/avatars 304 - - 3.867 ms
+2026-12-10 13:12:51 INFO  [AUDIO] Verified table: audio_settings (19 tracks)
+2026-12-10 13:19:15 INFO  [ADMIN] Secret portal active | {"path":"/ops-9x7k2m","ipLock":"off"}
+2026-12-10 13:19:15 INFO  [MYSQL] Database connection pool ready
+2026-12-10 13:19:15 INFO  [VIP] Verified users VIP columns: total_topup_vnd, vip_tier, vip_claimed_tiers
+2026-12-10 13:19:15 INFO  [WEATHER] Verified table: weather_settings
+2026-12-10 13:19:15 INFO  [SECURITY] Verified tables: security_events, ip_blacklist, user_sessions_log
+2026-12-10 13:19:15 INFO  [ADMIN] Verified tables: users(rbac), admin_audit_logs
+2026-12-10 13:19:15 INFO  [LAB] Verified tables: lab_quiz_runs, user_lab_buffs, user_codex_rewards
+2026-12-10 13:19:15 INFO  [PAYOS] Verified tables: payment_orders, payment_settings
+2026-12-10 13:19:15 INFO  [RANKING] Verified tables: user_scholar_stats, user_kudos_logs, user_rank_rewards
+2026-12-10 13:19:15 INFO  [DICE] Verified table: dice_settings
+2026-12-10 13:19:15 INFO  [AUDIO] Verified table: audio_settings (19 tracks)
+2026-12-10 13:19:15 INFO  [SUPPORT] Verified tables: support_tickets, messages, ai_logs, kb, macros, sla
+2026-12-10 13:19:15 INFO  [MYSQL] Verified table: game_results
+2026-12-10 13:19:18 INFO  [SOCKET] Client connected | {"sid":"RdNLLjEb1ja9JjCOAAAB","uid":2}
+2026-12-10 13:19:18 INFO  [FRIEND] me=2 | online map size=1 | friends=Đức Phạm(1):offline
+2026-12-10 13:19:21 INFO  [HTTP] GET /api/weather-config?t=1796883561135 200 83 - 10.666 ms
+2026-12-10 13:19:21 INFO  [HTTP] GET / 304 - - 10.092 ms
+2026-12-10 13:19:21 INFO  [SOCKET] Client disconnected | {"sid":"RdNLLjEb1ja9JjCOAAAB","uid":2}
+2026-12-10 13:19:22 INFO  [HTTP] GET /phaser.js 304 - - 1.125 ms
+2026-12-10 13:19:22 INFO  [HTTP] GET /src/utils/securityMonitor.js 304 - - 4.587 ms
+2026-12-10 13:19:22 INFO  [HTTP] GET /src/main.js 304 - - 4.041 ms
+2026-12-10 13:19:22 INFO  [HTTP] GET /src/scenes/TarotScene.js 304 - - 14.510 ms
+2026-12-10 13:19:22 INFO  [HTTP] GET /src/scenes/RegisterScene.js 304 - - 16.866 ms
+2026-12-10 13:19:22 INFO  [HTTP] GET /src/scenes/CreateCharacterScene.js 304 - - 13.140 ms
+2026-12-10 13:19:22 INFO  [HTTP] GET /src/scenes/RoomScene.js 304 - - 18.134 ms
+2026-12-10 13:19:22 INFO  [HTTP] GET /src/scenes/BagScene.js 304 - - 5.435 ms
+2026-12-10 13:19:22 INFO  [HTTP] GET /src/scenes/RoomListScene.js 304 - - 7.737 ms
+2026-12-10 13:19:22 INFO  [HTTP] GET /src/scenes/LoginScene.js 200 - - 46.243 ms
+2026-12-10 13:19:22 INFO  [HTTP] GET /src/scenes/SplashScene.js 200 - - 45.719 ms
+2026-12-10 13:19:22 INFO  [HTTP] GET /src/scenes/LobbyScene.js 200 - - 45.103 ms
+2026-12-10 13:19:22 INFO  [HTTP] GET /src/scenes/ShopScene.js 304 - - 5.323 ms
+2026-12-10 13:19:22 INFO  [HTTP] GET /src/utils/snowEffect.js 304 - - 6.127 ms
+2026-12-10 13:19:22 INFO  [HTTP] GET /src/scenes/RatingScene.js 304 - - 1.272 ms
+2026-12-10 13:19:22 INFO  [HTTP] GET /src/scenes/LabScene.js 304 - - 2.287 ms
+2026-12-10 13:19:22 INFO  [HTTP] GET /src/config.js 304 - - 2.766 ms
+2026-12-10 13:19:22 INFO  [HTTP] GET /src/utils/loadingOverlay.js 304 - - 2.717 ms
+2026-12-10 13:19:22 INFO  [HTTP] GET /src/utils/tarotLevel.js 304 - - 2.519 ms
+2026-12-10 13:19:22 INFO  [HTTP] GET /src/utils/creamPanel.js 304 - - 3.837 ms
+2026-12-10 13:19:22 INFO  [HTTP] GET /src/scenes/BoardScene.js 200 - - 59.550 ms
+2026-12-10 13:19:22 INFO  [HTTP] GET /src/scenes/components/PowerDiceSystem.js 304 - - 4.350 ms
+2026-12-10 13:19:22 INFO  [HTTP] GET /src/utils/clickSound.js 200 - - 13.881 ms
+2026-12-10 13:19:22 INFO  [HTTP] GET /src/utils/selectionGlow.js 304 - - 1.159 ms
+2026-12-10 13:19:22 INFO  [HTTP] GET /src/utils/glassRibbon.js 304 - - 1.073 ms
+2026-12-10 13:19:22 INFO  [HTTP] GET /src/server/utils/playerData.js 304 - - 3.696 ms
+2026-12-10 13:19:22 INFO  [HTTP] GET /src/utils/tarotShowcaseModal.js 200 - - 2.166 ms
+2026-12-10 13:19:22 INFO  [HTTP] GET /src/scenes/components/ChatWidget.js 304 - - 3.736 ms
+2026-12-10 13:19:22 INFO  [HTTP] GET /src/utils/emojiBubble.js 304 - - 2.946 ms
+2026-12-10 13:19:22 INFO  [HTTP] GET /src/scenes/components/PlayerProfilePanel.js 304 - - 3.009 ms
+2026-12-10 13:19:22 INFO  [HTTP] GET /src/utils/candyButton.js 304 - - 2.090 ms
+2026-12-10 13:19:22 INFO  [HTTP] GET /src/utils/voiceChatManager.js 304 - - 1.209 ms
+2026-12-10 13:19:22 INFO  [HTTP] GET /src/utils/settingsBar.js 304 - - 1.132 ms
+2026-12-10 13:19:22 INFO  [HTTP] GET /src/utils/charSkillCard.js 304 - - 1.078 ms
+2026-12-10 13:19:22 INFO  [HTTP] GET /src/shared/characterCatalog.js 304 - - 2.880 ms
+2026-12-10 13:19:22 INFO  [HTTP] GET /src/utils/rarityCard.js 304 - - 3.438 ms
+2026-12-10 13:19:22 INFO  [HTTP] GET /src/utils/jellyBadge.js 304 - - 1.352 ms
+2026-12-10 13:19:22 INFO  [HTTP] GET /src/server/utils/ecoinManager.js 304 - - 1.436 ms
+2026-12-10 13:19:22 INFO  [HTTP] GET /src/scenes/components/FriendPanel.js 304 - - 1.664 ms
+2026-12-10 13:19:22 INFO  [HTTP] GET /src/utils/payosModal.js 304 - - 1.489 ms
+2026-12-10 13:19:22 INFO  [HTTP] GET /src/utils/supportModal.js 304 - - 1.369 ms
+2026-12-10 13:19:22 INFO  [HTTP] GET /src/utils/avatarBadge.js 304 - - 2.053 ms
+2026-12-10 13:19:22 INFO  [HTTP] GET /src/utils/profileCardView.js 304 - - 1.446 ms
+2026-12-10 13:19:22 INFO  [HTTP] GET /src/utils/vipBadge.js 304 - - 1.240 ms
+2026-12-10 13:19:22 INFO  [HTTP] GET /src/shared/vipTiers.js 304 - - 1.301 ms
+2026-12-10 13:19:22 INFO  [HTTP] GET /src/utils/rankingModal.js 304 - - 1.373 ms
+2026-12-10 13:19:22 INFO  [HTTP] GET /src/utils/labModals.js 304 - - 1.238 ms
+2026-12-10 13:19:22 INFO  [HTTP] GET /src/scenes/components/TarotModalSystem.js 304 - - 1.932 ms
+2026-12-10 13:19:22 INFO  [HTTP] GET /src/scenes/components/CharSkillWidget.js 304 - - 1.431 ms
+2026-12-10 13:19:22 INFO  [HTTP] GET /src/scenes/components/TarotUpgradeModal.js 200 - - 7.504 ms
+2026-12-10 13:19:22 INFO  [HTTP] GET /src/scenes/components/TarotButtonWidget.js 304 - - 1.159 ms
+2026-12-10 13:19:22 INFO  [HTTP] GET /src/scenes/components/CardSystem.js 304 - - 2.756 ms
+2026-12-10 13:19:22 INFO  [HTTP] GET /src/utils/boardDemoSandbox.js 304 - - 3.604 ms
+2026-12-10 13:19:22 INFO  [HTTP] GET /src/utils/matchChatBar.js 304 - - 1.293 ms
+2026-12-10 13:19:22 INFO  [HTTP] GET /src/utils/matchResultOverlay.js 304 - - 1.558 ms
+2026-12-10 13:19:22 INFO  [HTTP] GET /src/shared/audioCatalog.js 200 - - 5.281 ms
+2026-12-10 13:19:22 INFO  [HTTP] GET /src/utils/tarotCardVisuals.js 200 - - 6.999 ms
+2026-12-10 13:19:22 INFO  [HTTP] GET /src/utils/sharedModalTokens.js 200 - - 7.994 ms
+2026-12-10 13:19:23 INFO  [HTTP] GET /api/audio-config?t=1796883562984 200 - - 20.849 ms
+2026-12-10 13:19:23 INFO  [HTTP] GET /api/weather-config?t=1796883563384 200 83 - 2.755 ms
+2026-12-10 13:19:23 INFO  [HTTP] GET /auth/me 304 - - 10.962 ms
+2026-12-10 13:19:24 INFO  [HTTP] GET /api/assets/lobby-config?t=1796883563992 200 527 - 10.916 ms
+2026-12-10 13:19:24 INFO  [HTTP] GET /assets/audio/bgm/bgm_lobby.mp3?v=1 200 265690 - 18.796 ms
+2026-12-10 13:19:24 INFO  [HTTP] GET /assets/audio/bgm/bgm_lobby.mp3 200 265690 - 20.443 ms
+2026-12-10 13:19:24 INFO  [HTTP] GET /assets/audio/sfx/ui/sfx_ui_click.mp3?v=1 200 3959 - 6.639 ms
+2026-12-10 13:19:25 INFO  [HTTP] GET /api/assets/lobby-config?t=1796883565791 200 527 - 2.511 ms
+2026-12-10 13:19:25 INFO  [HTTP] GET /users/2/avatars 304 - - 7.838 ms
+2026-12-10 13:19:26 INFO  [HTTP] GET /api/dice-config?t=1796883566600 200 491 - 7.168 ms
+2026-12-10 13:19:26 INFO  [HTTP] GET /tarots 304 - - 11.404 ms
+2026-12-10 13:19:26 INFO  [HTTP] GET /users/2/tarots/upgrades 304 - - 12.453 ms
+2026-12-10 13:19:26 INFO  [HTTP] GET /users/2/tarots/active 304 - - 9.155 ms
+2026-12-10 13:19:39 INFO  [HTTP] GET /api/weather-config?t=1796883579300 200 83 - 4.516 ms
+2026-12-10 13:19:54 INFO  [HTTP] GET /api/weather-config?t=1796883594301 200 83 - 3.287 ms
+2026-12-10 13:20:09 INFO  [HTTP] GET /api/weather-config?t=1796883609309 200 83 - 1.657 ms
+2026-12-10 13:20:24 INFO  [HTTP] GET /api/weather-config?t=1796883624312 200 83 - 1.542 ms
+2026-12-10 13:20:39 INFO  [HTTP] GET /api/weather-config?t=1796883639305 200 83 - 2.727 ms
+2026-12-10 13:20:54 INFO  [HTTP] GET /api/weather-config?t=1796883654310 200 83 - 3.174 ms
+2026-12-10 13:21:54 INFO  [HTTP] GET /api/weather-config?t=1796883714308 200 83 - 3.611 ms
+2026-12-10 13:22:10 INFO  [HTTP] GET /api/weather-config?t=1796883730141 200 83 - 3.241 ms
+2026-12-10 13:22:24 INFO  [HTTP] GET /api/weather-config?t=1796883744313 200 83 - 2.426 ms
+2026-12-10 13:22:39 INFO  [HTTP] GET /api/weather-config?t=1796883759312 200 83 - 1.781 ms
+2026-12-10 13:22:54 INFO  [HTTP] GET /api/weather-config?t=1796883774311 200 83 - 2.828 ms
+2026-12-10 13:23:09 INFO  [HTTP] GET /api/weather-config?t=1796883789300 200 83 - 1.484 ms
+2026-12-10 13:23:54 INFO  [HTTP] GET /api/weather-config?t=1796883834302 200 83 - 2.683 ms
+2026-12-10 13:24:54 INFO  [HTTP] GET /api/weather-config?t=1796883894301 200 83 - 1.775 ms
+2026-12-10 13:25:54 INFO  [HTTP] GET /api/weather-config?t=1796883954300 200 83 - 3.506 ms
+2026-12-10 13:26:54 INFO  [HTTP] GET /api/weather-config?t=1796884014313 200 83 - 6.201 ms
+2026-12-10 13:27:54 INFO  [HTTP] GET /api/weather-config?t=1796884074304 200 83 - 2.024 ms
+2026-12-10 13:28:23 INFO  [HTTP] GET /api/weather-config?t=1796884103072 200 83 - 3.467 ms
+2026-12-10 13:28:39 INFO  [HTTP] GET /api/weather-config?t=1796884119307 200 83 - 2.003 ms
+2026-12-10 13:28:54 INFO  [HTTP] GET /api/weather-config?t=1796884134311 200 83 - 4.836 ms
+2026-12-10 13:29:09 INFO  [HTTP] GET /api/weather-config?t=1796884149302 200 83 - 2.914 ms
+2026-12-10 13:29:54 INFO  [HTTP] GET /api/weather-config?t=1796884194307 200 83 - 5.417 ms
+2026-12-10 13:30:54 INFO  [HTTP] GET /api/weather-config?t=1796884254308 200 83 - 9.759 ms
+2026-12-10 13:31:54 INFO  [HTTP] GET /api/weather-config?t=1796884314303 200 83 - 5.911 ms
+2026-12-10 13:32:54 INFO  [HTTP] GET /api/weather-config?t=1796884374309 200 83 - 3.923 ms
+2026-12-10 13:33:54 INFO  [HTTP] GET /api/weather-config?t=1796884434313 200 83 - 2.560 ms
+2026-12-10 13:34:26 INFO  [HTTP] GET /api/weather-config?t=1796884466894 200 83 - 3.617 ms
+2026-12-10 13:34:39 INFO  [HTTP] GET /api/weather-config?t=1796884479304 200 83 - 4.156 ms
+2026-12-10 13:34:54 INFO  [HTTP] GET /api/weather-config?t=1796884494299 200 83 - 1.879 ms
+2026-12-10 13:35:09 INFO  [HTTP] GET /api/weather-config?t=1796884509303 200 83 - 1.659 ms
+2026-12-10 13:35:24 INFO  [HTTP] GET /api/weather-config?t=1796884524303 200 83 - 2.522 ms
+2026-12-10 13:35:40 INFO  [HTTP] GET /api/weather-config?t=1796884540299 200 83 - 7.814 ms
+2026-12-10 13:35:54 INFO  [HTTP] GET /api/weather-config?t=1796884554301 200 83 - 7.196 ms
+2026-12-10 13:36:09 INFO  [HTTP] GET /api/weather-config?t=1796884569299 200 83 - 3.494 ms
+2026-12-10 13:36:24 INFO  [HTTP] GET /api/weather-config?t=1796884584306 200 83 - 4.397 ms
+2026-12-10 13:36:39 INFO  [HTTP] GET /api/weather-config?t=1796884599301 200 83 - 3.889 ms
+2026-12-10 13:36:54 INFO  [HTTP] GET /api/weather-config?t=1796884614307 200 83 - 3.029 ms
+2026-12-10 13:37:54 INFO  [HTTP] GET /api/weather-config?t=1796884674303 200 83 - 5.617 ms
+2026-12-10 13:38:54 INFO  [HTTP] GET /api/weather-config?t=1796884734359 200 83 - 5.668 ms
+2026-12-10 13:39:54 INFO  [HTTP] GET /api/weather-config?t=1796884794311 200 83 - 4.322 ms
+2026-12-10 13:40:28 INFO  [HTTP] GET /api/weather-config?t=1796884828123 200 83 - 5.813 ms
+2026-12-10 13:40:30 INFO  [HTTP] POST /users/2/tarots/active 200 77 - 17.732 ms
+2026-12-10 13:40:31 INFO  [HTTP] GET /assets/ui/shared/play.png 200 3059 - 8.916 ms
+2026-12-10 13:40:35 INFO  [HTTP] GET /api/assets/lobby-config?t=1796884835977 200 509 - 2.129 ms
+2026-12-10 13:40:36 INFO  [HTTP] GET /users/2/avatars 304 - - 6.314 ms
+2026-12-10 13:40:38 INFO  [HTTP] GET /api/weather-config?t=1796884838388 200 83 - 4.573 ms
+2026-12-10 13:40:42 INFO  [SOCKET] Client connected | {"sid":"veSV-0y2fk_xlPZOAAAD","uid":2}
+2026-12-10 13:40:42 INFO  [HTTP] GET /api/world-announcement 200 172 - 13.249 ms
+2026-12-10 13:40:43 INFO  [FRIEND] me=2 | online map size=1 | friends=Đức Phạm(1):offline
+2026-12-10 13:40:45 INFO  [HTTP] GET /api/assets/scene-config/lab?t=1796884845877 200 519 - 3.452 ms
+2026-12-10 13:40:45 INFO  [HTTP] GET /assets/characters/Wizard/PNG/wizard/1_IDLE_000.png 200 93889 - 7.119 ms
+2026-12-10 13:40:45 INFO  [HTTP] GET /assets/characters/Wizard/PNG/wizard/1_IDLE_004.png 200 105099 - 9.287 ms
+2026-12-10 13:40:45 INFO  [HTTP] GET /assets/characters/Wizard/PNG/wizard/1_IDLE_001.png 200 105253 - 9.283 ms
+2026-12-10 13:40:45 INFO  [HTTP] GET /assets/characters/Wizard/PNG/wizard/1_IDLE_002.png 200 104037 - 13.918 ms
+2026-12-10 13:40:45 INFO  [HTTP] GET /assets/characters/Wizard/PNG/wizard/1_IDLE_003.png 200 103987 - 15.852 ms
+2026-12-10 13:40:46 INFO  [SOCKET] Client connected | {"sid":"m0EIz7CcbhUbnJysAAAF","uid":2}
+2026-12-10 13:40:46 INFO  [LAB] Vũ môn joined lab_1 | {"spot":0,"members":1}
+2026-12-10 13:40:49 INFO  [HTTP] GET /api/lab/codex 200 - - 28.773 ms
+2026-12-10 13:40:53 INFO  [HTTP] GET /api/weather-config?t=1796884853386 200 83 - 2.361 ms
+2026-12-10 13:41:09 INFO  [HTTP] GET /api/weather-config?t=1796884869314 200 83 - 2.738 ms
+2026-12-10 13:41:23 INFO  [HTTP] GET /api/weather-config?t=1796884883391 200 83 - 1.607 ms
+2026-12-10 13:41:39 INFO  [HTTP] GET /api/weather-config?t=1796884899302 200 83 - 2.588 ms
+2026-12-10 13:41:54 INFO  [HTTP] GET /api/weather-config?t=1796884914338 200 83 - 9.982 ms
+2026-12-10 13:42:09 INFO  [HTTP] GET /api/weather-config?t=1796884929302 200 83 - 4.573 ms
+2026-12-10 13:42:24 INFO  [HTTP] GET /api/weather-config?t=1796884944305 200 83 - 3.037 ms
+2026-12-10 13:42:54 INFO  [HTTP] GET /api/weather-config?t=1796884974301 200 83 - 3.110 ms
+2026-12-10 13:43:54 INFO  [HTTP] GET /api/weather-config?t=1796885034313 200 83 - 4.006 ms
+2026-12-10 13:44:38 INFO  [HTTP] GET /api/weather-config?t=1796885078562 200 83 - 5.710 ms
+2026-12-10 13:45:12 INFO  [SOCKET] Client disconnected | {"sid":"veSV-0y2fk_xlPZOAAAD","uid":2}
+2026-12-10 13:45:16 INFO  [SOCKET] Client disconnected | {"sid":"m0EIz7CcbhUbnJysAAAF","uid":2}
+2026-12-10 13:45:16 INFO  [LAB] Room lab_1 closed (empty)
+2026-12-10 13:48:51 INFO  [HTTP] GET /api/weather-config?t=1796885331543 200 83 - 3.643 ms
+2026-12-10 13:48:52 INFO  [SOCKET] Client connected | {"sid":"-SLraJRoQ0vbmv-KAAAH","uid":2}
+2026-12-10 13:48:52 INFO  [SOCKET] Client connected | {"sid":"bKk70bUaQXgoaM2BAAAJ","uid":2}
+2026-12-10 13:48:53 INFO  [HTTP] GET /api/world-announcement 200 172 - 4.058 ms
+2026-12-10 13:48:54 INFO  [HTTP] GET /api/weather-config?t=1796885334307 200 83 - 2.451 ms
+2026-12-10 13:49:09 INFO  [HTTP] GET /api/weather-config?t=1796885349302 200 83 - 2.409 ms
+2026-12-10 13:49:24 INFO  [HTTP] GET /api/weather-config?t=1796885364313 200 83 - 2.651 ms
+2026-12-10 13:49:39 INFO  [HTTP] GET /api/weather-config?t=1796885379304 200 83 - 2.386 ms
