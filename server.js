@@ -43,6 +43,9 @@ import diceConfigService from "./src/server/services/diceConfig.service.js";
 import supportService from "./src/server/services/support.service.js";
 import rankingService from "./src/server/services/ranking.service.js";
 import labService from "./src/server/services/lab.service.js";
+import vipService from "./src/server/services/vip.service.js";
+import { createVipRouter } from "./src/server/routes/vip.routes.js";
+import { getVipPerks, applyShopVipDiscount, getVipTierByTopup } from "./src/shared/vipTiers.js";
 import systemConsoleService from "./src/server/services/systemConsole.service.js";
 import socketAuthMiddleware from "./src/server/middleware/auth.socket.js";
 
@@ -480,43 +483,51 @@ async function applyTarotEffect(gs, cur, tarotDef, payload = {}) {
  
     // ═══════════════════════════════════════════════════════════════════════
     //  3. NHẬN TRỢ GIÚP — steal_cash_percent
-    //     Pending: kích hoạt sau khi tung xúc xắc xong (ngay khi ROLLING)
-    //     1vs1: lấy 20% tiền 1 người; team: lấy 20% tiền cả 2 đối thủ
+    //     Chọn 1 đối thủ mục tiêu để lấy 20% vàng hiện có
+    //     Nếu solo (chỉ có 1 đối thủ) thì lấy thẳng không cần chọn
     // ═══════════════════════════════════════════════════════════════════════
     case 'steal_cash_percent': {
-      const percent  = Number(tarotDef.effect_params?.percent ?? 20);
+      const percent  = Number(tarotDef.effect_params?.percent ?? tarotDef.effect_value ?? 20);
       const enemyIds = getEnemyIds();
       if (!enemyIds.length) return false;
 
-      let totalStolen = 0;
-      const breakdown = [];
+      let chosenUid = null;
+      if (enemyIds.length === 1) {
+        chosenUid = enemyIds[0];
+      } else if (payload.target_user_id != null && enemyIds.some(uid => Number(uid) === Number(payload.target_user_id))) {
+        chosenUid = Number(payload.target_user_id);
+      } else {
+        chosenUid = enemyIds[0];
+      }
 
-      enemyIds.forEach(uid => {
-        const target = gs.players.find(p => Number(p.user_id) === Number(uid));
-        if (!target || (target.cash || 0) <= 0) return;
-        const amount = Math.floor(target.cash * percent / 100);
-        if (amount <= 0) return;
-        target.cash -= amount;
-        cur.cash    += amount;
-        totalStolen += amount;
-        breakdown.push({ from_user_id: uid, from_name: target.name, amount });
-      });
+      const target = gs.players.find(p => Number(p.user_id) === Number(chosenUid));
+      if (!target || (target.cash || 0) <= 0) return false;
 
-      if (totalStolen <= 0) return false;
+      const amount = Math.floor(target.cash * percent / 100);
+      if (amount <= 0) return false;
+
+      target.cash -= amount;
+      cur.cash    += amount;
+      const totalStolen = amount;
+      const breakdown = [{ from_user_id: target.user_id, from_name: target.name, amount }];
 
       io.to(`game_${room_id}`).emit('game:steal_effect', {
-        user_id:   cur.user_id,
-        name:      cur.name,
-        total:     totalStolen,
+        user_id:        cur.user_id,
+        name:           cur.name,
+        target_user_id: target.user_id,
+        target_name:    target.name,
+        total:          totalStolen,
         breakdown,
         percent
       });
 
       io.to(`game_${room_id}`).emit('game:skill_event', {
-        type:    'steal_cash_percent_done',
-        user_id: cur.user_id,
-        name:    cur.name,
-        total:   totalStolen,
+        type:           'steal_cash_percent_done',
+        user_id:        cur.user_id,
+        name:           cur.name,
+        target_user_id: target.user_id,
+        target_name:    target.name,
+        total:          totalStolen,
         percent
       });
 
@@ -719,10 +730,11 @@ async function applyTarotEffect(gs, cur, tarotDef, payload = {}) {
  
     // ═══════════════════════════════════════════════════════════════════════
     //  9. TÀI PHÚ — bonus_starting_cash_percent
-    //     Nhận ngay X% tiền khởi đầu (bet_ecoin * 20) từ hệ thống
+    //     Kích hoạt để nhận ngay 30% lượng vàng khởi đầu (bet_ecoin * 20)
+    //     từ hệ thống — mức cố định theo bàn, không trừ tiền đối thủ
     // ═══════════════════════════════════════════════════════════════════════
     case 'bonus_starting_cash_percent': {
-      const percent      = Number(tarotDef.effect_params?.percent ?? 30);
+      const percent      = Number(tarotDef.effect_params?.percent ?? tarotDef.effect_value ?? 30);
       const startingCash = (gs.bet_ecoin || 5000) * 20;
       const bonus        = Math.floor(startingCash * percent / 100);
       if (bonus <= 0) return false;
@@ -1652,17 +1664,40 @@ async function handleGameOver(room_id, gs, allPlayerIds) {
   const totalWinAmount = bet * loserIds.length;
   const amountPerWinner = isTeam ? Math.floor(totalWinAmount / winnerIds.length) : totalWinAmount;
 
-  // ── 1. Cập nhật ecoin trong DB ──────────────────────────────────
+  // Lấy VIP tier của toàn bộ người chơi trong trận để tính ưu ái thưởng Ecoin & EXP
+  const vipTierMap = new Map();
   try {
-    // Chia đều tiền thắng cho team (hoặc 1 người nếu solo)
+    const uidList = [...new Set([...winnerIds, ...loserIds].map(Number))].filter((id) => id > 0);
+    if (uidList.length > 0) {
+      const [vRows] = await db.query(
+        `SELECT id, vip_tier, COALESCE(total_topup_vnd, 0) AS total_topup_vnd FROM users WHERE id IN (${uidList.map(() => "?").join(",")})`,
+        uidList
+      );
+      for (const r of vRows || []) {
+        vipTierMap.set(Number(r.id), r.vip_tier || getVipTierByTopup(r.total_topup_vnd) || null);
+      }
+    }
+  } catch {}
+
+  const ecoinDeltaByUser = new Map();
+  const expGainByUser = new Map();
+
+  // ── 1. Cập nhật ecoin trong DB (áp dụng +% thưởng thắng trận theo cấp VIP) ──
+  try {
     for (const winnerId of winnerIds) {
-      if (amountPerWinner > 0) {
-        await db.query("UPDATE users SET ecoin = ecoin + ? WHERE id = ?", [amountPerWinner, winnerId]);
+      const perks = getVipPerks(vipTierMap.get(Number(winnerId)));
+      const finalWin = amountPerWinner > 0
+        ? Math.round(amountPerWinner * (1 + (perks.ecoin_win_bonus_pct || 0) / 100))
+        : 0;
+      ecoinDeltaByUser.set(Number(winnerId), finalWin);
+      if (finalWin > 0) {
+        await db.query("UPDATE users SET ecoin = ecoin + ? WHERE id = ?", [finalWin, winnerId]);
       }
     }
 
     // Trừ tiền thua
     for (const loserId of loserIds) {
+      ecoinDeltaByUser.set(Number(loserId), -bet);
       if (bet > 0) {
         await db.query(
           "UPDATE users SET ecoin = GREATEST(0, ecoin - ?) WHERE id = ?",
@@ -1670,31 +1705,46 @@ async function handleGameOver(room_id, gs, allPlayerIds) {
         );
       }
     }
-    
+
     console.log(`🏆 Game over room ${room_id}:`);
-    console.log(`   ${isTeam ? 'Team' : 'Winner'}: ${winnerNames.join(', ')} (+${amountPerWinner} each)`);
+    console.log(`   ${isTeam ? 'Team' : 'Winner'}: ${winnerNames.join(', ')} (+${amountPerWinner} base each)`);
     console.log(`   Losers: [${loserIds}] (-${bet} each)`);
   } catch (err) {
     console.error("handleGameOver DB (ecoin) error:", err);
   }
 
-  // ── 1b. Cập nhật total_games / total_wins nếu cột tồn tại ────────
+  // ── 1b. Cập nhật total_games / total_wins / exp (cả Thắng & Thua + thưởng % EXP theo VIP) ──
+  const baseWinExp  = Math.min(60, 35 + Math.floor(bet / 25000) * 5);
+  const baseLoseExp = Math.min(18, 10 + Math.floor(bet / 50000) * 2);
   try {
-    // Update stats cho tất cả winners
     for (const winnerId of winnerIds) {
+      const perks = getVipPerks(vipTierMap.get(Number(winnerId)));
+      const finalExp = Math.round(baseWinExp * (1 + (perks.exp_bonus_pct || 0) / 100));
+      expGainByUser.set(Number(winnerId), finalExp);
       await db.query(
-        "UPDATE users SET total_games = total_games + 1, total_wins = total_wins + 1 WHERE id = ?",
-        [winnerId]
+        "UPDATE users SET total_games = total_games + 1, total_wins = total_wins + 1, exp = COALESCE(exp, 0) + ? WHERE id = ?",
+        [finalExp, winnerId]
       );
     }
-    // Update stats cho losers
     for (const loserId of loserIds) {
-      await db.query("UPDATE users SET total_games = total_games + 1 WHERE id = ?", [loserId]);
+      const perks = getVipPerks(vipTierMap.get(Number(loserId)));
+      const finalExp = Math.round(baseLoseExp * (1 + (perks.exp_bonus_pct || 0) / 100));
+      expGainByUser.set(Number(loserId), finalExp);
+      await db.query(
+        "UPDATE users SET total_games = total_games + 1, exp = COALESCE(exp, 0) + ? WHERE id = ?",
+        [finalExp, loserId]
+      );
     }
   } catch (err) {
-    // Bỏ qua nếu cột chưa tồn tại
     if (!err.message?.includes("Unknown column")) {
-      console.error("handleGameOver DB (total_games) error:", err);
+      console.error("handleGameOver DB (total_games/exp) error:", err);
+    } else {
+      for (const winnerId of winnerIds) {
+        await db.query("UPDATE users SET total_games = total_games + 1, total_wins = total_wins + 1 WHERE id = ?", [winnerId]).catch(() => {});
+      }
+      for (const loserId of loserIds) {
+        await db.query("UPDATE users SET total_games = total_games + 1 WHERE id = ?", [loserId]).catch(() => {});
+      }
     }
   }
 
@@ -1743,14 +1793,21 @@ async function handleGameOver(room_id, gs, allPlayerIds) {
   const playersSummary = (gs.players || []).map((pl) => {
     const uid = Number(pl.user_id);
     const isWin = winnerIds.map(Number).includes(uid);
+    const vTier = vipTierMap.get(uid) || null;
+    const vPerks = getVipPerks(vTier);
+    const expGain = expGainByUser.has(uid) ? expGainByUser.get(uid) : (isWin ? baseWinExp : baseLoseExp);
+    const ecoinDelta = ecoinDeltaByUser.has(uid) ? ecoinDeltaByUser.get(uid) : (isWin ? amountPerWinner : -bet);
     return {
       user_id: uid,
       name: pl.name || `Player ${uid}`,
       active_avatar_id: Number(pl.active_avatar_id || 1),
+      vip_tier: vTier,
+      chest_picks: vPerks.chest_picks || 1,
       is_winner: isWin,
-      ecoin_delta: isWin ? amountPerWinner : -bet,
+      ecoin_delta: ecoinDelta,
       stars: isWin ? Math.max(20, Math.round(bet / 250)) : Math.max(5, Math.round(bet / 500)),
-      cups: isWin ? 20 : 0,
+      exp_gained: expGain,
+      cups: expGain,
     };
   });
 
@@ -1760,7 +1817,8 @@ async function handleGameOver(room_id, gs, allPlayerIds) {
     bet,
     winnerIds: winnerIds.map(Number),
     participantIds: allParticipantIds,
-    claimedBy: new Set(),
+    vipTiersByUser: Object.fromEntries(vipTierMap),
+    userStates: new Map(),
     createdAt: Date.now(),
   });
   // Dọn các phiên cũ quá 15 phút
@@ -2001,6 +2059,9 @@ function buildPlayerList(sockets, host_user_id) {
     slot_index: typeof s.slot_index === "number" ? s.slot_index : 0,
     active_bg_id: s.active_bg_id || null,
     active_bg_path: s.active_bg_path || null,
+    elo: Number(s.player_elo || 1000),
+    exp: Number(s.player_exp || 0),
+    vip_tier: s.player_vip_tier || null,
   }));
 }
 
@@ -2228,6 +2289,9 @@ io.on("connection", (socket) => {
       socket.emit("room:player:profile:result", {
         user_id:          Number(target_id),
         name:             user.name || user.username || "Player",
+        username:         user.username || "",
+        elo:              Number(user.elo || 1000),
+        created_at:       user.createAt || user.created_at || user.createdAt || null,
         active_avatar_id: Number(user.active_avatar_id || 1),
         character_name:   ac?.name || ac?.character_name || "Unknown",
         skin_id:          ac?.active_skin_number || 1,
@@ -2374,7 +2438,13 @@ io.on("connection", (socket) => {
 
       const isHost = room.host_user_id === user_id;
       const mySlot = findFreeSlot(before);
+      const myElo  = Number(user.elo || 1000);
+      const myExp  = Number(user.exp || 0);
+      const myVipTier = user.vip_tier || getVipTierByTopup(user.total_topup_vnd) || null;
       socket.player_name = user.name || user.username || "Player";
+      socket.player_elo  = myElo;
+      socket.player_exp  = myExp;
+      socket.player_vip_tier = myVipTier;
       socket.character_name = characterName; socket.skin_id = skinId;
       socket.active_bg_id = activeBgId; socket.active_bg_path = activeBgPath;
       socket.is_ready = false; socket.slot_index = mySlot; socket.current_room_id = room_id;
@@ -2385,13 +2455,13 @@ io.on("connection", (socket) => {
         ...buildPlayerList(before, room.host_user_id),
         { socket_id: socket.id, user_id, name: socket.player_name, character_name: characterName,
           skin_id: skinId, is_host: isHost, is_ready: false, slot_index: mySlot,
-          active_bg_id: activeBgId, active_bg_path: activeBgPath }
+          active_bg_id: activeBgId, active_bg_path: activeBgPath, elo: myElo, exp: myExp, vip_tier: myVipTier }
       ];
       socket.emit("room:players", { players: allPlayers, room });
       socket.to(`room_${room_id}`).emit("room:player_joined", {
         socket_id: socket.id, user_id, name: socket.player_name,
         character_name: characterName, skin_id: skinId, is_host: isHost, is_ready: false, slot_index: mySlot,
-        active_bg_id: activeBgId, active_bg_path: activeBgPath,
+        active_bg_id: activeBgId, active_bg_path: activeBgPath, elo: myElo, exp: myExp, vip_tier: myVipTier,
       });
     } catch (err) { console.error("room:join error:", err); }
   });
@@ -2401,6 +2471,29 @@ io.on("connection", (socket) => {
     socket.is_ready = data.is_ready;
     io.to(`room_${room_id}`).emit("room:player_ready", { socket_id: socket.id, user_id: socket.user_id, is_ready: data.is_ready });
     await checkAllReady(room_id);
+  });
+
+  socket.on("room:kick", async ({ target_user_id } = {}) => {
+    const room_id = socket.current_room_id;
+    if (!room_id || !target_user_id) return;
+    try {
+      const room = await roomRepo.getRoomById(room_id);
+      if (!room || Number(room.host_user_id) !== Number(socket.user_id)) return;
+      if (Number(target_user_id) === Number(socket.user_id)) return;
+      const sockets = await io.in(`room_${room_id}`).fetchSockets();
+      const targetSock = sockets.find(s => Number(s.user_id) === Number(target_user_id));
+      if (!targetSock) return;
+      targetSock.leave(`room_${room_id}`);
+      targetSock.current_room_id = null;
+      targetSock.is_ready = false;
+      targetSock.emit("room:kicked", { room_id, message: "Bạn đã bị chủ phòng mời ra khỏi phòng." });
+      const remain = sockets.filter(s => s.id !== targetSock.id);
+      await roomRepo.updateCurrentPlayers(room_id, remain.length);
+      io.to(`room_${room_id}`).emit("room:player_left", { socket_id: targetSock.id, user_id: targetSock.user_id });
+      await checkAllReady(room_id);
+    } catch (err) {
+      console.error("room:kick error:", err);
+    }
   });
 
   socket.on("room:swap_slot", async (data) => {
@@ -4911,6 +5004,7 @@ function requireAdminIpAllowlist(req, res, next) {
   return res.status(404).type("text/plain").send(`Cannot ${req.method} ${req.path}`);
 }
 
+app.use("/api/vip", createVipRouter());
 app.use("/api/admin", requireAdminIpAllowlist, createAdminRouter({ io, gameStates, onlineUserSockets, clearRoomBotTimers }));
 app.get(ADMIN_SECRET_PATH, requireAdminIpAllowlist, (req, res) => {
   res.setHeader("X-Robots-Tag", "noindex, nofollow");
@@ -4963,6 +5057,7 @@ server.listen(3000, "0.0.0.0", async () => {
     supportService.ensureSupportSchema(),
     rankingService.ensureRankingSchema(),
     labService.ensureLabSchema(),
+    vipService.ensureVipSchema(),
   ]);
 
   // ── Dọn dẹp các phòng bị kẹt khi server restart ──────────────
@@ -5078,34 +5173,105 @@ app.post("/api/match/claim-chest", async (req, res) => {
     if (!sess.participantIds.includes(userId)) {
       return res.status(403).json({ success: false, message: "Bạn không thuộc trận đấu này" });
     }
-    if (sess.claimedBy.has(userId)) {
-      return res.json({ success: false, message: "Bạn đã mở rương cho trận này rồi" });
+
+    if (!sess.userStates) sess.userStates = new Map();
+    let uState = sess.userStates.get(userId);
+
+    const vipTier = sess.vipTiersByUser?.[userId] ?? await vipService.getUserVipTier(userId).catch(() => null);
+    const perks = getVipPerks(vipTier);
+    const maxPicks = Math.max(1, Math.min(2, Number(perks.chest_picks || 1)));
+
+    if (!uState) {
+      const isWinner = sess.winnerIds.includes(userId);
+      const bet = Math.max(1000, Number(sess.bet) || 5000);
+      const mult = Number(perks.chest_reward_mult || 1.0);
+      const dBoost = perks.chest_tier === "boost_potion_2" ? 1.2 : 1.0;
+
+      const winEcoin = Math.max(1000, Math.round(bet * 0.4 * dBoost * mult));
+      const winEcoinSmall = Math.max(600, Math.round(bet * 0.25 * mult));
+      const loseEcoin = Math.max(250, Math.round(bet * 0.1 * dBoost * mult));
+      const loseEcoinSmall = Math.max(150, Math.round(bet * 0.06 * mult));
+      const potionAmt = mult >= 1.5 ? 2 : 1;
+
+      const fmtEcoin = (v) => `+${v.toLocaleString("vi-VN")} Ecoin`;
+      const fmtPotion = (v) => `+${v} Lọ Nâng Thẻ`;
+
+      let pool;
+      if (perks.chest_no_empty) {
+        // Từ cấp C trở lên: không có ô trống ("Chúc may mắn!")
+        pool = isWinner
+          ? [
+              { type: "potion", amount: potionAmt, label: fmtPotion(potionAmt) },
+              { type: "ecoin",  amount: winEcoin,  label: fmtEcoin(winEcoin) },
+              { type: "ecoin",  amount: winEcoinSmall, label: fmtEcoin(winEcoinSmall) },
+            ]
+          : [
+              { type: "potion", amount: 1, label: fmtPotion(1) },
+              { type: "ecoin",  amount: loseEcoin, label: fmtEcoin(loseEcoin) },
+              { type: "ecoin",  amount: loseEcoinSmall, label: fmtEcoin(loseEcoinSmall) },
+            ];
+      } else if (perks.chest_tier === "boost_potion_2") {
+        // Cấp D: tăng tỷ lệ ra Lọ & Ecoin lớn
+        pool = isWinner
+          ? [
+              { type: "potion", amount: 1, label: fmtPotion(1) },
+              { type: "potion", amount: 1, label: fmtPotion(1) },
+              { type: "ecoin",  amount: winEcoin, label: fmtEcoin(winEcoin) },
+            ]
+          : [
+              { type: "potion", amount: 1, label: fmtPotion(1) },
+              { type: "ecoin",  amount: loseEcoin, label: fmtEcoin(loseEcoin) },
+              { type: "luck",   amount: 0, label: "Chúc may mắn!" },
+            ];
+      } else if (perks.chest_tier === "boost_potion_1") {
+        // Cấp E: tăng nhẹ tỷ lệ ra Lọ
+        pool = isWinner
+          ? [
+              { type: "potion", amount: 1, label: fmtPotion(1) },
+              { type: "ecoin",  amount: winEcoin, label: fmtEcoin(winEcoin) },
+              Math.random() < 0.45
+                ? { type: "potion", amount: 1, label: fmtPotion(1) }
+                : { type: "luck",   amount: 0, label: "Chúc may mắn!" },
+            ]
+          : [
+              { type: "ecoin",  amount: loseEcoin, label: fmtEcoin(loseEcoin) },
+              Math.random() < 0.4
+                ? { type: "potion", amount: 1, label: fmtPotion(1) }
+                : { type: "luck",   amount: 0, label: "Chúc may mắn!" },
+              { type: "luck",   amount: 0, label: "Chúc may mắn!" },
+            ];
+      } else {
+        // Chuẩn (chưa có VIP hoặc cấp F)
+        pool = isWinner
+          ? [
+              { type: "potion", amount: 1, label: fmtPotion(1) },
+              { type: "ecoin",  amount: winEcoin, label: fmtEcoin(winEcoin) },
+              { type: "luck",   amount: 0, label: "Chúc may mắn!" },
+            ]
+          : [
+              { type: "ecoin",  amount: loseEcoin, label: fmtEcoin(loseEcoin) },
+              { type: "luck",   amount: 0, label: "Chúc may mắn!" },
+              { type: "luck",   amount: 0, label: "Chúc may mắn!" },
+            ];
+      }
+
+      for (let i = pool.length - 1; i > 0; i--) {
+        const j = Math.floor(Math.random() * (i + 1));
+        [pool[i], pool[j]] = [pool[j], pool[i]];
+      }
+      uState = { pool, picks: [], maxPicks };
+      sess.userStates.set(userId, uState);
     }
-    sess.claimedBy.add(userId);
 
-    const isWinner = sess.winnerIds.includes(userId);
-    const bet = Math.max(1000, Number(sess.bet) || 5000);
-
-    // Người thắng có quà giá trị cao hơn người thua
-    const pool = isWinner
-      ? [
-          { type: "potion", amount: 1, label: "+1 Lọ Nâng Thẻ" },
-          { type: "ecoin",  amount: Math.max(1000, Math.round(bet * 0.4)), label: `+${Math.max(1000, Math.round(bet * 0.4)).toLocaleString("vi-VN")} Ecoin` },
-          { type: "luck",   amount: 0, label: "Chúc may mắn!" },
-        ]
-      : [
-          { type: "ecoin",  amount: Math.max(250, Math.round(bet * 0.1)), label: `+${Math.max(250, Math.round(bet * 0.1)).toLocaleString("vi-VN")} Ecoin` },
-          { type: "luck",   amount: 0, label: "Chúc may mắn!" },
-          { type: "luck",   amount: 0, label: "Chúc may mắn!" },
-        ];
-
-    // Trộn ngẫu nhiên 3 rương
-    for (let i = pool.length - 1; i > 0; i--) {
-      const j = Math.floor(Math.random() * (i + 1));
-      [pool[i], pool[j]] = [pool[j], pool[i]];
+    if (uState.picks.includes(chestIndex)) {
+      return res.json({ success: false, message: "Rương này đã được mở rồi" });
     }
+    if (uState.picks.length >= uState.maxPicks) {
+      return res.json({ success: false, message: "Bạn đã hết lượt mở rương cho trận này" });
+    }
+    uState.picks.push(chestIndex);
 
-    const picked = pool[chestIndex];
+    const picked = uState.pool[chestIndex];
     let ecoinAfter = null;
 
     if (picked.type === "ecoin" && picked.amount > 0) {
@@ -5121,11 +5287,17 @@ app.post("/api/match/claim-chest", async (req, res) => {
       );
     }
 
+    const picksRemaining = Math.max(0, uState.maxPicks - uState.picks.length);
+
     return res.json({
       success: true,
       picked_index: chestIndex,
+      picked_indices: [...uState.picks],
+      max_picks: uState.maxPicks,
+      picks_remaining: picksRemaining,
+      vip_tier: vipTier,
       reward: picked,
-      all_chests: pool,
+      all_chests: picksRemaining === 0 ? uState.pool : null,
       ecoin_after: ecoinAfter,
     });
   } catch (err) {
@@ -5181,17 +5353,23 @@ app.get("/users/:userId/tarots/upgrades", async (req, res) => {
       "SELECT charges FROM user_lab_buffs WHERE user_id = ? AND buff_key = 'tarot_luck' LIMIT 1",
       [uid]
     ).catch(() => [[{ charges: 0 }]]);
+    const vipTier = await vipService.getUserVipTier(uid).catch(() => null);
+    const vipPerks = getVipPerks(vipTier);
+    const discFactor = (100 - (vipPerks.upgrade_cost_discount_pct || 0)) / 100;
     res.json({
       success: true,
       ecoin: data.ecoin,
       books: Number(bookRow?.charges || 0),
       levels: data.levels,
       pity: data.pity,
+      vip_tier: vipTier,
       config: {
-        base_rate: TAROT_BASE_RATE,
-        ecoin_max_rate: TAROT_ECOIN_MAX_RATE,
-        base_cost: TAROT_UPGRADE_BASE_COST,
-        high_ecoin_cost: TAROT_HIGH_ECOIN_COST,
+        base_rate: TAROT_BASE_RATE + (vipPerks.upgrade_rate_bonus_pct || 0),
+        ecoin_max_rate: Math.min(100, TAROT_ECOIN_MAX_RATE + (vipPerks.upgrade_rate_bonus_pct || 0)),
+        base_cost: Math.round(TAROT_UPGRADE_BASE_COST * discFactor),
+        high_ecoin_cost: Math.round(TAROT_HIGH_ECOIN_COST * discFactor),
+        vip_rate_bonus: vipPerks.upgrade_rate_bonus_pct || 0,
+        vip_cost_discount_pct: vipPerks.upgrade_cost_discount_pct || 0,
         pity_step: TAROT_PITY_STEP,
         book_bonus: TAROT_BOOK_BONUS,
         tiers: TAROT_LUCK_TIERS,
@@ -5231,7 +5409,11 @@ app.post("/users/:userId/tarots/upgrade", async (req, res) => {
     ).catch(() => [[{ charges: 0 }]]);
     const currentBooks = Number(bookRow?.charges || 0);
 
-    const cost = highEcoinBoost ? TAROT_HIGH_ECOIN_COST : TAROT_UPGRADE_BASE_COST;
+    const vipTier = await vipService.getUserVipTier(userId).catch(() => null);
+    const vipPerks = getVipPerks(vipTier);
+    const costDiscFactor = (100 - (vipPerks.upgrade_cost_discount_pct || 0)) / 100;
+    const rawCost = highEcoinBoost ? TAROT_HIGH_ECOIN_COST : TAROT_UPGRADE_BASE_COST;
+    const cost = Math.max(0, Math.round(rawCost * costDiscFactor));
     const booksToUse = highEcoinBoost ? 0 : booksRequested;
 
     if (booksToUse > currentBooks) {
@@ -5249,11 +5431,10 @@ app.post("/users/:userId/tarots/upgrade", async (req, res) => {
     }
 
     const pity = Number(data.pity[tarotId]) || 0;
-    // Quy tắc cân bằng: dùng Ecoin thuần chỉ đạt 5% -> tối đa 50%; muốn vượt >50% lên 100% bắt buộc dùng Sách Cổ!
     const ecoinPart = highEcoinBoost
       ? TAROT_ECOIN_MAX_RATE
       : Math.max(5, Math.min(TAROT_ECOIN_MAX_RATE, TAROT_BASE_RATE + pity));
-    const chance = Math.min(100, ecoinPart + booksToUse * TAROT_BOOK_BONUS);
+    const chance = Math.min(100, ecoinPart + (vipPerks.upgrade_rate_bonus_pct || 0) + booksToUse * TAROT_BOOK_BONUS);
 
     const roll = Math.random() * 100;
     const success = roll < chance;
@@ -5448,13 +5629,15 @@ app.get("/users/:userId/stats", async (req, res) => {
       `SELECT COUNT(*) as wins FROM game_results WHERE winner_id = ?`,
       [uid]
     );
-    // Lấy ngày tham gia từ bảng users
+    // Lấy ngày tham gia & username từ bảng users
     let joinDate = null;
+    let userRow = null;
     try {
-      const [[userRow]] = await db.query(
+      const [[row]] = await db.query(
         `SELECT * FROM users WHERE id = ? LIMIT 1`,
         [uid]
       );
+      userRow = row || null;
       if (userRow) {
         // Thử các tên cột phổ biến (DB dùng "createAt" camelCase)
         joinDate = userRow.createAt    || userRow.created_at || userRow.createdAt
@@ -5468,6 +5651,12 @@ app.get("/users/:userId/stats", async (req, res) => {
       total_games: Number(total || 0),
       total_wins:  Number(wins  || 0),
       created_at:  joinDate || null,
+      username:    userRow?.username || "",
+      name:        userRow?.name || "",
+      elo:         Number(userRow?.elo || 1000),
+      exp:         Number(userRow?.exp || 0),
+      vip_tier:    userRow?.vip_tier || getVipTierByTopup(userRow?.total_topup_vnd) || null,
+      total_topup_vnd: Number(userRow?.total_topup_vnd || 0),
     });
   } catch (err) {
     console.error("GET /users/:userId/stats error:", err);
@@ -5521,18 +5710,56 @@ app.get("/users/:userId/history", async (req, res) => {
     }).length;
     const wins = allRows.filter(r => Number(r.winner_id) === uid).length;
 
+    // Lấy thông tin tất cả người chơi tham gia các trận hiển thị (1 query duy nhất)
+    const parsedIdsPerRow = rows.map(r => {
+      try {
+        const raw = typeof r.all_player_ids === "string" ? JSON.parse(r.all_player_ids) : r.all_player_ids;
+        return Array.isArray(raw) ? raw.map(Number).filter(n => !Number.isNaN(n)) : [];
+      } catch (e) {
+        return [];
+      }
+    });
+    const uniquePlayerIds = [...new Set(parsedIdsPerRow.flat().filter(id => id > 0))];
+    const userMap = new Map();
+    if (uniquePlayerIds.length > 0) {
+      try {
+        const [uRows] = await db.query(
+          `SELECT id, name, username, active_avatar_id FROM users WHERE id IN (?)`,
+          [uniquePlayerIds]
+        );
+        uRows.forEach(u => userMap.set(Number(u.id), u));
+      } catch (e) {
+        console.warn("History users lookup warning:", e.message);
+      }
+    }
+
     res.json({
       success: true,
-      history: rows.map(r => ({
-        id:          r.id,
-        room_id:     r.room_id,
-        match_mode:  r.match_mode,
-        bet_ecoin:   Number(r.bet_ecoin),
-        winner_id:   Number(r.winner_id),
-        winner_name: r.winner_name,
-        win_amount:  Number(r.win_amount),
-        played_at:   r.played_at,
-      })),
+      history: rows.map((r, idx) => {
+        const pIds = parsedIdsPerRow[idx];
+        const players = pIds.map(pid => {
+          const u = userMap.get(pid);
+          const isWinner = Number(r.winner_id) === pid;
+          return {
+            id:               pid,
+            name:             u?.name || u?.username || (isWinner && r.winner_name ? r.winner_name : `Người chơi #${pid}`),
+            username:         u?.username || "",
+            active_avatar_id: Number(u?.active_avatar_id || 1),
+            is_winner:        isWinner,
+          };
+        });
+        return {
+          id:          r.id,
+          room_id:     r.room_id,
+          match_mode:  r.match_mode,
+          bet_ecoin:   Number(r.bet_ecoin),
+          winner_id:   Number(r.winner_id),
+          winner_name: r.winner_name,
+          win_amount:  Number(r.win_amount),
+          played_at:   r.played_at,
+          players,
+        };
+      }),
       total,
       wins,
     });
@@ -5574,14 +5801,17 @@ app.post("/shop/buy-character", async (req, res) => {
       return res.json({ success: false, message: "Bạn đã sở hữu nhân vật này rồi!" });
     }
 
-    // 2) Lấy giá từ DB
+    // 2) Lấy giá từ DB + áp dụng giảm giá VIP phía Server
     const [charRows] = await db.query("SELECT price FROM characters WHERE id = ?", [charId]);
     if (!charRows[0]) return res.json({ success: false, message: "Nhân vật không tồn tại" });
-    const price = Number(charRows[0].price ?? 0);
+    const rawPrice = Number(charRows[0].price ?? 0);
 
     // 3) Kiểm tra ecoin
-    const [userRows] = await db.query("SELECT ecoin FROM users WHERE id = ?", [userId]);
+    const [userRows] = await db.query("SELECT ecoin, vip_tier, COALESCE(total_topup_vnd, 0) AS total_topup_vnd FROM users WHERE id = ?", [userId]);
     if (!userRows[0]) return res.json({ success: false, message: "User không tồn tại" });
+    const vipTier = userRows[0].vip_tier || getVipTierByTopup(userRows[0].total_topup_vnd) || null;
+    const disc = applyShopVipDiscount(rawPrice, vipTier);
+    const price = disc.final_price;
 
     const currentEcoin = Number(userRows[0].ecoin || 0);
     if (currentEcoin < price) {
@@ -5678,11 +5908,13 @@ app.post("/shop/buy-skin", async (req, res) => {
       return res.json({ success: false, message: "Bạn cần sở hữu nhân vật trước khi mua trang phục!" });
     }
 
-    // 4) Lấy giá từ DB
-    const price = Number(skinRows[0].price ?? 0);
+    // 4) Lấy giá từ DB + áp dụng giảm giá VIP phía Server
+    const rawPrice = Number(skinRows[0].price ?? 0);
 
     // 5) Kiểm tra ecoin
-    const [userRows] = await db.query("SELECT ecoin FROM users WHERE id = ?", [userId]);
+    const [userRows] = await db.query("SELECT ecoin, vip_tier, COALESCE(total_topup_vnd, 0) AS total_topup_vnd FROM users WHERE id = ?", [userId]);
+    const vipTier = userRows[0]?.vip_tier || getVipTierByTopup(userRows[0]?.total_topup_vnd) || null;
+    const price = applyShopVipDiscount(rawPrice, vipTier).final_price;
     const currentEcoin = Number(userRows[0]?.ecoin || 0);
     if (currentEcoin < price) {
       return res.json({
@@ -5783,13 +6015,15 @@ app.post("/shop/buy-background", async (req, res) => {
     const [owned] = await db.query("SELECT * FROM user_backgrounds WHERE user_id = ? AND background_id = ?", [userId, bgId]);
     if (owned.length > 0) return res.json({ success: false, message: "Bạn đã sở hữu phông nền này rồi!" });
 
-    // Lấy thông tin phông nền
+    // Lấy thông tin phông nền + áp dụng giảm giá VIP phía Server
     const [bg] = await db.query("SELECT price_ecoin FROM backgrounds WHERE id = ?", [bgId]);
     if (!bg[0]) return res.json({ success: false, message: "Phông nền không tồn tại" });
-    const price = Number(bg[0].price_ecoin || 0);
+    const rawPrice = Number(bg[0].price_ecoin || 0);
 
     // Kiểm tra ecoin
-    const [userRows] = await db.query("SELECT ecoin FROM users WHERE id = ?", [userId]);
+    const [userRows] = await db.query("SELECT ecoin, vip_tier, COALESCE(total_topup_vnd, 0) AS total_topup_vnd FROM users WHERE id = ?", [userId]);
+    const vipTier = userRows[0]?.vip_tier || getVipTierByTopup(userRows[0]?.total_topup_vnd) || null;
+    const price = applyShopVipDiscount(rawPrice, vipTier).final_price;
     const currentEcoin = Number(userRows[0]?.ecoin || 0);
     if (currentEcoin < price) {
       return res.json({ success: false, message: `Không đủ Ecoin! Cần ${price.toLocaleString()}` });
@@ -5857,6 +6091,44 @@ app.post("/users/:userId/backgrounds/active", async (req, res) => {
 //  AVATAR SHOP & PROFILE SYSTEM (35 AVATARS — assets/resources/Avatar/PNG/avatar_01..35.png)
 // ══════════════════════════════════════════════════════════════════
 const AVATAR_COUNT = 35;
+const AVATAR_NAMES = [
+  "Bé Kem Tím",
+  "Phi Công Nhí",
+  "Nơ Hồng Dịu",
+  "Nón Kết Năng",
+  "Kính Râm Ngầu",
+  "Mũ Bơi Xanh",
+  "Kính Tròn Híp",
+  "Thợ Sửa Xe",
+  "Học Sinh Ngoan",
+  "Đầu Bếp Nhí",
+  "Họa Sĩ Mơ Mộng",
+  "Cầu Thủ Sân Cỏ",
+  "Kỵ Sĩ Bạc",
+  "Thám Tử Tí Hon",
+  "Nhạc Công Jazz",
+  "Bác Sĩ Tận Tâm",
+  "Nông Dân Vui Vẻ",
+  "Thủy Thủ Biển",
+  "Cao Bồi Miền Tây",
+  "Ninja Bóng Đêm",
+  "Phù Thủy Tập Sự",
+  "Tiểu Thư Hoa Hồng",
+  "Chiến Binh Lửa",
+  "Thợ Săn Kho Báu",
+  "Hiệp Sĩ Ánh Sáng",
+  "Ảo Thuật Gia",
+  "Phi Hành Gia",
+  "Đạo Sĩ Cổ Tự",
+  "Vệ Thần Băng Giá",
+  "Nữ Hoàng Tuyết",
+  "Long Vương Vàng",
+  "Thiên Sứ Hào Quang",
+  "Bá Tước Bóng Tối",
+  "Đại Đế Tỷ Phú",
+  "Huyền Thoại Vô Song",
+];
+
 const AVATAR_CATALOG = Array.from({ length: AVATAR_COUNT }, (_, idx) => {
   const id = idx + 1;
   const padId = String(id).padStart(2, "0");
@@ -5869,7 +6141,7 @@ const AVATAR_CATALOG = Array.from({ length: AVATAR_COUNT }, (_, idx) => {
   else { price_ecoin = 60000; tier = "Huyền thoại"; }
   return {
     id,
-    name: id === 1 ? "Avatar Khởi Đầu" : `Avatar #${id}`,
+    name: AVATAR_NAMES[idx] || `Avatar #${id}`,
     tier,
     price_ecoin,
     image_path: `assets/resources/Avatar/PNG/avatar_${padId}.png`,
@@ -5945,14 +6217,16 @@ app.post("/shop/buy-avatar", async (req, res) => {
       return res.json({ success: false, message: "Bạn đã sở hữu avatar này rồi!" });
     }
 
-    const [[userRow]] = await db.query("SELECT ecoin, name FROM users WHERE id = ?", [userId]);
+    const [[userRow]] = await db.query("SELECT ecoin, name, vip_tier, COALESCE(total_topup_vnd, 0) AS total_topup_vnd FROM users WHERE id = ?", [userId]);
     const currentEcoin = Number(userRow?.ecoin || 0);
-    if (currentEcoin < item.price_ecoin) {
-      return res.json({ success: false, message: `Không đủ Ecoin! Cần ${item.price_ecoin.toLocaleString("vi-VN")}` });
+    const vipTier = userRow?.vip_tier || getVipTierByTopup(userRow?.total_topup_vnd) || null;
+    const finalAvatarPrice = applyShopVipDiscount(item.price_ecoin, vipTier).final_price;
+    if (currentEcoin < finalAvatarPrice) {
+      return res.json({ success: false, message: `Không đủ Ecoin! Cần ${finalAvatarPrice.toLocaleString("vi-VN")}` });
     }
 
-    if (item.price_ecoin > 0) {
-      await db.query("UPDATE users SET ecoin = ecoin - ? WHERE id = ?", [item.price_ecoin, userId]);
+    if (finalAvatarPrice > 0) {
+      await db.query("UPDATE users SET ecoin = ecoin - ? WHERE id = ?", [finalAvatarPrice, userId]);
     }
     await db.query("INSERT INTO user_avatars (user_id, avatar_id) VALUES (?, ?)", [userId, avatarId]);
 
@@ -5963,13 +6237,13 @@ app.post("/shop/buy-avatar", async (req, res) => {
       action: "BUY_AVATAR",
       actor: userRow?.name || `UID:${userId}`,
       actorId: userId,
-      detail: `Mua ${item.name} (-${item.price_ecoin.toLocaleString("vi-VN")} Ecoin)`,
-      meta: { avatar_id: avatarId, price: item.price_ecoin },
+      detail: `Mua ${item.name} (-${finalAvatarPrice.toLocaleString("vi-VN")} Ecoin)`,
+      meta: { avatar_id: avatarId, price: finalAvatarPrice, raw_price: item.price_ecoin, vip_tier: vipTier },
     });
 
     res.json({
       success: true,
-      message: `Mua ${item.name} thành công! -${item.price_ecoin.toLocaleString("vi-VN")} Ecoin`,
+      message: `Mua ${item.name} thành công! -${finalAvatarPrice.toLocaleString("vi-VN")} Ecoin`,
       ecoin: Number(newUser?.ecoin || 0),
       avatar_id: avatarId,
     });
@@ -5998,7 +6272,8 @@ app.post("/users/:userId/avatars/active", async (req, res) => {
       }
     }
     await db.query("UPDATE users SET active_avatar_id = ? WHERE id = ?", [avatarId, userId]);
-    res.json({ success: true, active_avatar_id: avatarId, message: `Đã đổi sang Avatar #${avatarId}!` });
+    const item = AVATAR_CATALOG.find(a => a.id === avatarId);
+    res.json({ success: true, active_avatar_id: avatarId, message: `Đã đổi sang ${item?.name || `Avatar #${avatarId}`}!` });
   } catch (err) {
     console.error("POST /users/:userId/avatars/active error:", err);
     res.status(500).json({ success: false, message: "Lỗi khi đổi avatar" });

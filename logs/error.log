@@ -3,3 +3,23 @@
 2026-12-03 20:52:06 ERROR [SERVER] handleGameOver DB (game_results) error: | [ER_BAD_FIELD_ERROR] Unknown column 'winner_team_ids' in 'field list'
 2026-12-04 09:43:24 ERROR [MYSQL] Database unavailable on startup — skipping schema sync | ECONNREFUSED (127.0.0.1:3306) — MySQL service is offline
 2026-12-04 09:43:30 ERROR [SERVER] Error at PromisePool.query (D:\cotyphu\node_modules\mysql2\lib\promise\pool.js:36:22) at Object.findByUsername (file:///D:/cotyphu/src/server/repositories/user.repo.js:14:29) at Object.login (file:///D:/cotyphu/src/server/services/user.service.js:41:33) at file:///D:/cotyphu/server.js:4448:36 at Layer.handleRequest (D:\cotyphu\node_modules\router\lib\layer.js:152:17) at next (D:\cotyphu\node_modules\router\lib\route.js:157:13) at Route.dispatch (D:\cotyphu\node_modules\router\lib\route.js:117:3) at handle (D:\cotyphu\node_modules\router\index.js:435:11) at Layer.handleRequest (D:\cotyphu\node_modules\router\lib\layer.js:152:17) at D:\cotyphu\node_modules\router\index.js:295:15
+2026-12-06 21:54:41 ERROR [MYSQL] Database unavailable on startup — skipping schema sync | ECONNREFUSED (127.0.0.1:3306) — MySQL service is offline
+2026-12-07 12:34:29 ERROR [MYSQL] Database unavailable on startup — skipping schema sync | ECONNREFUSED (127.0.0.1:3306) — MySQL service is offline
+2026-12-08 11:16:03 ERROR [SERVER] handleGameOver DB (game_results) error: | [ER_BAD_FIELD_ERROR] Unknown column 'winner_team_ids' in 'field list'
+2026-12-08 11:38:22 ERROR [SERVER] handleGameOver DB (game_results) error: | [ER_BAD_FIELD_ERROR] Unknown column 'winner_team_ids' in 'field list'
+2026-12-09 12:41:03 ERROR [MYSQL] Database unavailable on startup — skipping schema sync | ECONNREFUSED (127.0.0.1:3306) — MySQL service is offline
+2026-12-09 12:41:29 ERROR [SERVER] GET /api/admin/users error: | [ER_BAD_FIELD_ERROR] Unknown column 'total_topup_vnd' in 'field list'
+2026-12-09 12:41:32 ERROR [SERVER] GET /api/admin/users error: | [ER_BAD_FIELD_ERROR] Unknown column 'total_topup_vnd' in 'field list'
+2026-12-09 12:41:37 ERROR [SERVER] GET /api/admin/users error: | [ER_BAD_FIELD_ERROR] Unknown column 'total_topup_vnd' in 'field list'
+2026-12-09 12:41:38 ERROR [SERVER] GET /api/admin/users error: | [ER_BAD_FIELD_ERROR] Unknown column 'total_topup_vnd' in 'field list'
+2026-12-09 12:41:38 ERROR [SERVER] GET /api/admin/users error: | [ER_BAD_FIELD_ERROR] Unknown column 'total_topup_vnd' in 'field list'
+2026-12-09 12:41:49 ERROR [SERVER] GET /api/admin/users error: | [ER_BAD_FIELD_ERROR] Unknown column 'total_topup_vnd' in 'field list'
+2026-12-09 12:41:56 ERROR [SERVER] GET /api/admin/users error: | [ER_BAD_FIELD_ERROR] Unknown column 'total_topup_vnd' in 'field list'
+2026-12-09 12:41:56 ERROR [SERVER] GET /api/admin/users error: | [ER_BAD_FIELD_ERROR] Unknown column 'total_topup_vnd' in 'field list'
+2026-12-09 12:41:56 ERROR [SERVER] GET /api/admin/users error: | [ER_BAD_FIELD_ERROR] Unknown column 'total_topup_vnd' in 'field list'
+2026-12-09 12:42:00 ERROR [SERVER] GET /api/admin/users error: | [ER_BAD_FIELD_ERROR] Unknown column 'total_topup_vnd' in 'field list'
+2026-12-09 12:42:03 ERROR [SERVER] GET /api/admin/users error: | [ER_BAD_FIELD_ERROR] Unknown column 'total_topup_vnd' in 'field list'
+2026-12-09 12:42:03 ERROR [SERVER] GET /api/admin/users error: | [ER_BAD_FIELD_ERROR] Unknown column 'total_topup_vnd' in 'field list'
+2026-12-09 12:42:05 ERROR [SERVER] GET /api/admin/users error: | [ER_BAD_FIELD_ERROR] Unknown column 'total_topup_vnd' in 'field list'
+2026-12-09 20:16:03 ERROR [MYSQL] Database unavailable on startup — skipping schema sync | ECONNREFUSED (127.0.0.1:3306) — MySQL service is offline
+2026-12-10 12:56:37 ERROR [MYSQL] Database unavailable on startup — skipping schema sync | ECONNREFUSED (127.0.0.1:3306) — MySQL service is offline

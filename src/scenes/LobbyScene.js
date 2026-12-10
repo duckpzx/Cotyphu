@@ -1,4 +1,4 @@
-﻿import { getPlayerData, setPlayerData, getActiveProfile } from "../server/utils/playerData.js";
+import { getPlayerData, setPlayerData, getActiveProfile } from "../server/utils/playerData.js";
 import EcoinManager from "../server/utils/ecoinManager.js";
 import ChatWidget from "./components/ChatWidget.js";
 import FriendPanel from "./components/FriendPanel.js";
@@ -9,7 +9,12 @@ import { openPayosTopUpFlow } from "../utils/payosModal.js";
 import { openSupportModal } from "../utils/supportModal.js";
 import { renderAvatarBadge } from "../utils/avatarBadge.js";
 import { createSettingsButton } from "../utils/settingsBar.js";
-import { createCandyPillButton } from "../utils/candyButton.js";
+import { createCandyPillButton, getCandyButtonDataURL } from "../utils/candyButton.js";
+import { drawCreamBoxPanel, applyFolderTabStyle, drawCandyStripedFrame } from "../utils/creamPanel.js";
+import { drawRecessedInfoTray } from "../utils/charSkillCard.js";
+import { getGlassCornerRibbonDataURL } from "../utils/glassRibbon.js";
+import { renderProfileCardView } from "../utils/profileCardView.js";
+import { getItemRarityTier } from "../utils/rarityCard.js";
 
 // ── Helper: tính trạng thái khí quyển 24h mượt mà (Bình minh → Sáng → Trưa → Hoàng hôn → Đêm) ──
 function computeLobbyAtmosphere(hourFloat) {
@@ -1506,119 +1511,63 @@ createTopBar() {
     });
   }
 
-  // ── Confirm dialog — dùng chung cho FriendPanel và các nơi khác ──
+  // ── Confirm dialog — đồng bộ panel kem CSKH + nút Candy Pill 3D ──
   _showConfirm(message, onConfirm, onCancel = null) {
-    // Xóa confirm cũ nếu có
     if (this._confirmObjs) {
       this._confirmObjs.forEach(o => { try { o?.destroy(); } catch(e){} });
       this._confirmObjs = null;
-      this._confirmDomBtns?.forEach(b => b.remove());
-      this._confirmDomBtns = null;
     }
+    this._confirmDomBtns?.forEach(b => b.remove());
+    this._confirmDomBtns = null;
 
     const { width, height } = this.scale;
     const D = 400;
-    const w = 280, h = 120;
-    const x = width / 2 - w / 2;
-    const y = height / 2 - h / 2;
+    const w = 340, h = 168;
+    const x = Math.round(width / 2 - w / 2);
+    const y = Math.round(height / 2 - h / 2);
     const ui = [];
+    const push = (o) => { ui.push(o); return o; };
 
-    // Blocker
-    const blocker = this.add.rectangle(width/2, height/2, width, height, 0x000000, 0.40)
-      .setDepth(D - 1).setInteractive();
-    ui.push(blocker);
+    const close = () => {
+      ui.forEach(o => { try { o?.destroy(); } catch(e){} });
+      if (this._confirmObjs === ui) this._confirmObjs = null;
+    };
 
-    // Hộp — cùng style panel bạn bè (vàng kem)
-    const box = this.add.graphics().setDepth(D);
-    // Bóng
-    box.fillStyle(0x7a5a20, 0.22);
-    box.fillRoundedRect(x + 3, y + 4, w, h, 14);
-    // Nền gradient
-    box.fillGradientStyle(0xf6eac6, 0xf6eac6, 0xede0b0, 0xede0b0, 1);
-    box.fillRoundedRect(x, y, w, h, 14);
-    // Viền vàng nâu
-    box.lineStyle(2, 0xb89040, 1);
-    box.strokeRoundedRect(x, y, w, h, 14);
-    // Gloss
-    box.fillStyle(0xffffff, 0.22);
-    box.fillRoundedRect(x + 6, y + 5, w - 12, 16, 6);
-    // Viền inset
-    box.lineStyle(1, 0xfff0c0, 0.35);
-    box.strokeRoundedRect(x + 1, y + 1, w - 2, h - 2, 13);
-    ui.push(box);
+    // Lớp phủ chặn click
+    push(this.add.rectangle(width / 2, height / 2, width, height, 0x000000, 0.5)
+      .setDepth(D - 1).setInteractive());
+
+    // Panel kem lanh bo tròn 3D chuẩn CSKH / Bạn Bè
+    drawCreamBoxPanel(this, { left: x, top: y, width: w, height: h, radius: 22, depth: D, push });
 
     // Nội dung
-    ui.push(this.add.text(x + w / 2, y + h / 2 - 18, message, {
-      fontFamily: "Signika", fontSize: "15px",
-      color: "#502700", fontStyle: "bold",
-      align: "center", wordWrap: { width: w - 28 }
-    }).setOrigin(0.5).setDepth(D + 1));
+    push(this.add.text(x + w / 2, y + 54, message, {
+      fontFamily: "Signika", fontSize: "17px",
+      color: "#4a2400", fontStyle: "bold",
+      align: "center", lineSpacing: 4, wordWrap: { width: w - 56 },
+    }).setOrigin(0.5).setDepth(D + 2));
 
-    const btnY    = y + h - 24;
-    const confirmX = x + w / 2 - 60;
-    const cancelX  = x + w / 2 + 60;
-
-    // Visual buttons Phaser
-    const makeBtn = (cx, label, c1, c2) => {
-      const g = this.add.graphics().setDepth(D + 1);
-      g.fillStyle(0x000000, 0.2);
-      g.fillRoundedRect(cx - 46, btnY - 14 + 3, 92, 28, 14);
-      g.fillGradientStyle(c1, c1, c2, c2, 1);
-      g.fillRoundedRect(cx - 46, btnY - 14, 92, 28, 14);
-      g.fillStyle(0xffffff, 0.22);
-      g.fillRoundedRect(cx - 40, btnY - 10, 80, 9, 6);
-      g.lineStyle(1.5, 0xffffff, 0.5);
-      g.strokeRoundedRect(cx - 46, btnY - 14, 92, 28, 14);
-      const t = this.add.text(cx, btnY, label, {
-        fontFamily: "Signika", fontSize: "14px",
-        color: "#ffffff", fontStyle: "bold",
-        stroke: "#001122", strokeThickness: 2
-      }).setOrigin(0.5).setDepth(D + 2);
-      ui.push(g, t);
-      return g;
+    // 2 nút Candy Pill 3D
+    const bw = 124, bh = 38;
+    const btnY = y + h - 42;
+    const mk = (cx, label, variant, cb) => {
+      const b = createCandyPillButton(this, {
+        x: cx, y: btnY, w: bw, h: bh, label, variant, depth: D + 2, zoneDepth: D + 5,
+        onClick: () => { close(); cb?.(); },
+      });
+      b.objects.forEach(push);
     };
-
-    const gConfirm = makeBtn(confirmX, "Xác nhận", 0xc63a4a, 0xef5b6a);
-    const gCancel  = makeBtn(cancelX,  "Hủy",      0x1a5fa8, 0x2e8fe8);
-
-    // DOM hit areas
-    const canvas = this.game.canvas;
-    const cRect  = canvas.getBoundingClientRect();
-    const sx     = cRect.width  / this.scale.width;
-    const sy     = cRect.height / this.scale.height;
-
-    const makeDomHit = (cx, g, cb) => {
-      const btn = document.createElement("div");
-      btn.style.cssText = `
-        position:fixed;
-        left:${cRect.left+(cx-46)*sx}px;top:${cRect.top+(btnY-14)*sy}px;
-        width:${92*sx}px;height:${28*sy}px;
-        border-radius:${14*sy}px;cursor:pointer;z-index:99999;background:transparent;
-      `;
-      btn.onmouseenter = () => g.setAlpha(0.78);
-      btn.onmouseleave = () => g.setAlpha(1);
-      btn.onmousedown  = () => g.setAlpha(0.55);
-      btn.onclick = () => {
-        this._confirmObjs?.forEach(o => { try { o?.destroy(); } catch(e){} });
-        this._confirmObjs = null;
-        this._confirmDomBtns?.forEach(b => b.remove());
-        this._confirmDomBtns = null;
-        cb();
-      };
-      document.body.appendChild(btn);
-      this._confirmDomBtns = this._confirmDomBtns || [];
-      this._confirmDomBtns.push(btn);
-    };
-
-    makeDomHit(confirmX, gConfirm, () => onConfirm?.());
-    makeDomHit(cancelX,  gCancel,  () => onCancel?.());
+    mk(x + w / 2 - 74, "Xác nhận", "red",  onConfirm);
+    mk(x + w / 2 + 74, "Hủy",      "blue", onCancel);
 
     // Fade in
-    ui.forEach(o => { if (o.setAlpha) o.setAlpha(0); });
-    this.tweens.add({ targets: ui.filter(o => o.setAlpha), alpha: 1, duration: 160 });
+    ui.forEach(o => { if (o.setAlpha && o.type !== "Zone") o.setAlpha(0); });
+    this.tweens.add({ targets: ui.filter(o => o.setAlpha && o.type !== "Zone" && o.type !== "Rectangle"), alpha: 1, duration: 160 });
+    ui[0].setAlpha(1);
 
     this._confirmObjs = ui;
   }
+
 
   // ── Logout confirm panel ─────────────────────────────────────────
   _showLogoutConfirm(width, height) {
@@ -1856,103 +1805,89 @@ createTopBar() {
       objs.forEach(o => { try { o?.destroy(); } catch(e){} });
     };
 
-    const PW = Math.min(600, width - 40);
-    const PH = Math.min(460, height - 60);
-    const PX = width / 2, PY = height / 2;
-    const L  = PX - PW / 2, T = PY - PH / 2;
-    const R  = 16;
+    const PW = Math.min(680, width - 40);
+    const PH = Math.min(396, height - 135);
+    const PX = Math.round(width / 2);
+    const PY = Math.round(height / 2 + 6);
+    const L  = Math.round(PX - PW / 2);
+    const T  = Math.round(PY - PH / 2);
+    const R  = 20;
 
     // ── Dimmer ────────────────────────────────────────────────────
     const dim = push(this.add.graphics().setDepth(D).setAlpha(0));
-    dim.fillStyle(0x000000, 0.62);
+    dim.fillStyle(0x000000, 0.48);
     dim.fillRect(0, 0, width, height);
-    this.tweens.add({ targets: dim, alpha: 1, duration: 200 });
+    this.tweens.add({ targets: dim, alpha: 1, duration: 180 });
     push(this.add.zone(PX, PY, width, height).setInteractive().setDepth(D))
       .on("pointerdown", closeAll);
 
-    // ── Panel nền chính (Viền trắng + Nền kem vàng giống Friend) ──
-    const pg = push(this.add.graphics().setDepth(D + 1));
-    // Bóng đổ
-    pg.fillStyle(0x000000, 0.28);
-    pg.fillRoundedRect(L + 6, T + 6, PW, PH, R);
-    // Nền gradient kem vàng
-    pg.fillGradientStyle(0xf6eac6, 0xf6eac6, 0xede0b0, 0xede0b0, 1);
-    pg.fillRoundedRect(L, T, PW, PH, R);
-    // Viền ngoài sáng đồng bộ với popup Friend
-    pg.lineStyle(3, 0xffffff, 1);
-    pg.strokeRoundedRect(L, T, PW, PH, R);
-    // Gloss trên
-    pg.fillStyle(0xffffff, 0.22);
-    pg.fillRoundedRect(L + 6, T + 4, PW - 12, 20, 8);
-
-    // Viền đứt nét vàng bên trong
-    const ins = 10, cR = R - 4;
-    pg.lineStyle(1.5, 0xb8922e, 0.5);
-    const dD = (x1, y1, x2, y2) => {
-      const dist = Phaser.Math.Distance.Between(x1, y1, x2, y2);
-      const ang  = Phaser.Math.Angle.Between(x1, y1, x2, y2);
-      for (let d = 0; d < dist; d += 14) {
-        pg.beginPath();
-        pg.moveTo(x1 + Math.cos(ang) * d, y1 + Math.sin(ang) * d);
-        pg.lineTo(x1 + Math.cos(ang) * Math.min(d + 8, dist), y1 + Math.sin(ang) * Math.min(d + 8, dist));
-        pg.strokePath();
-      }
-    };
-    dD(L + ins + cR, T + ins, L + PW - ins - cR, T + ins);
-    dD(L + PW - ins, T + ins + cR, L + PW - ins, T + PH - ins - cR);
-    dD(L + PW - ins - cR, T + PH - ins, L + ins + cR, T + PH - ins);
-    dD(L + ins, T + PH - ins - cR, L + ins, T + ins + cR);
+    // ── Panel nền chính chuẩn CSKH / FriendPanel / Túi Đồ (Canvas2D 2x vân lanh) ──
+    drawCreamBoxPanel(this, {
+      left: L,
+      top: T,
+      width: PW,
+      height: PH,
+      radius: R,
+      depth: D + 2,
+      push,
+    });
 
     // Chặn click xuyên panel
-    push(this.add.zone(PX, PY, PW, PH).setInteractive().setDepth(D + 1));
+    push(this.add.zone(PX, PY, PW, PH).setInteractive().setDepth(D + 2));
 
-    // ── Header pill & Tabs ────────────────────────────────────────
-  // ── Header pill tiêu đề (Căn chỉnh và kích thước chuẩn bằng bảng Nạp Ecoin) ──
-    const pillW  = 280; // Kích thước chiều rộng chuẩn bằng bảng Nạp Ecoin
-    const pillH  = 44;  // Chiều cao chuẩn bằng bảng Nạp Ecoin
-    const pillR2 = 22;  // Bán kính bo tròn
-    const pillCY = T;   // Đặt tâm Y nằm đúng ngay đường viền trên cùng của panel (T) để nhô lên ngoài
-
-    const pg2 = push(this.add.graphics().setDepth(D + 2));
-    // Bóng đổ phía dưới pill
-    pg2.fillStyle(0x000000, 0.2);
-    pg2.fillRoundedRect(PX - pillW / 2 + 4, pillCY - pillH / 2 + 5, pillW, pillH, pillR2);
-    // Nền gradient vàng nâu
-    pg2.fillGradientStyle(0xd4a030, 0xd4a030, 0xb07820, 0xb07820, 1);
-    pg2.fillRoundedRect(PX - pillW / 2, pillCY - pillH / 2, pillW, pillH, pillR2);
-    // Gloss sáng phía trên
-    pg2.fillStyle(0xffffff, 0.28);
-    pg2.fillRoundedRect(PX - pillW / 2 + 8, pillCY - pillH / 2 + 6, pillW - 16, pillH * 0.38, pillR2 - 2);
-    // Viền ngoài đậm
-    pg2.lineStyle(2.5, 0x8b5e1a, 1);
-    pg2.strokeRoundedRect(PX - pillW / 2, pillCY - pillH / 2, pillW, pillH, pillR2);
-
-    // Text tiêu đề bên trong pill
-    push(this.add.text(PX, pillCY, "THÔNG TIN CÁ NHÂN", {
-      fontFamily: "Signika", fontSize: "20px", color: "#4a2000",
-      fontStyle: "bold", stroke: "#ffffffaa", strokeThickness: 2,
-    }).setOrigin(0.5).setDepth(D + 3));
-
-    // ── Nút X góc trên phải panel (Đặt dịch ra ngoài góc khung đúng chuẩn) ──
-    const closeX = L + PW - 2;
-    const closeY = T - 2;
+    // ── Nút X góc trên phải panel (đồng bộ kích thước & hiệu ứng Bạn Bè / Nạp Tiền) ──
+    const closeR = 21;
+    const closeSize = closeR * 2.15; // ~45px đồng bộ creamPanel.js (Bạn Bè) & payosModal.js (Nạp Tiền)
+    const closeX = L + PW;
+    const closeY = T;
+    const closeShadow = push(this.add.ellipse(closeX, closeY + 3, closeSize * 0.88, closeSize * 0.88, 0x000000, 0.32)
+      .setDepth(D + 9));
     const closeImg = push(this.add.image(closeX, closeY, "close_btn")
-      .setDisplaySize(38, 38).setOrigin(0.5).setDepth(D + 6)
-      .setInteractive({ cursor: "pointer" }));
-    closeImg.on("pointerover",  () => closeImg.setAlpha(0.75));
-    closeImg.on("pointerout",   () => closeImg.setAlpha(1));
-    closeImg.on("pointerdown",  () => {
-      this.tweens.add({ targets: closeImg, scale: 0.85, duration: 60, yoyo: true });
+      .setDisplaySize(closeSize, closeSize).setOrigin(0.5).setDepth(D + 10));
+    const baseSX = closeImg.scaleX;
+    const baseSY = closeImg.scaleY;
+    const closeZone = push(this.add.zone(closeX, closeY, closeR * 2.5, closeR * 2.5)
+      .setInteractive({ cursor: "pointer" }).setDepth(D + 11));
+    closeZone.on("pointerover", () => {
+      this.tweens.killTweensOf(closeImg);
+      this.tweens.add({
+        targets: closeImg,
+        scaleX: baseSX * 1.08,
+        scaleY: baseSY * 1.08,
+        duration: 120,
+        ease: "Quad.easeOut",
+      });
+      closeImg.setAlpha(0.92);
+      closeShadow.setScale(1.06);
+    });
+    closeZone.on("pointerout", () => {
+      this.tweens.killTweensOf(closeImg);
+      this.tweens.add({
+        targets: closeImg,
+        scaleX: baseSX,
+        scaleY: baseSY,
+        duration: 120,
+        ease: "Quad.easeOut",
+      });
+      closeImg.setAlpha(1);
+      closeShadow.setScale(1);
+    });
+    closeZone.on("pointerdown", () => {
+      this.tweens.killTweensOf(closeImg);
+      closeImg.setScale(baseSX * 0.92, baseSY * 0.92);
+    });
+    closeZone.on("pointerup", () => {
       closeAll();
     });
 
-    // ── 3 Tab: Thông Tin / Avatar / Lịch Sử Trận ──────────────────
-    const TAB_Y = T + 30;
-    const TAB_H = 32;
-    const PAD   = 22;
-    const GAP   = 10;
-    const tabs  = ["Thông Tin", "Avatar", "Lịch Sử Trận"];
-    const TAB_W = (PW - PAD * 2 - GAP * (tabs.length - 1)) / tabs.length;
+    // ── 3 Folder Tab gắn phía trên mép panel giống CSKH / FriendPanel / Túi Đồ ──
+    const TAB_H = 44;
+    const PAD   = 20;
+    const GAP   = 12;
+    const TAB_GAP = 6;
+    const tabs  = ["THÔNG TIN", "AVATAR", "LỊCH SỬ TRẬN"];
+    const TAB_W = 152;
+    const tabStartX = L + 26;
     let activeTab = 0;
 
     const pd    = this.registry.get("playerData") || JSON.parse(localStorage.getItem("playerData") || "null");
@@ -1963,23 +1898,23 @@ createTopBar() {
       tabBtns.forEach(o => { try { o?.destroy(); } catch(e){} });
       tabBtns.length = 0;
       tabs.forEach((label, i) => {
-        const tx = L + PAD + i * (TAB_W + GAP);
+        const tx = tabStartX + i * (TAB_W + TAB_GAP);
         const isAct = i === activeTab;
-        const tg = this.add.graphics().setDepth(D + 2);
-        tg.fillStyle(isAct ? 0xb88028 : 0x8a6530, 1);
-        tg.fillRoundedRect(tx, TAB_Y, TAB_W, TAB_H, 8);
-        tg.lineStyle(1.5, isAct ? 0xf5d77f : 0x6b4a10, isAct ? 1 : 0.5);
-        tg.strokeRoundedRect(tx, TAB_Y, TAB_W, TAB_H, 8);
-        if (isAct) {
-          tg.fillStyle(0xffffff, 0.18);
-          tg.fillRoundedRect(tx + 4, TAB_Y + 3, TAB_W - 8, TAB_H * 0.35, 5);
-        }
-        const tt = this.add.text(tx + TAB_W / 2, TAB_Y + TAB_H / 2, label, {
-          fontFamily: "Signika", fontSize: "14px",
-          color: isAct ? "#fff8dc" : "#d8b880", fontStyle: "bold",
-        }).setOrigin(0.5).setDepth(D + 3);
-        const tz = this.add.zone(tx + TAB_W / 2, TAB_Y + TAB_H / 2, TAB_W, TAB_H)
-          .setInteractive({ cursor: "pointer" }).setDepth(D + 4);
+        const img = this.add.image(tx + TAB_W / 2, T - TAB_H, "__DEFAULT");
+        const tt = this.add.text(tx + TAB_W / 2, T - TAB_H / 2, label, {
+          fontFamily: "Signika", fontSize: "14.5px",
+          color: "#4a2805", fontStyle: "bold",
+        }).setOrigin(0.5);
+        applyFolderTabStyle(this, img, tt, {
+          x: tx,
+          panelTopY: T,
+          w: TAB_W,
+          h: TAB_H,
+          active: isAct,
+          panelDepth: D + 2,
+        });
+        const tz = this.add.zone(tx + TAB_W / 2, T - TAB_H / 2, TAB_W, TAB_H)
+          .setInteractive({ cursor: "pointer" }).setDepth(D + 5);
         tz.on("pointerdown", () => {
           if (activeTab === i) return;
           playTabSound(this);
@@ -1987,12 +1922,12 @@ createTopBar() {
           drawTabs();
           renderContent();
         });
-        tabBtns.push(tg, tt, tz);
+        tabBtns.push(img, tt, tz);
       });
     };
 
-    const CONTENT_Y = TAB_Y + TAB_H + 8;
-    const CONTENT_H = PH - (CONTENT_Y - T) - 20;
+    const CONTENT_Y = T + 18;
+    const CONTENT_H = PH - 36;
 
     const clearContent = () => {
       removeAvatarDom();
@@ -2000,346 +1935,32 @@ createTopBar() {
       tabContent.length = 0;
     };
 
-    // ── TAB 1: THÔNG TIN (Bố cục chuẩn giống PlayerProfilePanel) ──
+    // ── TAB 1: THÔNG TIN (Tái sử dụng component dùng chung renderProfileCardView) ──
     const renderInfoTab = () => {
-      const profile = getActiveProfile(this);
-      const user    = pd?.user || {};
-
-      const COL_W  = Math.floor((PW - PAD * 2 - GAP) / 2);
-      const BODY_T = CONTENT_Y;
-      const BODY_H = CONTENT_H;
-      const IP     = 12; // Inner padding
-      const leftX  = L + PAD;
-      const rightX = L + PAD + COL_W + GAP;
-
-      // ── Vẽ 2 khung card trái & phải giống hệt bên Friend ────────
-      const makeInset = (ix, iy, iw, ih) => {
-        const g = this.add.graphics().setDepth(D + 2);
-        // Nền vàng kem đậm vừa phải giống Friend
-        g.fillStyle(0xeed698, 1);
-        g.fillRoundedRect(ix, iy, iw, ih, 10);
-        g.lineStyle(1.5, 0xb89040, 0.85);
-        g.strokeRoundedRect(ix, iy, iw, ih, 10);
-        // Viền sáng inset
-        g.lineStyle(1, 0xfff4d0, 0.5);
-        g.strokeRoundedRect(ix + 1, iy + 1, iw - 2, ih - 2, 9);
-        tabContent.push(g);
-      };
-      makeInset(leftX,  BODY_T, COL_W, BODY_H);
-      makeInset(rightX, BODY_T, COL_W, BODY_H);
-
-      // ── CỘT TRÁI: Tên + Nhân vật + Khung cảnh nền ──────────────
+      const profile  = getActiveProfile(this);
+      const user     = pd?.user || {};
+      const pushTC   = (o) => { tabContent.push(o); return o; };
       const charName = (profile.characterName || "Dark_Oracle").replace(/ /g, "_");
       const skin     = profile.skin_id || 1;
-      const userName = user.name || this.playerName;
+      const dispName = user.name || this.playerName || "Player";
+      const initUname = user.username || "";
 
-      // Avatar vuông bo góc lớn hơn + tên người chơi & tên nhân vật căn giữa chiều dọc
-      const avBadgeSize = 52;
-      const avBadgeX = leftX + IP + avBadgeSize / 2 + 1;
-      const avBadgeY = BODY_T + IP + avBadgeSize / 2;
-      renderAvatarBadge(this, {
-        x: avBadgeX,
-        y: avBadgeY,
-        size: avBadgeSize,
+      const view = renderProfileCardView(this, {
+        left: L + PAD,
+        top: CONTENT_Y,
+        width: PW - PAD * 2,
+        height: CONTENT_H,
+        depth: D + 1,
+        push: pushTC,
+        isAlive: () => !!this._myProfilePanelOpen,
+        isSelf: true,
+        initialName: dispName,
+        initialUsername: initUname,
+        userId: uid,
         avatarId: user.active_avatar_id || this.player?.user?.active_avatar_id || 1,
-        depth: D + 3,
-        push: (o) => tabContent.push(o),
-        glow: true,
       });
 
-      const nameStartX = leftX + IP + avBadgeSize + 12;
-      // Tên người chơi căn giữa chiều dọc theo Avatar
-      tabContent.push(this.add.text(nameStartX, avBadgeY - 10, userName, {
-        fontFamily: "Signika", fontSize: "17px",
-        fontStyle: "bold", color: "#4a2500",
-      }).setOrigin(0, 0.5).setDepth(D + 4));
-
-      // Tên nhân vật bên dưới, cân đối theo tâm Avatar
-      tabContent.push(this.add.text(nameStartX, avBadgeY + 11,
-        charName.replace(/_/g, " "), {
-        fontFamily: "Signika", fontSize: "13px",
-        fontStyle: "bold", color: "#8a5a18",
-      }).setOrigin(0, 0.5).setDepth(D + 4));
-
-      // Khung hiển thị Nhân vật (thu gọn nhẹ chiều cao 16px nhường chỗ cho header Avatar lớn hơn)
-      const AVT_TOP = BODY_T + IP + 62;
-      const AVT_H   = BODY_H - IP * 2 - 62;
-      const AVT_W   = COL_W - IP * 2;
-      const AVX     = leftX + IP + AVT_W / 2;
-      const AVY     = AVT_TOP + AVT_H / 2;
-
-      // Mask bo góc cho cả ảnh nền và nhân vật
-      const maskG = this.make.graphics({ add: false });
-      maskG.fillStyle(0xffffff);
-      maskG.fillRoundedRect(leftX + IP, AVT_TOP, AVT_W, AVT_H, 8);
-      const geomMask = maskG.createGeometryMask();
-      tabContent.push(maskG);
-
-      // Nền khung nhân vật — sẽ được render sau khi biết active_bg_path
-      const avBg = this.add.graphics().setDepth(D + 3);
-      // Vẽ gradient mặc định trước, sẽ bị thay khi bg load xong
-      avBg.fillGradientStyle(0x0d3b4c, 0x165b6d, 0x091e26, 0x123542, 1);
-      avBg.fillRoundedRect(leftX + IP, AVT_TOP, AVT_W, AVT_H, 8);
-
-      // Helper: render ảnh nền vào khung avatar
-      const DEFAULT_BG_PATH = "assets/ui/bg/0-ngocphumedia_0.png";
-      const renderAvatarBg = (bgKey, bgPath) => {
-        if (!this._myProfilePanelOpen) return;
-        const doShow = (key) => {
-          if (!this._myProfilePanelOpen) return;
-          if (!this.textures.exists(key) || this.textures.get(key).key === "__MISSING") return;
-          avBg.clear();
-          const bgImg = this.add.image(AVX, AVY, key).setDepth(D + 3).setMask(geomMask);
-          const tex = this.textures.get(key);
-          const ia  = tex.source[0].width / tex.source[0].height;
-          const fa  = AVT_W / AVT_H;
-          bgImg.setDisplaySize(ia > fa ? AVT_H * ia : AVT_W, ia > fa ? AVT_H : AVT_W / ia);
-          tabContent.push(bgImg);
-          this._myProfileAvBgImg = bgImg;
-        };
-
-        const loadBg = (key, path, onFail) => {
-          if (this.textures.exists(key) && this.textures.get(key).key !== "__MISSING") {
-            doShow(key); return;
-          }
-          if (this.textures.exists(key)) this.textures.remove(key);
-          this.load.once(`filecomplete-image-${key}`, () => doShow(key));
-          this.load.once("loaderror", (file) => {
-            if (file?.key === key) {
-              try { this.textures.remove(key); } catch(e) {}
-              onFail?.();
-            }
-          });
-          this.load.image(key, path);
-          this.load.start();
-        };
-
-        // Thử load bg chính, nếu lỗi thì dùng fallback mặc định
-        loadBg(bgKey, bgPath, () => {
-          loadBg("profile_bg_default", DEFAULT_BG_PATH, null);
-        });
-      };
-
-      // Viền khung ảnh nhân vật
-      const avBorder = this.add.graphics().setDepth(D + 6);
-      avBorder.lineStyle(2, 0x9d7d48, 1);
-      avBorder.strokeRoundedRect(leftX + IP, AVT_TOP, AVT_W, AVT_H, 8);
-      tabContent.push(avBg, avBorder);
-
-      // Scale nhân vật vừa vặn
-      const charDisplayH = Math.min(AVT_H * 0.82, AVT_W * 0.82);
-
-      const doSpawnChar = () => {
-        if (!this._myProfilePanelOpen) return;
-        try { this._avatarPlaceholder?.destroy(); } catch(e) {}
-        const fk = `${charName}_${skin}_idle_000`;
-        if (!this.textures.exists(fk)) return;
-        const sp = this.add.sprite(AVX, AVY + AVT_H * 0.05, fk)
-          .setDisplaySize(charDisplayH, charDisplayH)
-          .setDepth(D + 5).setMask(geomMask);
-        const ak = `${charName}_${skin}_idle`;
-        if (!this.anims.exists(ak)) {
-          const frames = [];
-          for (let i = 0; i < 18; i++)
-            frames.push({ key: `${charName}_${skin}_idle_${String(i).padStart(3, "0")}` });
-          this.anims.create({ key: ak, frames, frameRate: 12, repeat: -1 });
-        }
-        sp.play(ak);
-        tabContent.push(sp);
-        this.tweens.add({ targets: sp, y: "-=5", duration: 1500, yoyo: true, repeat: -1, ease: "Sine.easeInOut" });
-      };
-
-      const fk0 = `${charName}_${skin}_idle_000`;
-      if (this.textures.exists(fk0)) {
-        doSpawnChar();
-      } else {
-        const ph = this.add.text(AVX, AVY, "⏳", { fontSize: "24px" })
-          .setOrigin(0.5).setDepth(D + 4);
-        this._avatarPlaceholder = ph;
-        tabContent.push(ph);
-        for (let i = 0; i < 18; i++) {
-          const num = String(i).padStart(3, "0");
-          const k   = `${charName}_${skin}_idle_${num}`;
-          if (!this.textures.exists(k))
-            this.load.image(k, `./assets/characters/${charName}/${charName}_${skin}/PNG/PNG Sequences/Idle/0_${charName}_Idle_${num}.png`);
-        }
-        this.load.once("complete", doSpawnChar);
-        this.load.start();
-      }
-
-      // ── CỘT PHẢI: 2 Badge Trận/Thắng + 2 Thẻ Bài Lớn (Giống Friend) ─
-      const BADGE_H  = 32;
-      const badgeGap = 10;
-      const bw       = Math.floor((COL_W - IP * 2 - badgeGap) / 2);
-      const b1cx     = rightX + IP + bw / 2;
-      const b2cx     = rightX + IP + bw + badgeGap + bw / 2;
-      const badgeCY  = BODY_T + IP + 6 + BADGE_H / 2;
-
-      const drawBadge = (cx, label) => {
-        const g = this.add.graphics().setDepth(D + 3);
-        // Đổ bóng nhẹ
-        g.fillStyle(0x000000, 0.18);
-        g.fillRoundedRect(cx - bw / 2 + 1, badgeCY - BADGE_H / 2 + 2, bw, BADGE_H, 7);
-        // Nền vàng đồng giống Friend
-        g.fillGradientStyle(0xc88a28, 0xc88a28, 0x966010, 0x966010, 1);
-        g.fillRoundedRect(cx - bw / 2, badgeCY - BADGE_H / 2, bw, BADGE_H, 7);
-        g.lineStyle(1.5, 0xf5d77f, 0.9);
-        g.strokeRoundedRect(cx - bw / 2, badgeCY - BADGE_H / 2, bw, BADGE_H, 7);
-        g.fillStyle(0xffffff, 0.22);
-        g.fillRoundedRect(cx - bw / 2 + 4, badgeCY - BADGE_H / 2 + 3, bw - 8, BADGE_H * 0.36, 4);
-        tabContent.push(g);
-
-        const t = this.add.text(cx, badgeCY, label, {
-          fontFamily: "Signika", fontSize: "14px",
-          color: "#fff8dc", fontStyle: "bold", stroke: "#3a2000", strokeThickness: 2.5,
-        }).setOrigin(0.5).setDepth(D + 4);
-        tabContent.push(t);
-        return t;
-      };
-
-      const b1 = drawBadge(b1cx, "Trận: 0");
-      const b2 = drawBadge(b2cx, "Thắng: 0");
-
-      // Khu vực 2 Thẻ Bài + Stats bar bên dưới
-      const STATS_BAR_H = 64; // chiều cao khu vực tỷ lệ thắng + ngày tham gia
-      const cardAreaTop = badgeCY + BADGE_H / 2 + 14;
-      const cardAreaH   = (BODY_T + BODY_H - IP) - cardAreaTop - STATS_BAR_H - 8;
-      const CARD_GAP    = 10;
-      const cardW       = Math.floor((COL_W - IP * 2 - CARD_GAP) / 2);
-      const cardH       = Math.min(Math.floor(cardW * 1.52), cardAreaH - 24);
-      const cardCY      = cardAreaTop + cardH / 2;
-      const c1cx        = rightX + IP + cardW / 2;
-      const c2cx        = rightX + IP + cardW + CARD_GAP + cardW / 2;
-
-      // Refs để update stats bar sau khi fetch xong
-      let _winRateTxt = null, _joinDateTxt = null;
-
-      // Vẽ stats bar (tỷ lệ thắng + ngày tham gia) ngay dưới thẻ bài
-      const statsBarY = cardAreaTop + cardAreaH + 8;
-      const sbX       = rightX + IP;
-      const sbW       = COL_W - IP * 2;
-
-      // Nền stats bar
-      const sbg = this.add.graphics().setDepth(D + 3);
-      sbg.fillStyle(0xd4a830, 0.18);
-      sbg.fillRoundedRect(sbX, statsBarY, sbW, STATS_BAR_H, 8);
-      sbg.lineStyle(1, 0xb8902e, 0.4);
-      sbg.strokeRoundedRect(sbX, statsBarY, sbW, STATS_BAR_H, 8);
-      tabContent.push(sbg);
-
-      // Chia đều bên trong: row1 ở 1/4, row2 ở 3/4 chiều cao stats bar
-      const BAR_H   = 6;   // chiều cao thanh progress bar
-      const ROW_PAD = 10;  // padding trái/phải bên trong stats bar
-
-      // Dòng 1: Tỷ lệ thắng + thanh progress
-      const row1Y = statsBarY + Math.round(STATS_BAR_H * 0.26);
-      // Dòng 2: Tham gia (cách row1 đủ để có thanh bar + khoảng thở)
-      const row2Y = statsBarY + Math.round(STATS_BAR_H * 0.76);
-
-      const winRateLabel = this.add.text(sbX + ROW_PAD, row1Y, "Tỷ lệ thắng:", {
-        fontFamily: "Signika", fontSize: "12px", color: "#8a6a30", fontStyle: "bold",
-      }).setOrigin(0, 0.5).setDepth(D + 4);
-      tabContent.push(winRateLabel);
-
-      _winRateTxt = this.add.text(sbX + sbW - ROW_PAD, row1Y, "—", {
-        fontFamily: "Signika", fontSize: "12px", color: "#4a2500", fontStyle: "bold",
-      }).setOrigin(1, 0.5).setDepth(D + 4);
-      tabContent.push(_winRateTxt);
-
-      // Thanh progress bar nằm giữa row1 và row2
-      const barY   = Math.round((row1Y + row2Y) / 2) - Math.round(BAR_H / 2);
-      const barBgG = this.add.graphics().setDepth(D + 3);
-      barBgG.fillStyle(0xb89040, 0.3);
-      barBgG.fillRoundedRect(sbX + ROW_PAD, barY, sbW - ROW_PAD * 2, BAR_H, 3);
-      tabContent.push(barBgG);
-
-      const barFillG = this.add.graphics().setDepth(D + 4);
-      tabContent.push(barFillG);
-      // barFillG sẽ được vẽ sau khi có dữ liệu
-      const _drawWinBar = (rate) => {
-        if (!this._myProfilePanelOpen) return;
-        barFillG.clear();
-        const fillW = Math.max(0, Math.min(1, rate / 100)) * (sbW - ROW_PAD * 2);
-        if (fillW <= 0) return;
-        const color = rate >= 60 ? 0x44cc44 : rate >= 40 ? 0xf0c030 : 0xdd4444;
-        barFillG.fillStyle(color, 1);
-        barFillG.fillRoundedRect(sbX + ROW_PAD, barY, fillW, BAR_H, 3);
-      };
-
-      tabContent.push(this.add.text(sbX + ROW_PAD, row2Y, "Tham gia:", {
-        fontFamily: "Signika", fontSize: "12px", color: "#8a6a30", fontStyle: "bold",
-      }).setOrigin(0, 0.5).setDepth(D + 4));
-
-      _joinDateTxt = this.add.text(sbX + sbW - ROW_PAD, row2Y, "—", {
-        fontFamily: "Signika", fontSize: "12px", color: "#4a2500", fontStyle: "bold",
-      }).setOrigin(1, 0.5).setDepth(D + 4);
-      tabContent.push(_joinDateTxt);
-
-      const renderTarotCards = (cards) => {
-        if (!cards || cards.length === 0) {
-          tabContent.push(this.add.text(rightX + COL_W / 2, cardAreaTop + cardAreaH / 2,
-            "Chưa trang bị thẻ bài", {
-            fontFamily: "Signika", fontSize: "14px",
-            color: "#8a6a30", fontStyle: "bold", align: "center",
-          }).setOrigin(0.5).setDepth(D + 4));
-          return;
-        }
-
-        [c1cx, c2cx].forEach((cx, i) => {
-          const card = cards[i];
-          if (!card) return;
-          const id   = card.id || card.tarot_id;
-          const lvl  = Number(card.level) >= 2 ? 2 : 1;
-          const key  = tarotLevelKey(id, lvl, false);
-          const key2 = tarotLevelKey(id, lvl, true);
-
-          // Bóng đổ thẻ bài
-          const sg = this.add.graphics().setDepth(D + 4);
-          sg.fillStyle(0x000000, 0.24);
-          sg.fillRoundedRect(cx - cardW / 2 + 3, cardCY - cardH / 2 + 4, cardW, cardH, 8);
-          tabContent.push(sg);
-
-          const doRenderCard = (usedKey) => {
-            if (!this._myProfilePanelOpen) return;
-            const tex = this.textures.get(usedKey);
-            if (!tex || tex.key === "__MISSING") return;
-            const asp = tex.source[0].width / tex.source[0].height;
-            let dw = cardW, dh = cardW / asp;
-            if (dh > cardH) { dh = cardH; dw = cardH * asp; }
-
-            tabContent.push(
-              this.add.image(cx, cardCY, usedKey).setDisplaySize(dw, dh).setDepth(D + 5)
-            );
-
-            // Tên thẻ bài rõ nét ở dưới giống bên Friend
-            if (card.name) {
-              tabContent.push(this.add.text(cx, cardCY + dh / 2 + 8, card.name, {
-                fontFamily: "Signika", fontSize: "12px",
-                fontStyle: "bold", color: "#4a2500", align: "center",
-                wordWrap: { width: cardW + 6 },
-              }).setOrigin(0.5, 0).setDepth(D + 4));
-            }
-          };
-
-          const tryLoad = (k, path, fallbackK, fallbackPath) => {
-            if (this.textures.exists(k)) { doRenderCard(k); return; }
-            this.load.once(`filecomplete-image-${k}`, () => doRenderCard(k));
-            this.load.once(`loaderror`, () => {
-              if (this.textures.exists(fallbackK)) { doRenderCard(fallbackK); return; }
-              this.load.once(`filecomplete-image-${fallbackK}`, () => doRenderCard(fallbackK));
-              this.load.image(fallbackK, fallbackPath);
-              this.load.start();
-            });
-            this.load.image(k, path);
-            this.load.start();
-          };
-
-          tryLoad(
-            key,  tarotImagePath(id, lvl, false),
-            key2, tarotImagePath(id, lvl, true)
-          );
-        });
-      };
+      view.setCharacter(charName, skin, { animate: true });
 
       // ── Fetch song song stats + thẻ bài + bg đang trang bị ──────
       if (uid) {
@@ -2357,80 +1978,200 @@ createTopBar() {
           }).then(r => r.json()).catch(() => ({ data: [] })),
         ]).then(([statsData, tarotData, bagData]) => {
           if (!this._myProfilePanelOpen) return;
-          const total = statsData.total_games || 0;
-          const wins  = statsData.total_wins  || 0;
-          b1.setText(`Trận: ${total}`);
-          b2.setText(`Thắng: ${wins}`);
-
-          // Cập nhật stats bar
-          const rate = total > 0 ? Math.round(wins / total * 100) : 0;
-          _winRateTxt?.setText(`${rate}%`);
-          _drawWinBar(rate);
-          if (statsData.created_at) {
-            const d = new Date(statsData.created_at);
-            _joinDateTxt?.setText(d.toLocaleDateString("vi-VN", {
-              day: "2-digit", month: "2-digit", year: "numeric"
-            }));
-          } else {
-            _joinDateTxt?.setText("N/A");
+          if (statsData.username || statsData.name) {
+            view.setIdentity(statsData.name || dispName, statsData.username || initUname, uid);
           }
+          view.setStats({
+            totalGames: statsData.total_games || 0,
+            totalWins:  statsData.total_wins  || 0,
+            createdAt:  statsData.created_at  || null,
+            elo:        statsData.elo         ?? null,
+          });
 
           const cards = tarotData.active_tarots || tarotData.tarots || tarotData.data || [];
-          renderTarotCards(cards);
+          view.setTarotCards(cards);
 
-          // Tìm bg đang trang bị trong danh sách bag
           const activeBgId  = pd?.user?.active_bg_id || pd?.active_bg_id || null;
           const bagList     = bagData?.data || [];
           const activeBgRow = bagList.find(b => Number(b.id) === Number(activeBgId));
           if (activeBgRow?.image_path) {
-            const bgKey  = `bg_${activeBgId}`;
-            const bgPath = activeBgRow.image_path.startsWith("assets/")
-              ? activeBgRow.image_path
-              : `assets/ui/bg/${activeBgRow.image_path.split("/").pop()}`;
-            renderAvatarBg(bgKey, bgPath);
+            view.setBackground(`bg_${activeBgId}`, activeBgRow.image_path);
           } else {
-            // Không trang bị hoặc không tìm thấy bg → dùng ảnh mặc định
-            renderAvatarBg("profile_bg_default", "assets/ui/bg/0-ngocphumedia_0.png");
+            view.setBackground(null, null);
           }
         });
       } else {
-        renderTarotCards([]);
-        renderAvatarBg("profile_bg_default", "assets/ui/bg/0-ngocphumedia_0.png");
+        view.setStats({ totalGames: 0, totalWins: 0 });
+        view.setTarotCards([]);
+        view.setBackground(null, null);
       }
     };
 
-    // ── TAB 2: LỊCH SỬ TRẬN ─────────────────────────────────────
+    // ── TAB 3: LỊCH SỬ TRẬN (Tên chế độ tiếng Việt + bấm vào hàng xem chi tiết đối thủ) ──
     const renderHistoryTab = () => {
-      const S = Math.min(PW / 720, PH / 540);
-      const ROW_H = 44 * S;
-      const listX = L + PAD;
-      const listW = PW - PAD * 2;
+      const pushTC = (o) => { tabContent.push(o); return o; };
+      const listX  = L + PAD;
+      const listW  = PW - PAD * 2;
 
       const cols = [
         { label: "#",          w: 0.06 },
-        { label: "Chế độ",     w: 0.18 },
-        { label: "Cược",       w: 0.15 },
-        { label: "Kết quả",    w: 0.16 },
-        { label: "Thắng/Thua", w: 0.20 },
-        { label: "Thời gian",  w: 0.25 }
+        { label: "Chế độ",     w: 0.22 },
+        { label: "Cược",       w: 0.12 },
+        { label: "Kết quả",    w: 0.14 },
+        { label: "Thắng/Thua", w: 0.19 },
+        { label: "Thời gian",  w: 0.27 }
       ];
+
+      // Modal xem chi tiết đối thủ trong trận (đồng bộ phong cách kem CSKH)
+      let detailObjs = [];
+      const closeMatchDetail = () => {
+        detailObjs.forEach(o => { try { o?.destroy?.(); } catch (e) {} });
+        detailObjs = [];
+      };
+      // Tự dọn modal chi tiết nếu người chơi chuyển tab hoặc đóng panel hồ sơ
+      tabContent.push({ destroy: closeMatchDetail });
+
+      const openMatchDetail = (row, meta) => {
+        closeMatchDetail();
+        const pushD = (o) => { detailObjs.push(o); return o; };
+        const players = Array.isArray(row.players) && row.players.length > 0
+          ? [...row.players].sort((a, b) => (b.is_winner ? 1 : 0) - (a.is_winner ? 1 : 0))
+          : [{
+              id: Number(uid) || 0,
+              name: pd?.user?.name || this.playerName || "Bạn",
+              username: pd?.user?.username || "",
+              active_avatar_id: pd?.user?.active_avatar_id || 1,
+              is_winner: meta.isWin,
+            }];
+
+        const MW = 440;
+        const pRowH = 42;
+        const pGap  = 7;
+        const listAreaH = players.length * pRowH + Math.max(0, players.length - 1) * pGap;
+        const MH = Math.max(230, 132 + listAreaH + 22);
+        const ML = Math.round(width / 2 - MW / 2);
+        const MT = Math.round(height / 2 - MH / 2);
+        const MD = D + 30;
+
+        // Overlay mờ chặn click + bấm ngoài để đóng
+        pushD(this.add.graphics().setDepth(MD - 1))
+          .fillStyle(0x000000, 0.56).fillRect(0, 0, width, height);
+        pushD(this.add.zone(width / 2, height / 2, width, height)
+          .setInteractive().setDepth(MD - 1))
+          .on("pointerdown", closeMatchDetail);
+
+        drawCreamBoxPanel(this, {
+          left: ML, top: MT, width: MW, height: MH, radius: 20, depth: MD, push: pushD,
+        });
+        pushD(this.add.zone(ML + MW / 2, MT + MH / 2, MW, MH).setInteractive().setDepth(MD));
+
+        // Nút X góc trên-phải đồng bộ kích thước & hiệu ứng
+        const cr = 20, csz = cr * 2.15, cxX = ML + MW, cxY = MT;
+        const cSh = pushD(this.add.ellipse(cxX, cxY + 3, csz * 0.88, csz * 0.88, 0x000000, 0.32).setDepth(MD + 8));
+        const cImg = pushD(this.add.image(cxX, cxY, "close_btn").setDisplaySize(csz, csz).setOrigin(0.5).setDepth(MD + 9));
+        const bSX = cImg.scaleX, bSY = cImg.scaleY;
+        const cZone = pushD(this.add.zone(cxX, cxY, cr * 2.5, cr * 2.5).setInteractive({ cursor: "pointer" }).setDepth(MD + 10));
+        cZone.on("pointerover", () => {
+          this.tweens.killTweensOf(cImg);
+          this.tweens.add({ targets: cImg, scaleX: bSX * 1.08, scaleY: bSY * 1.08, duration: 110, ease: "Quad.easeOut" });
+          cImg.setAlpha(0.92); cSh.setScale(1.06);
+        });
+        cZone.on("pointerout", () => {
+          this.tweens.killTweensOf(cImg);
+          this.tweens.add({ targets: cImg, scaleX: bSX, scaleY: bSY, duration: 110, ease: "Quad.easeOut" });
+          cImg.setAlpha(1); cSh.setScale(1);
+        });
+        cZone.on("pointerdown", () => cImg.setScale(bSX * 0.92, bSY * 0.92));
+        cZone.on("pointerup", closeMatchDetail);
+
+        // Tiêu đề & thông tin trận
+        pushD(this.add.text(ML + MW / 2, MT + 26, "CHI TIẾT TRẬN ĐẤU", {
+          fontFamily: "Signika", fontSize: "17px", color: "#4a2400", fontStyle: "bold",
+        }).setOrigin(0.5).setDepth(MD + 4));
+
+        pushD(this.add.text(ML + MW / 2, MT + 48, `${meta.mode}   •   Cược ${meta.bet}   •   ${meta.date}`, {
+          fontFamily: "Signika", fontSize: "12.5px", color: "#7a5422", fontStyle: "bold",
+        }).setOrigin(0.5).setDepth(MD + 4));
+
+        // Thanh tóm tắt kết quả của bạn
+        const innerX = ML + 20;
+        const innerW = MW - 40;
+        const sumBarY = MT + 64;
+        const sumBarH = 32;
+        drawRecessedInfoTray(this, pushD, ML + MW / 2, sumBarY, innerW, sumBarH, 10).setDepth(MD + 2);
+        pushD(this.add.text(innerX + 14, sumBarY + sumBarH / 2,
+          `Kết quả: ${meta.isWin ? "Thắng" : "Thua"} (${meta.delta})`, {
+          fontFamily: "Signika", fontSize: "13px",
+          color: meta.isWin ? "#1f7a38" : "#b42318", fontStyle: "bold",
+        }).setOrigin(0, 0.5).setDepth(MD + 4));
+        pushD(this.add.text(innerX + innerW - 14, sumBarY + sumBarH / 2,
+          `${players.length} người chơi`, {
+          fontFamily: "Signika", fontSize: "12px", color: "#6b4310", fontStyle: "bold",
+        }).setOrigin(1, 0.5).setDepth(MD + 4));
+
+        // Nhãn danh sách người chơi
+        pushD(this.add.text(innerX + 4, sumBarY + sumBarH + 14, "NGƯỜI CHƠI TRONG TRẬN", {
+          fontFamily: "Signika", fontSize: "11px", color: "#7a5422", fontStyle: "bold",
+        }).setOrigin(0, 0.5).setDepth(MD + 4));
+
+        // Danh sách từng người chơi / đối thủ
+        const listStartY = sumBarY + sumBarH + 26;
+        players.forEach((p, idx) => {
+          const py = listStartY + idx * (pRowH + pGap);
+          drawRecessedInfoTray(this, pushD, ML + MW / 2, py, innerW, pRowH, 10).setDepth(MD + 2);
+
+          const isMe = Number(p.id) === Number(uid);
+          renderAvatarBadge(this, {
+            x: innerX + 24,
+            y: py + pRowH / 2,
+            size: 30,
+            avatarId: p.active_avatar_id || 1,
+            depth: MD + 4,
+            push: pushD,
+            glow: p.is_winner,
+          });
+
+          const nameLabel = isMe ? `${p.name} (Bạn)` : p.name;
+          pushD(this.add.text(innerX + 48, py + (p.username ? 14 : pRowH / 2), nameLabel, {
+            fontFamily: "Signika", fontSize: "13.5px",
+            color: isMe ? "#0b69bd" : "#3d1f02", fontStyle: "bold",
+          }).setOrigin(0, 0.5).setDepth(MD + 4));
+
+          if (p.username) {
+            pushD(this.add.text(innerX + 48, py + 29, `ID: ${p.username}`, {
+              fontFamily: "Signika", fontSize: "11px", color: "#7a5422",
+            }).setOrigin(0, 0.5).setDepth(MD + 4));
+          }
+
+          // Badge trạng thái phẳng gọn bên phải (THẮNG / THUA)
+          const badgeW = 64, badgeH = 22;
+          const badgeX = innerX + innerW - badgeW / 2 - 10;
+          const badgeY = py + pRowH / 2;
+          const bgG = pushD(this.add.graphics().setDepth(MD + 3));
+          bgG.fillStyle(p.is_winner ? 0x22a84b : 0xb39a72, 1);
+          bgG.fillRoundedRect(badgeX - badgeW / 2, badgeY - badgeH / 2, badgeW, badgeH, 11);
+          pushD(this.add.text(badgeX, badgeY, p.is_winner ? "THẮNG" : "THUA", {
+            fontFamily: "Signika", fontSize: "11px", color: "#ffffff", fontStyle: "bold",
+          }).setOrigin(0.5).setDepth(MD + 4));
+        });
+      };
+
+      // Header bảng rõ nét
       let hx = listX;
       cols.forEach(c => {
-        const ht = this.add.text(hx + listW * c.w / 2, CONTENT_Y + 6, c.label, {
-          fontFamily: "Signika", fontSize: "12px",
-          color: "#7a5010", fontStyle: "bold",
-        }).setOrigin(0.5, 0).setDepth(D + 4);
-        tabContent.push(ht);
+        pushTC(this.add.text(hx + listW * c.w / 2, CONTENT_Y + 6, c.label, {
+          fontFamily: "Signika", fontSize: "12.5px",
+          color: "#6b4310", fontStyle: "bold",
+        }).setOrigin(0.5, 0).setDepth(D + 5));
         hx += listW * c.w;
       });
 
-      const loadingTxt = this.add.text(L + PW / 2, CONTENT_Y + CONTENT_H / 2,
-        "⏳ Đang tải lịch sử...", {
-        fontFamily: "Signika", fontSize: "15px", color: "#7a5010",
-      }).setOrigin(0.5).setDepth(D + 4);
-      tabContent.push(loadingTxt);
+      const loadingTxt = pushTC(this.add.text(L + PW / 2, CONTENT_Y + CONTENT_H / 2,
+        "Đang tải lịch sử trận đấu...", {
+        fontFamily: "Signika", fontSize: "15px", color: "#7a5010", fontStyle: "bold",
+      }).setOrigin(0.5).setDepth(D + 4));
 
-      if (!uid) { loadingTxt.setText("❌ Chưa đăng nhập"); return; }
+      if (!uid) { loadingTxt.setText("Vui lòng đăng nhập để xem lịch sử"); return; }
 
       fetch(`${SERVER_URL}/users/${uid}/history?limit=10`, {
         headers: token ? { Authorization: `Bearer ${token}` } : {}
@@ -2440,25 +2181,35 @@ createTopBar() {
 
         const history = data.history || [];
         if (history.length === 0) {
-          const nt = this.add.text(L + PW / 2, CONTENT_Y + CONTENT_H / 2,
+          pushTC(this.add.text(L + PW / 2, CONTENT_Y + CONTENT_H / 2,
             "Chưa có trận đấu nào", {
-            fontFamily: "Signika", fontSize: "15px", color: "#9a7040",
-          }).setOrigin(0.5).setDepth(D + 4);
-          tabContent.push(nt);
+            fontFamily: "Signika", fontSize: "15px", color: "#7a5422", fontStyle: "bold",
+          }).setOrigin(0.5).setDepth(D + 4));
           return;
         }
 
-        history.forEach((row, i) => {
-          const ry = CONTENT_Y + 28 + i * ROW_H;
-          const rbg = this.add.graphics().setDepth(D + 3);
-          rbg.fillStyle(i % 2 === 0 ? 0xfdf0cc : 0xefd898, 0.75);
-          rbg.fillRoundedRect(listX, ry, listW, ROW_H - 3, 6);
-          tabContent.push(rbg);
+        const HEADER_H = 26;
+        const SUM_H    = 34;
+        const ROW_H    = 35;
+        const ROW_GAP  = 6;
+        const availH   = CONTENT_H - HEADER_H - SUM_H - 10;
+        const maxRows  = Math.max(1, Math.floor((availH + ROW_GAP) / (ROW_H + ROW_GAP)));
+        const rows     = history.slice(0, maxRows);
 
-          // Check if team mode và parse winner_team_ids
+        const modeMap = {
+          solo_2:   "Solo 2 người",
+          solo_3:   "Solo 3 người",
+          solo_4:   "Solo 4 người",
+          team_2v2: "Đấu Team 2v2",
+        };
+
+        rows.forEach((row, i) => {
+          const ry = CONTENT_Y + HEADER_H + i * (ROW_H + ROW_GAP);
+          // Mỗi hàng bảng là 1 khay rãnh lõm 3D mềm giống CSKH
+          const trayImg = drawRecessedInfoTray(this, pushTC, listX + listW / 2, ry, listW, ROW_H, 10).setDepth(D + 3);
+
           const isTeamMode = row.match_mode === "team_2v2";
           let isWin = false;
-          
           if (isTeamMode && row.winner_team_ids) {
             try {
               const winnerIds = JSON.parse(row.winner_team_ids);
@@ -2470,48 +2221,62 @@ createTopBar() {
             isWin = Number(row.winner_id) === Number(uid);
           }
 
-          const modeMap = { solo_2: "1v1", solo_3: "1v1v1", solo_4: "FFA", team_2v2: "2v2" };
-          const mode = modeMap[row.match_mode] || row.match_mode;
+          const pCount = Array.isArray(row.players) ? row.players.length : 0;
+          const mode = modeMap[row.match_mode] || (pCount >= 2 ? `Solo ${pCount} người` : "Tự do");
           const bet  = row.bet_ecoin >= 1000
             ? (row.bet_ecoin / 1000).toFixed(row.bet_ecoin % 1000 === 0 ? 0 : 1) + "K"
             : String(row.bet_ecoin);
-          const result = isWin ? "🏆 Thắng" : "💀 Thua";
-          const resultColor = isWin ? "#226622" : "#882222";
+          const result = isWin ? "Thắng" : "Thua";
+          const resultColor = isWin ? "#1f7a38" : "#b42318";
           const delta = isWin
             ? `+${row.win_amount >= 1000 ? (row.win_amount / 1000).toFixed(1) + "K" : row.win_amount}`
             : `-${bet}`;
-          const deltaColor = isWin ? "#116611" : "#881111";
+          const deltaColor = isWin ? "#1f7a38" : "#b42318";
           const date = new Date(row.played_at).toLocaleDateString("vi-VN", {
             day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit"
           });
 
-          const vals = [String(i + 1), mode, bet + "⚡", result, delta, date];
+          const vals = [String(i + 1), mode, bet, result, delta, date];
           let vx = listX;
           cols.forEach((c, ci) => {
-            const color = ci === 3 ? resultColor : ci === 4 ? deltaColor : "#3a1a00";
-            const vt = this.add.text(vx + listW * c.w / 2, ry + ROW_H / 2, vals[ci], {
-              fontFamily: "Signika", fontSize: "12px", color,
-              fontStyle: ci === 3 || ci === 4 ? "bold" : "normal",
-            }).setOrigin(0.5).setDepth(D + 4);
-            tabContent.push(vt);
+            const color = ci === 3 ? resultColor : ci === 4 ? deltaColor : (ci === 0 ? "#1c7bc4" : "#3d1f02");
+            pushTC(this.add.text(vx + listW * c.w / 2, ry + ROW_H / 2, vals[ci], {
+              fontFamily: "Signika", fontSize: "12.5px", color,
+              fontStyle: (ci === 0 || ci === 3 || ci === 4) ? "bold" : "normal",
+            }).setOrigin(0.5).setDepth(D + 5));
             vx += listW * c.w;
+          });
+
+          // Vùng bấm toàn hàng: hover sáng nhẹ + click mở Chi Tiết Trận Đấu
+          const hoverHL = pushTC(this.add.graphics().setDepth(D + 4).setAlpha(0));
+          hoverHL.lineStyle(1.6, 0x26b6ff, 0.85);
+          hoverHL.strokeRoundedRect(listX + 1, ry + 1, listW - 2, ROW_H - 2, 10);
+          hoverHL.fillStyle(0xffffff, 0.14);
+          hoverHL.fillRoundedRect(listX + 1, ry + 1, listW - 2, ROW_H - 2, 10);
+
+          const rowZone = pushTC(this.add.zone(listX + listW / 2, ry + ROW_H / 2, listW, ROW_H)
+            .setInteractive({ cursor: "pointer" }).setDepth(D + 6));
+          rowZone.on("pointerover", () => { hoverHL.setAlpha(1); trayImg?.setAlpha?.(0.95); });
+          rowZone.on("pointerout",  () => { hoverHL.setAlpha(0); trayImg?.setAlpha?.(1); });
+          rowZone.on("pointerup",   () => {
+            playTabSound(this);
+            openMatchDetail(row, { mode, bet, isWin, delta, date });
           });
         });
 
+        // Thanh tổng kết phía dưới (cùng kiểu rãnh lõm 3D CSKH + gợi ý bấm xem chi tiết)
         const total = data.total || 0, wins = data.wins || 0;
         const rate  = total > 0 ? Math.round(wins / total * 100) : 0;
-        const sg = this.add.graphics().setDepth(D + 3);
-        sg.fillStyle(0xb07820, 0.18);
-        sg.fillRoundedRect(listX, T + PH - 46, listW, 30, 8);
-        tabContent.push(sg);
-        tabContent.push(this.add.text(L + PW / 2, T + PH - 31,
-          `Tổng: ${total} trận  |  Thắng: ${wins}  |  Tỷ lệ thắng: ${rate}%`, {
-          fontFamily: "Signika", fontSize: "13px", color: "#5a3000", fontStyle: "bold",
+        const sumY  = CONTENT_Y + CONTENT_H - SUM_H;
+        drawRecessedInfoTray(this, pushTC, L + PW / 2, sumY, listW, SUM_H, 10).setDepth(D + 3);
+        pushTC(this.add.text(L + PW / 2, sumY + SUM_H / 2,
+          `Tổng: ${total} trận   •   Thắng: ${wins}   •   Tỷ lệ thắng: ${rate}%   •   Bấm vào trận để xem đối thủ`, {
+          fontFamily: "Signika", fontSize: "12.5px", color: "#4a2400", fontStyle: "bold",
           align: "center",
-        }).setOrigin(0.5).setDepth(D + 4));
+        }).setOrigin(0.5).setDepth(D + 5));
       }).catch(() => {
         if (!this._myProfilePanelOpen) return;
-        loadingTxt.setText("❌ Không tải được lịch sử");
+        loadingTxt.setText("Không tải được lịch sử");
       });
     };
 
@@ -2522,12 +2287,8 @@ createTopBar() {
       const boxW = PW - PAD * 2;
       const boxH = CONTENT_H;
 
-      const bgG = this.add.graphics().setDepth(D + 2);
-      bgG.fillStyle(0xeed698, 1);
-      bgG.fillRoundedRect(boxX, boxY, boxW, boxH, 10);
-      bgG.lineStyle(1.5, 0xb89040, 0.85);
-      bgG.strokeRoundedRect(boxX, boxY, boxW, boxH, 10);
-      tabContent.push(bgG);
+      const avTray = drawRecessedInfoTray(this, (o) => { tabContent.push(o); return o; }, boxX + boxW / 2, boxY, boxW, boxH, 13);
+      avTray.setDepth(D + 3);
 
       const canvas = this.game?.canvas;
       const rect = canvas ? canvas.getBoundingClientRect() : { left: 0, top: 0, width, height };
@@ -2556,7 +2317,7 @@ createTopBar() {
         background: rgba(138, 90, 24, 0.16); color: #4a2500;
         font-size: 12px; font-weight: 700; flex-shrink: 0;
       `;
-      statusBar.innerHTML = `<span>⏳ Đang tải bộ sưu tập Avatar...</span>`;
+      statusBar.innerHTML = `<span>Đang tải bộ sưu tập Avatar...</span>`;
       wrap.appendChild(statusBar);
 
       const innerW = Math.max(240, (boxW - 12) * sx);
@@ -2583,37 +2344,78 @@ createTopBar() {
         const list35 = (avatars || []).filter(av => Number(av.id) >= 1 && Number(av.id) <= 35);
         const ownedSet = new Set(ownedIds.map(Number).filter(id => id >= 1 && id <= 35));
         ownedSet.add(1);
+        const shopBtnImg = getCandyButtonDataURL(this, { w: 96, h: 28, label: "Mua thêm", variant: "orange", fontSize: 13 });
         statusBar.innerHTML = `
           <span>Đã sở hữu: <b>${ownedSet.size}/${list35.length}</b> • Chọn avatar đã mở khóa để trang bị</span>
-          <button type="button" id="goAvatarShopBtn" style="
-            background: linear-gradient(180deg,#ff9800,#d97706); color:#fff; border:1px solid #8b5e1a;
-            border-radius:6px; padding:3px 9px; font-size:11px; font-weight:700; cursor:pointer;
-          ">🛒 Mua thêm</button>
+          <button type="button" id="goAvatarShopBtn" style="padding:0;border:none;background:transparent;cursor:pointer;margin:-12px -10px -12px 0;line-height:0;transition:transform .09s ease, filter .09s ease;"><img src="${shopBtnImg.url}" width="${shopBtnImg.displayW}" height="${shopBtnImg.displayH}" style="display:block;pointer-events:none;" /></button>
         `;
-        statusBar.querySelector("#goAvatarShopBtn").onclick = () => {
+        const shopBtnEl = statusBar.querySelector("#goAvatarShopBtn");
+        shopBtnEl.onmouseenter = () => { shopBtnEl.style.transform = "translateY(-1.5px)"; shopBtnEl.style.filter = "brightness(1.08)"; };
+        shopBtnEl.onmouseleave = () => { shopBtnEl.style.transform = ""; shopBtnEl.style.filter = ""; };
+        shopBtnEl.onclick = () => {
           closeAll();
           this.scene.start("ShopScene");
         };
 
+        const AV_TIER_GLOW = {
+          "S+": {
+            grad: "linear-gradient(135deg, #ffe580 0%, #ff9d00 50%, #d95d00 100%)",
+            glow: "rgba(255, 160, 20, 0.56)",
+            lockGlow: "rgba(255, 160, 20, 0.28)",
+          },
+          "S": {
+            grad: "linear-gradient(135deg, #f0abfc 0%, #b522ef 50%, #7e12c2 100%)",
+            glow: "rgba(192, 84, 255, 0.52)",
+            lockGlow: "rgba(192, 84, 255, 0.26)",
+          },
+          "A": {
+            grad: "linear-gradient(135deg, #9eeeff 0%, #26b6ff 50%, #006ee6 100%)",
+            glow: "rgba(38, 182, 255, 0.56)",
+            lockGlow: "rgba(38, 182, 255, 0.28)",
+          },
+          "B": {
+            grad: "linear-gradient(135deg, #bef264 0%, #4ade80 50%, #16a34a 100%)",
+            glow: "rgba(74, 222, 128, 0.52)",
+            lockGlow: "rgba(74, 222, 128, 0.26)",
+          },
+        };
+
         grid.innerHTML = "";
         list35.forEach((av) => {
-          const isOwned = av.id === 1 || ownedSet.has(Number(av.id));
+          const isOwned  = av.id === 1 || ownedSet.has(Number(av.id));
           const isActive = Number(activeAvId) === Number(av.id);
+          const tier     = getItemRarityTier({ type: "avatar", price: av.price_ecoin });
+          const tg       = AV_TIER_GLOW[tier] || AV_TIER_GLOW.B;
 
           const cell = document.createElement("button");
           cell.type = "button";
           cell.title = isOwned
             ? `${av.name} (${isActive ? "Đang dùng" : "Bấm để chọn"})`
             : `${av.name} — Chưa sở hữu (${Number(av.price_ecoin).toLocaleString("vi-VN")} Ecoin)`;
+
+          // Mẫu 1 tĩnh (không chạy): viền gradient mỏng theo màu hạng + hào quang mờ xung quanh
+          const glowShadow = isActive
+            ? `0 0 11px 2px ${tg.glow}, 0 0 0 1px rgba(255,255,255,0.65) inset, 0 3px 8px rgba(0,0,0,0.28)`
+            : isOwned
+              ? `0 0 8px 1px ${tg.glow}, 0 2px 5px rgba(0,0,0,0.22)`
+              : `0 0 6px 0.5px ${tg.lockGlow}, 0 2px 4px rgba(0,0,0,0.20)`;
+
           cell.style.cssText = `
             position: relative; width: ${cellSize}px; height: ${cellSize}px;
-            padding: 0; margin: 0; box-sizing: border-box;
-            border-radius: 12px; overflow: visible; cursor: pointer;
-            border: ${isActive ? "2px solid #ef4444" : "none"};
-            background: transparent;
-            box-shadow: ${isActive ? "0 0 0 2px rgba(239,68,68,0.28), 0 3px 8px rgba(0,0,0,0.28)" : "none"};
-            filter: ${isActive ? "none" : "drop-shadow(0 2px 4px rgba(0,0,0,0.24))"};
-            transition: transform 0.12s ease;
+            padding: 2.5px; margin: 0; box-sizing: border-box;
+            border-radius: 13px; overflow: visible; cursor: pointer;
+            border: none;
+            background: ${tg.grad};
+            box-shadow: ${glowShadow};
+            transition: transform 0.12s ease, box-shadow 0.12s ease;
+          `;
+
+          const inner = document.createElement("div");
+          inner.style.cssText = `
+            position: relative; width: 100%; height: 100%;
+            border-radius: 10.5px; overflow: hidden;
+            background: #1a2433;
+            box-shadow: inset 0 0 0 1px rgba(255,255,255,${isOwned ? "0.65" : "0.28"});
           `;
 
           const img = document.createElement("img");
@@ -2621,30 +2423,40 @@ createTopBar() {
           img.alt = av.name;
           img.loading = "lazy";
           img.style.cssText = `
-            width: 100%; height: 100%; object-fit: contain; display: block; border-radius: 10px;
-            ${isOwned ? "" : "filter: grayscale(0.25) brightness(0.65);"}
+            width: 100%; height: 100%; object-fit: cover; display: block;
+            ${isOwned ? "" : "filter: grayscale(0.28) brightness(0.62);"}
           `;
-          cell.appendChild(img);
+          inner.appendChild(img);
 
           if (!isOwned) {
             const lockMask = document.createElement("div");
             lockMask.style.cssText = `
-              position: absolute; inset: 0; border-radius: 10px;
-              background: rgba(0, 0, 0, 0.52);
-              display: flex; flex-direction: column; align-items: center; justify-content: center;
-              color: #f8fafc; font-size: 20px; text-shadow: 0 2px 6px rgba(0,0,0,0.9);
+              position: absolute; inset: 0;
+              background: rgba(10, 14, 24, 0.44);
+              display: flex; align-items: center; justify-content: center;
             `;
-            lockMask.innerHTML = `<span>🔒</span>`;
-            cell.appendChild(lockMask);
-          } else if (isActive) {
+            const lockIcon = document.createElement("img");
+            lockIcon.src = "/assets/ui/shared/lock.png";
+            lockIcon.alt = "Chưa sở hữu";
+            lockIcon.style.cssText = `
+              width: 30px; height: 30px; object-fit: contain; display: block;
+              pointer-events: none;
+              filter: drop-shadow(0 2px 4px rgba(0, 0, 0, 0.7));
+            `;
+            lockMask.appendChild(lockIcon);
+            inner.appendChild(lockMask);
+          }
+
+          cell.appendChild(inner);
+
+          if (isOwned && isActive) {
             const ribbon = document.createElement("img");
-            ribbon.src = "/assets/ui/tarot/ribbon_used.png";
+            ribbon.src = getGlassCornerRibbonDataURL({ variant: "used", size: 68, cornerRadius: 11 });
             ribbon.alt = "Đã dùng";
             ribbon.style.cssText = `
-              position: absolute; top: -4px; left: -4px;
+              position: absolute; top: 0; left: 0;
               width: 64%; height: 64%; object-fit: contain;
               pointer-events: none; z-index: 3;
-              filter: drop-shadow(0 2px 3px rgba(0,0,0,0.45));
             `;
             cell.appendChild(ribbon);
           }
@@ -2654,7 +2466,7 @@ createTopBar() {
           cell.onclick = async () => {
             if (!isOwned) {
               statusBar.querySelector("span").innerHTML =
-                `🔒 <b>${av.name}</b> chưa sở hữu (${Number(av.price_ecoin).toLocaleString("vi-VN")} Ecoin) — bấm <b>Mua thêm</b>!`;
+                `<b>${av.name}</b> chưa sở hữu (${Number(av.price_ecoin).toLocaleString("vi-VN")} Ecoin) — bấm <b>Mua thêm</b>!`;
               return;
             }
             if (isActive) return;
@@ -2673,13 +2485,12 @@ createTopBar() {
                 if (pd?.user) pd.user.active_avatar_id = av.id;
                 this._refreshLobbyAvatar?.(av.id);
                 renderAvatarGrid(avatars, ownedIds, av.id);
-                statusBar.querySelector("span").innerHTML = `✅ Đã đổi sang <b>${av.name}</b>!`;
+                statusBar.querySelector("span").innerHTML = `Đã đổi sang <b>${av.name}</b>!`;
               }
             } catch (_) {
-              statusBar.querySelector("span").textContent = "❌ Lỗi kết nối khi đổi avatar";
+              statusBar.querySelector("span").textContent = "Lỗi kết nối khi đổi avatar";
             }
           };
-
           grid.appendChild(cell);
         });
       };

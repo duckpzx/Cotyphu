@@ -2,18 +2,18 @@ import db from "../config/db.js";
 import logger from "../utils/logger.js";
 
 export const RANK_MILESTONES = [
-  { key: "tier_tapsu",      name: "Tập Sự",      min_elo: 1000, reward_ecoin: 15000,   color: "#94a3b8", desc: "Hoàn thành khởi đầu hành trình Tỷ Phú" },
-  { key: "tier_thuonggia",  name: "Thương Gia",  min_elo: 1060, reward_ecoin: 50000,   color: "#38bdf8", desc: "Đạt 1.060 ELO trên BXH Mùa Giải" },
-  { key: "tier_trieuphu",   name: "Triệu Phú",   min_elo: 1150, reward_ecoin: 150000,  color: "#c084fc", desc: "Đạt 1.150 ELO trên BXH Mùa Giải" },
-  { key: "tier_typhu",      name: "Tỷ Phú",      min_elo: 1280, reward_ecoin: 350000,  color: "#ffd700", desc: "Đạt 1.280 ELO trên BXH Mùa Giải" },
-  { key: "tier_huyenthoai", name: "Huyền Thoại", min_elo: 1450, reward_ecoin: 1000000, color: "#ff4d6d", desc: "Chạm đỉnh 1.450 ELO — Huyền Thoại Cờ Tỷ Phú" },
+  { key: "tier_tapsu",      name: "Tập Sự",      min_exp: 0,    min_elo: 0,    reward_ecoin: 15000,   color: "#94a3b8", desc: "Hoàn thành khởi đầu hành trình Tỷ Phú" },
+  { key: "tier_thuonggia",  name: "Thương Gia",  min_exp: 150,  min_elo: 150,  reward_ecoin: 50000,   color: "#38bdf8", desc: "Đạt 150 EXP (Cúp) trên BXH Cao Thủ" },
+  { key: "tier_trieuphu",   name: "Triệu Phú",   min_exp: 400,  min_elo: 400,  reward_ecoin: 150000,  color: "#c084fc", desc: "Đạt 400 EXP (Cúp) trên BXH Cao Thủ" },
+  { key: "tier_typhu",      name: "Tỷ Phú",      min_exp: 900,  min_elo: 900,  reward_ecoin: 350000,  color: "#ffd700", desc: "Đạt 900 EXP (Cúp) trên BXH Cao Thủ" },
+  { key: "tier_huyenthoai", name: "Huyền Thoại", min_exp: 1800, min_elo: 1800, reward_ecoin: 1000000, color: "#ff4d6d", desc: "Chạm đỉnh 1.800 EXP — Huyền Thoại Cờ Tỷ Phú" },
 ];
 
-function computeRankTier(elo) {
-  if (elo >= 1450) return { name: "Huyền Thoại", color: "#ff4d6d" };
-  if (elo >= 1280) return { name: "Tỷ Phú",      color: "#ffd700" };
-  if (elo >= 1150) return { name: "Triệu Phú",   color: "#c084fc" };
-  if (elo >= 1060) return { name: "Thương Gia",  color: "#38bdf8" };
+function computeRankTier(exp) {
+  if (exp >= 1800) return { name: "Huyền Thoại", color: "#ff4d6d" };
+  if (exp >= 900)  return { name: "Tỷ Phú",      color: "#ffd700" };
+  if (exp >= 400)  return { name: "Triệu Phú",   color: "#c084fc" };
+  if (exp >= 150)  return { name: "Thương Gia",  color: "#38bdf8" };
   return { name: "Tập Sự", color: "#94a3b8" };
 }
 
@@ -62,6 +62,9 @@ const rankingService = {
           PRIMARY KEY (user_id, milestone_key)
         ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
       `);
+
+      // Đảm bảo bảng users có cột exp (Kinh Nghiệm / Cúp Cao Thủ)
+      await db.query(`ALTER TABLE users ADD COLUMN exp INT NOT NULL DEFAULT 0`).catch(() => {});
 
       // Đảm bảo mỗi user hiện có đều có bản ghi học giả khởi điểm để tab Trạng Nguyên luôn có dữ liệu sống động
       await db.query(`
@@ -137,14 +140,17 @@ const rankingService = {
     const tab = validTypes.has(String(type).toLowerCase()) ? String(type).toLowerCase() : "season";
     const maxRows = Math.min(50, Math.max(3, Number(limit) || 20));
 
-    // 1. Lấy toàn bộ thông tin user + nhân vật/skin active + scholar stats
+    // 1. Lấy toàn bộ thông tin user + nhân vật/skin active + scholar stats (kèm exp Kinh Nghiệm)
     const [users] = await db.query(`
       SELECT
         u.id,
         u.username,
         u.name AS display_name,
         COALESCE(u.ecoin, 0) AS ecoin,
+        COALESCE(u.exp, 0) AS exp,
         COALESCE(u.active_avatar_id, 1) AS active_avatar_id,
+        u.vip_tier AS vip_tier,
+        COALESCE(u.total_topup_vnd, 0) AS total_topup_vnd,
         c.name AS characterName,
         COALESCE(cs.skin_number, 1) AS skin_id,
         COALESCE(s.iq_score, 100) AS iq_score,
@@ -196,8 +202,11 @@ const rankingService = {
       const st = matchStats.get(Number(u.id)) || { wins: 0, matches: 0, curStreak: 0, maxStreak: 0 };
       const losses = Math.max(0, st.matches - st.wins);
       const winRate = st.matches > 0 ? Math.round((st.wins / st.matches) * 100) : 0;
-      const elo = Math.max(800, 1000 + st.wins * 35 - losses * 10);
-      const tier = computeRankTier(elo);
+      const dbExp = Number(u.exp || 0);
+      // Nếu DB chưa tích lũy exp từ trước nhưng user đã có trận cũ, tự tính điểm khởi đầu từ lịch sử
+      const exp = dbExp > 0 ? dbExp : (st.wins * 35 + losses * 12);
+      const elo = exp; // backward-compat field
+      const tier = computeRankTier(exp);
       const quizAcc = Number(u.quiz_total) > 0 ? Math.round((Number(u.quiz_correct) / Number(u.quiz_total)) * 100) : 0;
 
       return {
@@ -205,11 +214,14 @@ const rankingService = {
         username: u.display_name || u.username || `Player ${u.id}`,
         handle: u.username || "",
         active_avatar_id: Number(u.active_avatar_id || 1),
+        vip_tier: u.vip_tier || null,
+        total_topup_vnd: Number(u.total_topup_vnd || 0),
         characterName: u.characterName || "Dark_Oracle",
         skin_id: Number(u.skin_id || 1),
         wins: st.wins,
         matches: st.matches,
         win_rate: winRate,
+        exp,
         elo,
         tier_name: tier.name,
         tier_color: tier.color,
@@ -232,8 +244,8 @@ const rankingService = {
     } else if (tab === "streak") {
       enriched.sort((a, b) => b.max_streak - a.max_streak || b.cur_streak - a.cur_streak || b.wins - a.wins);
     } else {
-      // season: Cao Thủ Mùa Giải
-      enriched.sort((a, b) => b.elo - a.elo || b.wins - a.wins || b.win_rate - a.win_rate);
+      // season: Cao Thủ Mùa Giải — xếp hạng theo Kinh Nghiệm (EXP / Cúp)
+      enriched.sort((a, b) => b.exp - a.exp || b.wins - a.wins || b.win_rate - a.win_rate);
     }
 
     const fullRanked = enriched.map((row, idx) => {
@@ -255,7 +267,7 @@ const rankingService = {
         secondaryLabel = row.cur_streak > 0 ? `Đang bất bại ${row.cur_streak} trận` : `Tổng ${row.wins} trận thắng`;
         titleBadge = rank === 1 ? "Chiến Thần Bất Bại" : rank <= 3 ? "Kẻ Hủy Diệt" : "Đấu Sĩ";
       } else {
-        primaryLabel = `${row.elo} ELO • ${row.wins} Thắng`;
+        primaryLabel = `${row.exp.toLocaleString("vi-VN")} EXP • ${row.wins} Thắng`;
         secondaryLabel = row.matches > 0 ? `Tỷ lệ thắng ${row.win_rate}% (${row.matches} trận)` : "Chưa có trận xếp hạng";
         titleBadge = row.tier_name;
       }
@@ -289,9 +301,8 @@ const rankingService = {
             const diff = Math.max(1, targetRow.max_streak - me.max_streak + 1);
             goalHint = `Cần chuỗi ${me.max_streak + diff} thắng để vào Top ${targetRank}`;
           } else {
-            const eloDiff = Math.max(1, targetRow.elo - me.elo + 1);
-            const winsNeed = Math.max(1, Math.ceil(eloDiff / 35));
-            goalHint = `Cần thêm ${winsNeed} trận thắng để vào Top ${targetRank}`;
+            const expDiff = Math.max(1, targetRow.exp - me.exp + 1);
+            goalHint = `Cần thêm ${expDiff.toLocaleString("vi-VN")} EXP để vào Top ${targetRank}`;
           }
         }
       }
@@ -405,7 +416,7 @@ const rankingService = {
     const uid = Number(userId);
     if (!uid) return { success: false, message: "Chưa đăng nhập" };
     const board = await this.getLeaderboard("season", { viewerId: uid, limit: 100 });
-    const me = board.me || { elo: 1000, tier_name: "Tập Sự", rank: null };
+    const me = board.me || { exp: 0, elo: 0, tier_name: "Tập Sự", rank: null };
 
     const [claimedRows] = await db.query(
       "SELECT milestone_key, claimed_at FROM user_rank_rewards WHERE user_id = ?",
@@ -414,7 +425,7 @@ const rankingService = {
     const claimedSet = new Set((claimedRows || []).map(r => r.milestone_key));
 
     const milestones = RANK_MILESTONES.map((m) => {
-      const unlocked = Number(me.elo || 1000) >= m.min_elo;
+      const unlocked = Number(me.exp || 0) >= m.min_exp;
       const claimed = claimedSet.has(m.key);
       return {
         ...m,
@@ -426,7 +437,8 @@ const rankingService = {
 
     return {
       success: true,
-      elo: Number(me.elo || 1000),
+      exp: Number(me.exp || 0),
+      elo: Number(me.exp || 0),
       tier_name: me.tier_name || "Tập Sự",
       rank: me.rank || null,
       claimable_count: milestones.filter(m => m.can_claim).length,
@@ -442,7 +454,7 @@ const rankingService = {
     const status = await this.getRankRewards(uid);
     const target = status.milestones?.find(m => m.key === ms.key);
     if (!target?.unlocked) {
-      return { success: false, message: `Bạn cần đạt tối thiểu ${ms.min_elo} ELO để nhận quà mốc ${ms.name}!` };
+      return { success: false, message: `Bạn cần đạt tối thiểu ${ms.min_exp.toLocaleString("vi-VN")} EXP để nhận quà mốc ${ms.name}!` };
     }
     if (target.claimed) {
       return { success: false, message: "Bạn đã nhận quà mốc Rank này rồi!" };
@@ -458,7 +470,7 @@ const rankingService = {
 
     await db.query("UPDATE users SET ecoin = COALESCE(ecoin, 0) + ? WHERE id = ?", [ms.reward_ecoin, uid]);
     // Tặng kèm Sách Cổ May Mắn nâng cấp Tarot khi đạt mốc Rank (1-3 quyển)
-    const bonusBooks = ms.min_elo >= 1280 ? 3 : ms.min_elo >= 1150 ? 2 : 1;
+    const bonusBooks = ms.min_exp >= 900 ? 3 : ms.min_exp >= 400 ? 2 : 1;
     await db.query(
       `INSERT INTO user_lab_buffs (user_id, buff_key, charges) VALUES (?, 'tarot_luck', ?)
        ON DUPLICATE KEY UPDATE charges = charges + VALUES(charges)`,

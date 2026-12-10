@@ -84,6 +84,18 @@ function getLinenWeaveTile() {
   return tile;
 }
 
+let _weaveDataUrl = null;
+/**
+ * Trả về dataURL họa tiết vân vải lanh kẻ sọc chéo 8×8 dùng chung cho mọi DOM modal
+ * (CSKH, Màn hình kết quả trận đấu...) để đồng bộ 100% với drawCreamBoxPanel trên Phaser.
+ */
+export function getCreamLinenDataURL() {
+  if (!_weaveDataUrl) {
+    _weaveDataUrl = getLinenWeaveTile().toDataURL("image/png");
+  }
+  return _weaveDataUrl;
+}
+
 function traceRoundedRect(ctx, x, y, w, h, r) {
   const rad = Math.min(r, w / 2, h / 2);
   ctx.beginPath();
@@ -122,30 +134,34 @@ export function drawCreamBoxPanel(scene, {
   const h = Math.round(height);
   const r = Math.max(18, Math.round(radius));
   const PAD = 26;
+  const dpr = 2;
   const bodyTag = innerBody ? `_ib${Math.round(innerPad)}` : "";
-  const key = `cream_panel_cskh_v5_${w}x${h}_r${r}${bodyTag}`;
+  const key = `cream_panel_cskh_v6_${w}x${h}_r${r}${bodyTag}`;
 
   if (!scene.textures.exists(key)) {
+    const cw = w + PAD * 2;
+    const ch = h + PAD * 2;
     const canvas = document.createElement("canvas");
-    canvas.width = w + PAD * 2;
-    canvas.height = h + PAD * 2;
+    canvas.width = cw * dpr;
+    canvas.height = ch * dpr;
     const ctx = canvas.getContext("2d");
+    ctx.scale(dpr, dpr);
 
     const x = PAD;
     const y = PAD;
 
-    // 1. Đổ bóng mềm sâu ngoài panel (tạo cảm giác nổi 3D giống box-shadow của .sup-panel)
+    // 1. Đổ bóng mềm chuẩn CSKH (0 16px 40px rgba(0, 0, 0, 0.44))
     ctx.save();
-    ctx.shadowColor = "rgba(6, 16, 40, 0.46)";
-    ctx.shadowBlur = 20;
+    ctx.shadowColor = "rgba(6, 16, 40, 0.42)";
+    ctx.shadowBlur = 22;
     ctx.shadowOffsetX = 0;
-    ctx.shadowOffsetY = 8;
+    ctx.shadowOffsetY = 9;
     traceRoundedRect(ctx, x, y, w, h, r);
     ctx.fillStyle = "#ebd397";
     ctx.fill();
     ctx.restore();
 
-    // 2. Nền gradient 3 điểm ấm chuẩn CSS .sup-panel + vân vải sọc chéo đan mờ nhẹ
+    // 2. Nền gradient 3 điểm ấm chuẩn CSS .sup-panel + vân vải lanh 2x sắc nét
     ctx.save();
     traceRoundedRect(ctx, x, y, w, h, r);
     ctx.clip();
@@ -156,21 +172,29 @@ export function drawCreamBoxPanel(scene, {
     ctx.fillStyle = grad;
     ctx.fillRect(x, y, w, h);
 
-    // Phủ họa tiết kẻ sọc chéo đan nhau mờ (diagonal woven linen)
+    // Phủ họa tiết kẻ sọc chéo đan nhau mịn (diagonal woven linen)
     const weavePat = ctx.createPattern(getLinenWeaveTile(), "repeat");
     if (weavePat) {
       ctx.fillStyle = weavePat;
       ctx.fillRect(x, y, w, h);
     }
 
-    // Ánh sáng mỏng ngay dưới cạnh trên (inset 0 2px 0 rgba(255,255,255,0.85))
-    ctx.strokeStyle = "rgba(255, 255, 255, 0.82)";
-    ctx.lineWidth = 1.5;
-    traceRoundedRect(ctx, x + 3, y + 4, w - 6, h - 6, Math.max(6, r - 3));
+    // Ánh sáng mỏng ngay dưới cạnh trên
+    ctx.strokeStyle = "rgba(255, 255, 255, 0.85)";
+    ctx.lineWidth = 1.4;
+    traceRoundedRect(ctx, x + 3, y + 3.5, w - 6, h - 6, Math.max(6, r - 3));
     ctx.stroke();
     ctx.restore();
 
-    // 3. Viền trắng tinh 3px (#ffffff -> hiển thị ~4px chuẩn CSKH khi phóng lên màn hình)
+    // 3. Viền nâu đồng dịu ngoài cùng chuẩn CSKH (0 0 0 1.8px rgba(154, 106, 26, 0.42))
+    ctx.save();
+    traceRoundedRect(ctx, x - 0.9, y - 0.9, w + 1.8, h + 1.8, r + 0.9);
+    ctx.strokeStyle = "rgba(154, 106, 26, 0.44)";
+    ctx.lineWidth = 1.8;
+    ctx.stroke();
+    ctx.restore();
+
+    // 4. Viền trắng tinh 3px sắc nét (#ffffff)
     ctx.save();
     traceRoundedRect(ctx, x + 1.5, y + 1.5, w - 3, h - 3, Math.max(6, r - 1.5));
     ctx.strokeStyle = "#ffffff";
@@ -178,20 +202,11 @@ export function drawCreamBoxPanel(scene, {
     ctx.stroke();
     ctx.restore();
 
-    // 4. Viền nâu đồng đậm ngoài cùng (1.8px rgba(96, 62, 14, 0.86)) tách sắc nét khỏi nền xanh
+    // 5. Đường nét đứt mảnh, thanh thoát chuẩn CSKH (inset 8.5px, 1.35px, rgba(154,120,62,0.52))
+    const ins = 8.5;
     ctx.save();
-    traceRoundedRect(ctx, x - 0.9, y - 0.9, w + 1.8, h + 1.8, r + 0.9);
-    ctx.strokeStyle = "rgba(96, 62, 14, 0.86)";
-    ctx.lineWidth = 1.8;
-    ctx.stroke();
-    ctx.restore();
-
-    // 5. Đường nét đứt mảnh, thanh thoát & dịu màu chuẩn CSKH:
-    //    3px viền trắng + 6.5px khoảng kem thở -> ins = 10px, nét 1.35px [4.5, 3.2], rgba(184,142,42,0.56)
-    const ins = 10;
-    ctx.save();
-    traceRoundedRect(ctx, x + ins - 0.5, y + ins - 0.5, w - ins * 2 + 1, h - ins * 2 + 1, Math.max(8, r - 7));
-    ctx.strokeStyle = "rgba(184, 142, 42, 0.56)";
+    traceRoundedRect(ctx, x + ins, y + ins, w - ins * 2, h - ins * 2, Math.max(8, r - 7));
+    ctx.strokeStyle = "rgba(154, 120, 62, 0.52)";
     ctx.lineWidth = 1.35;
     ctx.setLineDash([4.5, 3.2]);
     ctx.lineCap = "butt";
@@ -250,6 +265,7 @@ export function drawCreamBoxPanel(scene, {
 
   const img = reg(
     scene.add.image(Math.round(left + w / 2), Math.round(top + h / 2), key)
+      .setDisplaySize(w + PAD * 2, h + PAD * 2)
       .setDepth(depth)
   );
   return img;
@@ -273,47 +289,49 @@ function traceOpenBottomTab(ctx, x, y, w, h, r) {
 export function getFolderTabTexture(scene, width, height, active) {
   const w = Math.round(width);
   const h = Math.round(height);
-  const PAD_X = 8;
-  const PAD_TOP = 8;
+  const PAD_X = 10;
+  const PAD_TOP = 10;
   const EXTRA_BOT = 6; // lồng nhẹ phía sau mép trắng trên của panel chính
-  const key = `folder_tab_v4_${w}x${h}_${active ? "act" : "inact"}`;
+  const dpr = 2;
+  const cw = w + PAD_X * 2;
+  const ch = h + PAD_TOP + EXTRA_BOT;
+  const key = `folder_tab_v5_${w}x${h}_${active ? "act" : "inact"}`;
 
   if (!scene.textures.exists(key)) {
-    const cw = w + PAD_X * 2;
-    const ch = h + PAD_TOP + EXTRA_BOT;
     const canvas = document.createElement("canvas");
-    canvas.width = cw;
-    canvas.height = ch;
+    canvas.width = cw * dpr;
+    canvas.height = ch * dpr;
     const ctx = canvas.getContext("2d");
+    ctx.scale(dpr, dpr);
 
     const x = PAD_X;
-    const r = 11;
 
     if (active) {
       const y = PAD_TOP;
+      const r = 14;
       const bodyH = h + EXTRA_BOT;
 
-      // 1. Đổ bóng nhẹ bên ngoài
+      // 1. Đổ bóng nhẹ phía trên chuẩn CSKH (0 -2px 8px rgba(0, 0, 0, 0.14))
       ctx.save();
-      ctx.shadowColor = "rgba(6, 16, 40, 0.28)";
-      ctx.shadowBlur = 7;
+      ctx.shadowColor = "rgba(0, 0, 0, 0.18)";
+      ctx.shadowBlur = 8;
       ctx.shadowOffsetX = 0;
-      ctx.shadowOffsetY = -1;
+      ctx.shadowOffsetY = -1.5;
       traceOpenBottomTab(ctx, x, y, w, h + 2, r);
       ctx.closePath();
-      ctx.fillStyle = "#f4e8c4";
+      ctx.fillStyle = "#fcf4dc";
       ctx.fill();
       ctx.restore();
 
-      // 2. Thân tab đang chọn màu kem sáng ấm (#faf3d7 -> #ebe0bc) + bóng chân rất dịu sát mép panel
+      // 2. Thân tab đang chọn kem sáng tinh khiết chuẩn CSKH (#fffdf4 -> #fcf4dc -> #f4e4bc)
       ctx.save();
       traceOpenBottomTab(ctx, x, y, w, bodyH, r);
       ctx.closePath();
       ctx.clip();
       const grad = ctx.createLinearGradient(0, y, 0, y + h);
-      grad.addColorStop(0, "#fbf5dc");
-      grad.addColorStop(0.72, "#f2e5be");
-      grad.addColorStop(1, "#e5d5a7");
+      grad.addColorStop(0, "#fffdf4");
+      grad.addColorStop(0.56, "#fcf4dc");
+      grad.addColorStop(1, "#f4e4bc");
       ctx.fillStyle = grad;
       ctx.fillRect(x, y, w, bodyH);
 
@@ -323,79 +341,62 @@ export function getFolderTabTexture(scene, width, height, active) {
         ctx.fillRect(x, y, w, bodyH);
       }
 
-      // Chân tách nhẹ sát đường viền trắng trên của panel chính
-      const footShade = ctx.createLinearGradient(0, y + h - 7, 0, y + h + 1);
-      footShade.addColorStop(0, "rgba(110, 75, 20, 0)");
-      footShade.addColorStop(1, "rgba(110, 75, 20, 0.14)");
-      ctx.fillStyle = footShade;
-      ctx.fillRect(x, y + h - 7, w, 10);
+      // Ánh sáng trắng trong mép trên (inset 0 2px 0 rgba(255,255,255,0.9))
+      ctx.strokeStyle = "rgba(255, 255, 255, 0.9)";
+      ctx.lineWidth = 1.6;
+      traceOpenBottomTab(ctx, x + 3, y + 3.5, w - 6, h + 2, Math.max(6, r - 3));
+      ctx.stroke();
       ctx.restore();
 
-      // 3. Viền trắng tinh 3px (#ffffff) nổi bật ở 3 cạnh trái-trên-phải
+      // 3. Viền trắng tinh 3px (#ffffff) sắc nét ở 3 cạnh trái-trên-phải (không viền nâu nặng)
       ctx.save();
-      traceOpenBottomTab(ctx, x + 1.5, y + 1.5, w - 3, h + 3, Math.max(5, r - 1.5));
+      traceOpenBottomTab(ctx, x + 1.5, y + 1.5, w - 3, h + 4, Math.max(6, r - 1.5));
       ctx.strokeStyle = "#ffffff";
       ctx.lineWidth = 3;
       ctx.stroke();
       ctx.restore();
-
-      // 4. Viền nâu đồng mảnh ngoài cùng tách nền trời xanh
-      ctx.save();
-      traceOpenBottomTab(ctx, x - 0.8, y - 0.8, w + 1.6, h + 3, r + 0.8);
-      ctx.strokeStyle = "rgba(96, 62, 14, 0.72)";
-      ctx.lineWidth = 1.6;
-      ctx.stroke();
-      ctx.restore();
     } else {
-      const dropY = 4; // thấp hơn tab đang chọn 4px như ảnh mẫu
+      const dropY = 6; // thấp hơn tab đang chọn 6px chuẩn CSKH (46px vs 40px)
       const y = PAD_TOP + dropY;
+      const r = 13;
       const bodyH = h - dropY + EXTRA_BOT;
 
-      // 1. Bóng nhẹ ngoài
+      // 1. Bóng mềm ngoài
       ctx.save();
-      ctx.shadowColor = "rgba(6, 16, 40, 0.22)";
+      ctx.shadowColor = "rgba(0, 0, 0, 0.14)";
       ctx.shadowBlur = 5;
       ctx.shadowOffsetX = 0;
-      ctx.shadowOffsetY = 1;
+      ctx.shadowOffsetY = 0;
       traceOpenBottomTab(ctx, x, y, w, h - dropY + 2, r);
       ctx.closePath();
-      ctx.fillStyle = "#c8ae7b";
+      ctx.fillStyle = "#cfb078";
       ctx.fill();
       ctx.restore();
 
-      // 2. Thân tab chưa chọn màu vàng be trầm ấm (#d9bf8e -> #c1a36b)
+      // 2. Thân tab chưa chọn vàng mật ong ấm chuẩn CSKH (#e5cb9b -> #cfb078 -> #be9c62)
       ctx.save();
       traceOpenBottomTab(ctx, x, y, w, bodyH, r);
       ctx.closePath();
       ctx.clip();
       const grad = ctx.createLinearGradient(0, y, 0, y + h - dropY);
-      grad.addColorStop(0, "#dac292");
-      grad.addColorStop(0.68, "#cab07d");
-      grad.addColorStop(1, "#baa06b");
+      grad.addColorStop(0, "#e5cb9b");
+      grad.addColorStop(0.58, "#cfb078");
+      grad.addColorStop(1, "#be9c62");
       ctx.fillStyle = grad;
       ctx.fillRect(x, y, w, bodyH);
 
-      // Bóng tối mềm sát chân tab nơi lồng xuống sau mép trắng panel
-      const footShadow = ctx.createLinearGradient(0, y + h - dropY - 8, 0, y + h - dropY + 2);
-      footShadow.addColorStop(0, "rgba(75, 46, 10, 0)");
-      footShadow.addColorStop(1, "rgba(75, 46, 10, 0.18)");
-      ctx.fillStyle = footShadow;
-      ctx.fillRect(x, y + h - dropY - 8, w, 12);
-      ctx.restore();
-
-      // 3. Viền sáng nhẹ mềm bên trong cạnh trên/trái/phải (không trắng gắt như tab active)
-      ctx.save();
-      traceOpenBottomTab(ctx, x + 1.4, y + 1.4, w - 2.8, h - dropY + 2, Math.max(5, r - 1.4));
-      ctx.strokeStyle = "rgba(255, 248, 224, 0.42)";
-      ctx.lineWidth = 1.6;
+      // Ánh sáng nhẹ mép trên (inset 0 1.5px 0 rgba(255,250,236,0.45))
+      ctx.strokeStyle = "rgba(255, 250, 236, 0.45)";
+      ctx.lineWidth = 1.4;
+      traceOpenBottomTab(ctx, x + 2, y + 2.5, w - 4, h - dropY + 2, Math.max(5, r - 2));
       ctx.stroke();
       ctx.restore();
 
-      // 4. Viền nâu đồng mảnh ngoài cùng
+      // 3. Viền kem sáng mờ 1.8px (rgba(255, 248, 232, 0.72)) thanh thoát như CSKH
       ctx.save();
-      traceOpenBottomTab(ctx, x - 0.8, y - 0.8, w + 1.6, h - dropY + 2, r + 0.8);
-      ctx.strokeStyle = "rgba(96, 62, 14, 0.65)";
-      ctx.lineWidth = 1.5;
+      traceOpenBottomTab(ctx, x + 0.9, y + 0.9, w - 1.8, h - dropY + 3, Math.max(5, r - 0.9));
+      ctx.strokeStyle = "rgba(255, 248, 232, 0.72)";
+      ctx.lineWidth = 1.8;
       ctx.stroke();
       ctx.restore();
     }
@@ -403,7 +404,7 @@ export function getFolderTabTexture(scene, width, height, active) {
     scene.textures.addCanvas(key, canvas);
   }
 
-  return { key, padX: PAD_X, padTop: PAD_TOP, extraBot: EXTRA_BOT };
+  return { key, cw, ch, padX: PAD_X, padTop: PAD_TOP, extraBot: EXTRA_BOT };
 }
 
 /**
@@ -418,17 +419,18 @@ export function applyFolderTabStyle(scene, img, txt, {
   active,
   panelDepth = 2,
 }) {
-  const { key, padTop } = getFolderTabTexture(scene, w, h, active);
+  const { key, cw, ch, padTop } = getFolderTabTexture(scene, w, h, active);
   const topY = panelTopY - h;
   img.setTexture(key);
+  img.setDisplaySize(cw, ch);
   img.setOrigin(0.5, 0);
   img.setPosition(Math.round(x + w / 2), Math.round(topY - padTop));
   // Cả 2 trạng thái đều lồng gọn sau đường viền trắng trên của panel để có chân cách biệt sạch sẽ
   img.setDepth(Math.max(0, panelDepth - 1));
 
   if (txt) {
-    txt.setPosition(Math.round(x + w / 2), Math.round(topY + h / 2 + (active ? 0 : 2)));
-    txt.setColor(active ? "#5a3308" : "#5c3810");
+    txt.setPosition(Math.round(x + w / 2), Math.round(topY + h / 2 + (active ? 0 : 3)));
+    txt.setColor(active ? "#4a2805" : "#56300a");
     txt.setShadow(0, 0, "transparent", 0, false, false);
     txt.setDepth(panelDepth);
   }
@@ -557,4 +559,174 @@ export function drawCreamInnerBox(scene, {
   g.lineStyle(1.5, borderColor, borderAlpha);
   g.strokeRoundedRect(left, top, width, height, radius);
   return g;
+}
+
+/**
+ * Vẽ khung viền sọc chéo trắng–xanh 3D dạng ống bóng (rỗng giữa + đổ bóng lõm vào sân khấu bên trong)
+ * bằng Canvas2D 2x HiDPI — dùng phủ lên khung preview nhân vật/phông nền trong Túi Đồ & Cửa Hàng.
+ */
+export function drawCandyStripedFrame(scene, {
+  left,
+  top,
+  width,
+  height,
+  radius = 16,
+  borderWidth = 5.2,
+  depth = 9,
+  push = null,
+} = {}) {
+  const reg = (o) => (typeof push === "function" ? push(o) : o);
+  const w = Math.round(width);
+  const h = Math.round(height);
+  const r = Math.round(radius);
+  const bw = Number(borderWidth) || 5.2;
+  const PAD = 14;
+  const dpr = 2;
+  const cw = w + PAD * 2;
+  const ch = h + PAD * 2;
+  const key = `candy_striped_frame_v2_${w}x${h}_r${r}_b${Math.round(bw * 10)}`;
+
+  if (!scene.textures.exists(key)) {
+    const canvas = document.createElement("canvas");
+    canvas.width = cw * dpr;
+    canvas.height = ch * dpr;
+    const ctx = canvas.getContext("2d");
+    ctx.scale(dpr, dpr);
+
+    const x = PAD;
+    const y = PAD;
+    const ix = x + bw;
+    const iy = y + bw;
+    const iw = w - bw * 2;
+    const ih = h - bw * 2;
+    const innerR = Math.max(7, r - bw * 0.72);
+
+    // 1. Đổ bóng mềm ngoài khung lên nền kem
+    ctx.save();
+    ctx.shadowColor = "rgba(65, 44, 14, 0.28)";
+    ctx.shadowBlur = 8;
+    ctx.shadowOffsetX = 0;
+    ctx.shadowOffsetY = 2.5;
+    traceRoundedRect(ctx, x, y, w, h, r);
+    ctx.fillStyle = "#ffffff";
+    ctx.fill();
+    ctx.restore();
+
+    // 2. Đục rỗng phần giữa (chỉ giữ bóng ngoài + chuẩn bị vẽ vành ống sọc)
+    ctx.save();
+    ctx.globalCompositeOperation = "destination-out";
+    traceRoundedRect(ctx, ix, iy, iw, ih, innerR);
+    ctx.fill();
+    ctx.restore();
+
+    // 3. Vẽ vành sọc chéo trắng–xanh nhạt thưa 3D giống mẫu Leona
+    const rimCvs = document.createElement("canvas");
+    rimCvs.width = cw * dpr;
+    rimCvs.height = ch * dpr;
+    const rctx = rimCvs.getContext("2d");
+    rctx.scale(dpr, dpr);
+
+    rctx.save();
+    traceRoundedRect(rctx, x, y, w, h, r);
+    rctx.clip();
+
+    // Nền trắng tinh chủ đạo
+    rctx.fillStyle = "#ffffff";
+    rctx.fillRect(x, y, w, h);
+
+    // Sọc chéo xanh trời nhạt dịu (+45° nghiêng từ trên-trái xuống dưới-phải, thưa đều như ảnh mẫu)
+    const skyGrad = rctx.createLinearGradient(0, y, 0, y + h);
+    skyGrad.addColorStop(0, "#70dafc");
+    skyGrad.addColorStop(1, "#3ebdf0");
+    rctx.fillStyle = skyGrad;
+
+    const period = 32;
+    const cyanW  = 12;
+    for (let d = -h - period; d < w + h + period; d += period) {
+      rctx.beginPath();
+      rctx.moveTo(x + d, y);
+      rctx.lineTo(x + d + cyanW, y);
+      rctx.lineTo(x + d + cyanW + h, y + h);
+      rctx.lineTo(x + d + h, y + h);
+      rctx.closePath();
+      rctx.fill();
+    }
+
+    // Hiệu ứng khối ống tròn 3D nhẹ ở cạnh trên & đáy vành
+    const topGloss = rctx.createLinearGradient(0, y, 0, y + bw + 2);
+    topGloss.addColorStop(0, "rgba(255, 255, 255, 0.56)");
+    topGloss.addColorStop(0.55, "rgba(255, 255, 255, 0.12)");
+    topGloss.addColorStop(1, "rgba(0, 45, 90, 0.18)");
+    rctx.fillStyle = topGloss;
+    rctx.fillRect(x, y, w, bw + 2);
+
+    const botShade = rctx.createLinearGradient(0, y + h - bw - 2, 0, y + h);
+    botShade.addColorStop(0, "rgba(255, 255, 255, 0.22)");
+    botShade.addColorStop(0.6, "rgba(0, 40, 80, 0.14)");
+    botShade.addColorStop(1, "rgba(0, 35, 75, 0.34)");
+    rctx.fillStyle = botShade;
+    rctx.fillRect(x, y + h - bw - 2, w, bw + 2);
+    rctx.restore();
+
+    // Đục lỗ rỗng phần sân khấu giữa
+    rctx.save();
+    rctx.globalCompositeOperation = "destination-out";
+    traceRoundedRect(rctx, ix, iy, iw, ih, innerR);
+    rctx.fill();
+    rctx.restore();
+
+    // Dán vành sọc lên canvas chính
+    ctx.drawImage(rimCvs, 0, 0, cw, ch);
+
+    // 4. Đổ bóng lõm mềm vào bên trong 4 cạnh sân khấu (tạo chiều sâu như ảnh 1)
+    ctx.save();
+    traceRoundedRect(ctx, ix, iy, iw, ih, innerR);
+    ctx.clip();
+
+    const tSh = ctx.createLinearGradient(0, iy, 0, iy + 14);
+    tSh.addColorStop(0, "rgba(0, 18, 42, 0.48)");
+    tSh.addColorStop(1, "rgba(0, 18, 42, 0)");
+    ctx.fillStyle = tSh;
+    ctx.fillRect(ix, iy, iw, 14);
+
+    const bSh = ctx.createLinearGradient(0, iy + ih - 10, 0, iy + ih);
+    bSh.addColorStop(0, "rgba(0, 18, 42, 0)");
+    bSh.addColorStop(1, "rgba(0, 18, 42, 0.32)");
+    ctx.fillStyle = bSh;
+    ctx.fillRect(ix, iy + ih - 10, iw, 10);
+
+    const lSh = ctx.createLinearGradient(ix, 0, ix + 10, 0);
+    lSh.addColorStop(0, "rgba(0, 18, 42, 0.34)");
+    lSh.addColorStop(1, "rgba(0, 18, 42, 0)");
+    ctx.fillStyle = lSh;
+    ctx.fillRect(ix, iy, 10, ih);
+
+    const rSh = ctx.createLinearGradient(ix + iw - 10, 0, ix + iw, 0);
+    rSh.addColorStop(0, "rgba(0, 18, 42, 0)");
+    rSh.addColorStop(1, "rgba(0, 18, 42, 0.34)");
+    ctx.fillStyle = rSh;
+    ctx.fillRect(ix + iw - 10, iy, 10, ih);
+    ctx.restore();
+
+    // 5. Viền mảnh tinh tế ở mép ngoài & mép trong vành sọc
+    ctx.save();
+    traceRoundedRect(ctx, x + 0.5, y + 0.5, w - 1, h - 1, r);
+    ctx.strokeStyle = "rgba(40, 118, 168, 0.38)";
+    ctx.lineWidth = 1.1;
+    ctx.stroke();
+
+    traceRoundedRect(ctx, ix + 0.5, iy + 0.5, iw - 1, ih - 1, innerR);
+    ctx.strokeStyle = "rgba(8, 72, 128, 0.48)";
+    ctx.lineWidth = 1.4;
+    ctx.stroke();
+    ctx.restore();
+
+    scene.textures.addCanvas(key, canvas);
+  }
+
+  return reg(
+    scene.add.image(Math.round(left + w / 2), Math.round(top + h / 2), key)
+      .setDisplaySize(cw, ch)
+      .setDepth(depth)
+  );
 }

@@ -723,10 +723,217 @@ export default class RoomListScene extends Phaser.Scene {
   //   107 = btn zones, close zone  ← highest → always clickable
   //   outsideZone = depth 99 ← BELOW everything, only catches truly outside clicks
   // ══════════════════════════════════════════════════════════════════════
+  _getGreenModalHeaderTexture(w, h, r) {
+    // Mở rộng thêm 3px trái/phải/trên để che kín 100% viền trắng + viền nâu của drawCreamBoxPanel
+    const bleed = 3;
+    const W = Math.round(w + bleed * 2);
+    const H = Math.round(h + bleed);
+    const R = Math.round(r + 2);
+    const key = `modal_green_hdr_v3_${W}x${H}_r${R}`;
+    if (this.textures.exists(key)) return { key, w: W, h: H + 5, bleed };
+
+    const DPR = 2;
+    const padB = 5;
+    const cvs = document.createElement("canvas");
+    cvs.width = W * DPR;
+    cvs.height = (H + padB) * DPR;
+    const ctx = cvs.getContext("2d");
+    ctx.scale(DPR, DPR);
+
+    const traceTopRounded = (x, y, bw, bh, br) => {
+      ctx.beginPath();
+      ctx.moveTo(x + br, y);
+      ctx.lineTo(x + bw - br, y);
+      ctx.quadraticCurveTo(x + bw, y, x + bw, y + br);
+      ctx.lineTo(x + bw, y + bh);
+      ctx.lineTo(x, y + bh);
+      ctx.lineTo(x, y + br);
+      ctx.quadraticCurveTo(x, y, x + br, y);
+      ctx.closePath();
+    };
+
+    // Bóng đổ rất dịu xuống nền kem bên dưới
+    ctx.save();
+    ctx.shadowColor = "rgba(60, 42, 10, 0.22)";
+    ctx.shadowBlur = 4;
+    ctx.shadowOffsetY = 1.5;
+    traceTopRounded(0.5, 0.5, W - 1, H - 1, R);
+    ctx.fillStyle = "#2b8d1d";
+    ctx.fill();
+    ctx.restore();
+
+    // Thân xanh lá bầu 3D chuẩn mẫu "Chơi nhanh"
+    ctx.save();
+    traceTopRounded(0.5, 0.5, W - 1, H - 1, R);
+    const vg = ctx.createLinearGradient(0, 0.5, 0, H - 0.5);
+    vg.addColorStop(0.0, "#a8f660");
+    vg.addColorStop(0.11, "#74dd44");
+    vg.addColorStop(0.45, "#51c232");
+    vg.addColorStop(0.85, "#3cab26");
+    vg.addColorStop(1.0, "#2f941d");
+    ctx.fillStyle = vg;
+    ctx.fill();
+    ctx.clip();
+
+    // Họa tiết caro dệt mềm cực nhẹ (rộng 22px, alpha siêu thấp tạo cảm giác vải mượt)
+    const band = 22;
+    ctx.fillStyle = "rgba(255, 255, 255, 0.038)";
+    for (let gx = 0; gx < W; gx += band * 2) {
+      ctx.fillRect(gx, 0, band, H);
+    }
+    ctx.fillStyle = "rgba(255, 255, 255, 0.028)";
+    for (let gy = 0; gy < H; gy += band * 2) {
+      ctx.fillRect(0, gy, W, band);
+    }
+
+    // Bo khối 3D tối dần êm ở 2 mép trái/phải giống gối phồng của mẫu
+    const sideL = ctx.createLinearGradient(0, 0, 18, 0);
+    sideL.addColorStop(0, "rgba(18, 96, 10, 0.52)");
+    sideL.addColorStop(0.45, "rgba(24, 114, 14, 0.18)");
+    sideL.addColorStop(1, "rgba(24, 114, 14, 0)");
+    ctx.fillStyle = sideL;
+    ctx.fillRect(0, 0, 18, H);
+
+    const sideR = ctx.createLinearGradient(W - 18, 0, W, 0);
+    sideR.addColorStop(0, "rgba(24, 114, 14, 0)");
+    sideR.addColorStop(0.55, "rgba(24, 114, 14, 0.18)");
+    sideR.addColorStop(1, "rgba(18, 96, 10, 0.52)");
+    ctx.fillStyle = sideR;
+    ctx.fillRect(W - 18, 0, 18, H);
+
+    // Dải sáng vàng-xanh mềm chạy dọc đỉnh trên cùng
+    const topGlow = ctx.createLinearGradient(0, 1, 0, 15);
+    topGlow.addColorStop(0, "rgba(235, 255, 175, 0.55)");
+    topGlow.addColorStop(0.55, "rgba(210, 255, 155, 0.16)");
+    topGlow.addColorStop(1, "rgba(210, 255, 155, 0)");
+    ctx.fillStyle = topGlow;
+    ctx.fillRect(0, 1, W, 15);
+    ctx.restore();
+
+    // Đường chân xanh đậm gọn gàng ở đáy thanh tiêu đề (ngăn sạch với nền kem)
+    ctx.beginPath();
+    ctx.moveTo(0.5, H - 0.8);
+    ctx.lineTo(W - 0.5, H - 0.8);
+    ctx.strokeStyle = "#247c18";
+    ctx.lineWidth = 1.6;
+    ctx.stroke();
+
+    // Viền xanh bao nhẹ bên ngoài (mảnh và hòa vào khối bo 3D)
+    traceTopRounded(0.8, 0.8, W - 1.6, H - 1.6, R - 0.5);
+    ctx.strokeStyle = "rgba(32, 118, 20, 0.72)";
+    ctx.lineWidth = 1.2;
+    ctx.stroke();
+
+    this.textures.addCanvas(key, cvs);
+    return { key, w: W, h: H + padB, bleed };
+  }
+
+  _getModalTitleTexture(text) {
+    const key = `modal_title_cream_v1_${text}`;
+    const DPR = 2;
+    const fs = 25;
+    const padX = 10, padY = 8;
+    if (!this.textures.exists(key)) {
+      const tmp = document.createElement("canvas").getContext("2d");
+      tmp.font = `900 ${fs}px "Signika", sans-serif`;
+      const tw = Math.ceil(tmp.measureText(text).width);
+      const cw = tw + padX * 2;
+      const ch = fs + padY * 2;
+
+      const cvs = document.createElement("canvas");
+      cvs.width = cw * DPR;
+      cvs.height = ch * DPR;
+      const ctx = cvs.getContext("2d");
+      ctx.scale(DPR, DPR);
+
+      ctx.font = `900 ${fs}px "Signika", sans-serif`;
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.lineJoin = "round";
+      ctx.lineCap = "round";
+
+      const cx = cw / 2, cy = ch / 2 + 1;
+      // Viền nâu ô-liu đậm gọn gàng giống mẫu "Chơi nhanh"
+      ctx.lineWidth = 4.6;
+      ctx.strokeStyle = "#2d2207";
+      ctx.strokeText(text, cx, cy);
+
+      // Lòng chữ trắng kem ấm (vàng nhạt dịu ở chân chữ)
+      const fg = ctx.createLinearGradient(0, cy - fs * 0.48, 0, cy + fs * 0.46);
+      fg.addColorStop(0.0, "#fffef5");
+      fg.addColorStop(0.55, "#fff4ca");
+      fg.addColorStop(1.0, "#ffe49c");
+      ctx.fillStyle = fg;
+      ctx.fillText(text, cx, cy);
+
+      this.textures.addCanvas(key, cvs);
+      this._modalTxtSizes = this._modalTxtSizes || {};
+      this._modalTxtSizes[key] = { w: cw, h: ch };
+    }
+    const sz = this._modalTxtSizes?.[key] || { w: 160, h: 42 };
+    return { key, w: sz.w, h: sz.h };
+  }
+
+  _getModalFieldLabelTexture(text) {
+    const key = `modal_field_lbl_v1_${text}`;
+    const DPR = 2;
+    const fs = 18;
+    const padX = 8, padY = 6;
+    if (!this.textures.exists(key)) {
+      const tmp = document.createElement("canvas").getContext("2d");
+      tmp.font = `900 ${fs}px "Signika", sans-serif`;
+      const tw = Math.ceil(tmp.measureText(text).width);
+      const cw = tw + padX * 2;
+      const ch = fs + padY * 2;
+
+      const cvs = document.createElement("canvas");
+      cvs.width = cw * DPR;
+      cvs.height = ch * DPR;
+      const ctx = cvs.getContext("2d");
+      ctx.scale(DPR, DPR);
+
+      ctx.font = `900 ${fs}px "Signika", sans-serif`;
+      ctx.textAlign = "left";
+      ctx.textBaseline = "middle";
+      ctx.lineJoin = "round";
+      ctx.lineCap = "round";
+
+      const tx = padX, ty = ch / 2 + 0.5;
+      // Bóng mềm cực nhẹ + viền xám than chuẩn mẫu "Loại phòng / Kiểu chơi / Mức cược"
+      ctx.save();
+      ctx.shadowColor = "rgba(0, 0, 0, 0.16)";
+      ctx.shadowBlur = 1.5;
+      ctx.shadowOffsetY = 1.2;
+      ctx.lineWidth = 3.6;
+      ctx.strokeStyle = "#3a3d42";
+      ctx.strokeText(text, tx, ty);
+      ctx.restore();
+
+      ctx.lineWidth = 3.6;
+      ctx.strokeStyle = "#3a3d42";
+      ctx.strokeText(text, tx, ty);
+
+      // Lòng chữ trắng sáng chuyển bạc nhẹ ở nửa dưới
+      const fg = ctx.createLinearGradient(0, ty - fs * 0.45, 0, ty + fs * 0.45);
+      fg.addColorStop(0.0, "#ffffff");
+      fg.addColorStop(0.52, "#f0f3f6");
+      fg.addColorStop(1.0, "#cfd6de");
+      ctx.fillStyle = fg;
+      ctx.fillText(text, tx, ty);
+
+      this.textures.addCanvas(key, cvs);
+      this._modalTxtSizes = this._modalTxtSizes || {};
+      this._modalTxtSizes[key] = { w: cw, h: ch };
+    }
+    const sz = this._modalTxtSizes?.[key] || { w: 120, h: 30 };
+    return { key, w: sz.w, h: sz.h };
+  }
+
   _buildModalShell(width, height, title, modalW, modalH) {
     const cx = width / 2, cy = height / 2;
     const px = cx - modalW / 2, py = cy - modalH / 2;
-    const R = 20, D = 100;
+    const R = 18, D = 100;
+    const HDR_H = 54;
 
     // Dimmer — graphics only, không dùng zone
     const dimmer = this.add.graphics().setDepth(D);
@@ -735,49 +942,53 @@ export default class RoomListScene extends Phaser.Scene {
     dimmer.setAlpha(0);
     this.tweens.add({ targets: dimmer, alpha: 1, duration: 200 });
 
-    // Panel
-    const panel = this.add.graphics().setDepth(D + 1);
-    panel.fillStyle(0x000000, 0.35);
-    panel.fillRoundedRect(px + 7, py + 9, modalW, modalH, R);
-    panel.fillGradientStyle(0xfffae8, 0xfffae8, 0xf2e098, 0xf2e098, 1);
-    panel.fillRoundedRect(px, py, modalW, modalH, R);
-    panel.fillStyle(0xffffff, 0.32);
-    panel.fillRoundedRect(px + 6, py + 6, modalW - 12, modalH * 0.10, R - 4);
-    panel.lineStyle(4, 0x8b5e1a, 1);
-    panel.strokeRoundedRect(px, py, modalW, modalH, R);
-    this._modalDash(panel, px + 20, py + 20, modalW - 40, modalH - 40, R - 5, 0xc8a060);
+    const allObjects = [dimmer];
+    const addObj = (o) => { allObjects.push(o); return o; };
 
-    // Title pill
-    const pillW = 290, pillH = 52, pillR = pillH / 2;
-    const pillTop = py - pillH / 2;
-    const titlePill = this.add.graphics().setDepth(D + 5);
-    titlePill.fillStyle(0x000000, 0.22);
-    titlePill.fillRoundedRect(cx - pillW/2 + 4, pillTop + 5, pillW, pillH, pillR);
-    titlePill.fillGradientStyle(0xc87800, 0xc87800, 0xffcc20, 0xffcc20, 1);
-    titlePill.fillRoundedRect(cx - pillW/2, pillTop, pillW, pillH, pillR);
-    titlePill.fillStyle(0xffffff, 0.30);
-    titlePill.fillRoundedRect(cx - pillW/2 + 10, pillTop + 7, pillW - 20, pillH * 0.38, pillR - 2);
-    titlePill.lineStyle(3, 0x8b5e1a, 1);
-    titlePill.strokeRoundedRect(cx - pillW/2, pillTop, pillW, pillH, pillR);
+    // Bộ khung Panel kem lanh chuẩn FriendPanel / CSKH (vân lanh, viền trắng, chỉ khâu đứt nét)
+    const panelImg = drawCreamBoxPanel(this, {
+      left: px,
+      top: py,
+      width: modalW,
+      height: modalH,
+      radius: R,
+      depth: D + 1,
+      push: addObj,
+    });
 
-    const titleTxt = this.add.text(cx, pillTop + pillH / 2, title, {
-      fontFamily: "Signika", fontSize: "24px", color: "#5a2d00",
-      fontStyle: "bold", stroke: "#ffffffbb", strokeThickness: 2,
-    }).setOrigin(0.5).setDepth(D + 5);
+    // Thanh tiêu đề xanh lá caro dịu bóng chuẩn ảnh mẫu — phủ kín hoàn toàn viền trên & 2 góc
+    const hdr = this._getGreenModalHeaderTexture(modalW, HDR_H, R);
+    const hdrImg = addObj(
+      this.add.image(cx, py - hdr.bleed, hdr.key)
+        .setOrigin(0.5, 0)
+        .setDisplaySize(hdr.w, hdr.h)
+        .setDepth(D + 2)
+    );
 
-    // Close button — dùng ảnh close.png
+    // Tiêu đề căn giữa thanh xanh lá — chữ kem ấm viền nâu ô-liu chuẩn mẫu
+    const titleTex = this._getModalTitleTexture(title);
+    const titleTxt = addObj(
+      this.add.image(cx, py + HDR_H / 2, titleTex.key)
+        .setOrigin(0.5)
+        .setDisplaySize(titleTex.w, titleTex.h)
+        .setDepth(D + 5)
+    );
+
+    // Close button — góc phải trên ôm sát thanh header xanh
     const closeR = 22;
-    const closeX = px + modalW , closeY = py;
-    const closeImg = this.add.image(closeX, closeY, "close")
-      .setDisplaySize(closeR * 2.2, closeR * 2.2)
-      .setDepth(D + 6);
+    const closeX = px + modalW - 4, closeY = py + 4;
+    const closeImg = addObj(
+      this.add.image(closeX, closeY, "close")
+        .setDisplaySize(closeR * 2.15, closeR * 2.15)
+        .setDepth(D + 6)
+    );
 
-    const closeZone = this.add.zone(closeX, closeY, closeR * 2.4, closeR * 2.4)
-      .setInteractive({ cursor: "pointer" }).setDepth(D + 7);
-    closeZone.on("pointerover",  () => closeImg.setAlpha(0.85));
-    closeZone.on("pointerout",   () => closeImg.setAlpha(1));
-
-    const allObjects = [dimmer, panel, titlePill, titleTxt, closeImg, closeZone];
+    const closeZone = addObj(
+      this.add.zone(closeX, closeY, closeR * 2.4, closeR * 2.4)
+        .setInteractive({ cursor: "pointer" }).setDepth(D + 7)
+    );
+    closeZone.on("pointerover",  () => closeImg.setScale(closeImg.scaleX * 1.06, closeImg.scaleY * 1.06));
+    closeZone.on("pointerout",   () => closeImg.setDisplaySize(closeR * 2.15, closeR * 2.15));
 
     const destroy = () => {
       this.tweens.add({
@@ -786,25 +997,56 @@ export default class RoomListScene extends Phaser.Scene {
           allObjects.forEach(o => { try { o?.destroy?.(); } catch(e){} });
         }
       });
-      // Fade panel ngay
-      this.tweens.add({ targets: [panel, titlePill, titleTxt, closeImg],
-        alpha: 0, scaleX: 0.9, scaleY: 0.9, duration: 120, ease: 'Quad.easeIn' });
+      this.tweens.add({ targets: [panelImg, hdrImg, titleTxt, closeImg],
+        alpha: 0, duration: 120, ease: 'Quad.easeIn' });
     };
 
     closeZone.on("pointerdown", destroy);
 
-    // outsideZone depth=99 (thấp hơn dimmer) — CHỈ bắt click bên ngoài panel
-    // Phải đặt TRƯỚC khi tạo các zone khác để depth ordering đúng
-    const outsideZone = this.add.zone(cx, cy, width, height)
-      .setInteractive().setDepth(99);
+    const outsideZone = addObj(
+      this.add.zone(cx, cy, width, height)
+        .setInteractive().setDepth(99)
+    );
     outsideZone.on("pointerdown", (p) => {
       const inside = p.x >= px && p.x <= px + modalW && p.y >= py && p.y <= py + modalH;
       if (!inside) destroy();
     });
-    allObjects.push(outsideZone);
 
-    return { px, py, cx, cy, modalW, modalH, D,
-      allObjects, destroy, addObj: (o) => allObjects.push(o) };
+    return {
+      px, py, cx, cy, modalW, modalH, HDR_H, D,
+      labelX: px + 34,
+      trayX: px + 162,
+      trayW: modalW - 194,
+      allObjects, destroy, addObj
+    };
+  }
+
+  _drawModalRecessedTray(shell, topY, trayH, labelTxt = "") {
+    const { trayX, trayW, labelX, D } = shell;
+    const trayBg = this.add.graphics().setDepth(D + 3);
+    // Bóng sáng mỏng bên dưới khay lõm
+    trayBg.fillStyle(0xfffdf2, 0.72);
+    trayBg.fillRoundedRect(trayX, topY + 2, trayW, trayH, 10);
+    // Nền khay lõm 3D màu be ấm
+    trayBg.fillGradientStyle(0xd9c293, 0xd9c293, 0xe8d7b2, 0xe8d7b2, 1);
+    trayBg.fillRoundedRect(trayX, topY, trayW, trayH, 10);
+    // Bóng đổ trên đỉnh bên trong tạo cảm giác lõm 3D
+    trayBg.fillStyle(0x8a6124, 0.14);
+    trayBg.fillRoundedRect(trayX + 1, topY + 1, trayW - 2, 7, { tl: 9, tr: 9, bl: 0, br: 0 });
+    // Viền nâu mềm của khay
+    trayBg.lineStyle(1.5, 0xb59155, 0.85);
+    trayBg.strokeRoundedRect(trayX, topY, trayW, trayH, 10);
+    shell.addObj(trayBg);
+
+    if (labelTxt) {
+      const lblTex = this._getModalFieldLabelTexture(labelTxt);
+      const lbl = this.add.image(labelX - 8, topY + trayH / 2, lblTex.key)
+        .setOrigin(0, 0.5)
+        .setDisplaySize(lblTex.w, lblTex.h)
+        .setDepth(D + 4);
+      shell.addObj(lbl);
+    }
+    return trayBg;
   }
 
   _modalDash(g, left, top, w, h, r, color) {
@@ -827,33 +1069,18 @@ export default class RoomListScene extends Phaser.Scene {
   }
 
   // ══════════════════════════════════════════════════════════════════════
-  // OPTION ROW — FIX: buttons căn TRÁI từ sau label, không căn giữa
+  // OPTION ROW — nhãn trái nằm ngoài khay, các nút pill nằm trong khay lõm 3D
   // ══════════════════════════════════════════════════════════════════════
-  _buildOptionRow(shell, rowY, labelTxt, options, isMulti, defaultSel, linkedRow = null) {
-    const { px, modalW, D } = shell;
-    const LABEL_W = 110;
-    const ROW_H  = 56;
-    const ROW_R  = 10;
-    // Row dịch vào trong 28px mỗi bên để cân với nét đứt
-    const INS = 28;
+  _buildOptionRow(shell, rowY, labelTxt, options, isMulti, defaultSel, linkedRow = null, skipTray = false) {
+    const { trayX, D } = shell;
+    const ROW_H  = 54;
 
-    const rowBg = this.add.graphics().setDepth(D + 3);
-    rowBg.fillStyle(0xd4a030, 0.09);
-    rowBg.fillRoundedRect(px + INS, rowY - ROW_H/2, modalW - INS*2, ROW_H, ROW_R);
-    rowBg.lineStyle(1.5, 0xc8a060, 0.28);
-    rowBg.strokeRoundedRect(px + INS, rowY - ROW_H/2, modalW - INS*2, ROW_H, ROW_R);
-    shell.addObj(rowBg);
-
-    if (labelTxt) {
-      const lbl = this.add.text(px + INS + 8, rowY, labelTxt, {
-        fontFamily: "Signika", fontSize: "16px", color: "#5a2d00", fontStyle: "bold",
-      }).setOrigin(0, 0.5).setDepth(D + 4);
-      shell.addObj(lbl);
+    if (!skipTray) {
+      this._drawModalRecessedTray(shell, rowY - ROW_H / 2, ROW_H, labelTxt);
     }
 
-    const BTN_START_X = px + INS + 8 + LABEL_W;
-    const btnH = 38, btnR = btnH / 2, btnGap = 10;
-    const ICON_SIZE = 25; // default, versus dùng 35
+    const BTN_START_X = trayX + 14;
+    const btnH = 38, btnGap = 11;
 
     let selected = new Set(
       Array.isArray(defaultSel) ? defaultSel : defaultSel != null ? [defaultSel] : []
@@ -950,57 +1177,54 @@ export default class RoomListScene extends Phaser.Scene {
   // MODAL: CHƠI NHANH
   // ══════════════════════════════════════════════════════════════════════
   _showQuickPlayModal(width, height) {
-    // Tính modalH chính xác từ content
-    const TOP    = 72;   // py → ROW1
-    const RH     = 66;   // row height
-    const R4G    = 56;   // row4 gần row3
-    const HINT_H = 46;
-    const BTN_H  = 70;
-    const BOTTOM = 16;
-    const modalH = Math.min(TOP + RH*3 + R4G + HINT_H + BTN_H + BOTTOM, height - 40);
-    const modalW = 660;
+    const modalW = 680;
+    const modalH = Math.min(436, height - 36);
 
-    const shell = this._buildModalShell(width, height, "Chơi Nhanh", modalW, modalH);
-    const { py, cx, D } = shell;
+    const shell = this._buildModalShell(width, height, "Chơi nhanh", modalW, modalH, "green");
+    const { py, cx, HDR_H, D } = shell;
 
-    const R1     = py + TOP;
-    const R2     = R1 + RH;
-    const R3     = R2 + RH;
-    const R4     = R3 + R4G;
-    const HINT_Y = R4 + HINT_H;
-    const BTN_Y  = py + modalH - BTN_H / 2 - BOTTOM - 22;
+    const R1       = py + HDR_H + 45;
+    const R2       = R1 + 66;
+    const BET_TOP  = R2 + 39;
+    const BET_H    = 104;
+    const R3       = BET_TOP + 28;
+    const R4       = BET_TOP + 76;
+    const HINT_Y   = BET_TOP + BET_H + 18;
+    const BTN_Y    = py + modalH - 46;
 
     this._buildOptionRow(shell, R1, "Loại phòng", [
-      { label: "Tự do",     val: "free",      w: 130 },
-      { label: "Thách đấu", val: "challenge", w: 145 },
+      { label: "Tự do",     val: "free",      w: 140 },
+      { label: "Thách đấu", val: "challenge", w: 150 },
     ], false, "free");
 
     const modeRow = this._buildOptionRow(shell, R2, "Kiểu chơi", [
-      { label: "2",     val: 2,      w: 68 },
-      { label: "3",     val: 3,      w: 68 },
-      { label: "4",     val: 4,      w: 68 },
-      { label: "Team",  val: "team", w: 110, icon: "versus" },
+      { label: "2",     val: 2,      w: 82 },
+      { label: "3",     val: 3,      w: 82 },
+      { label: "4",     val: 4,      w: 82 },
+      { label: "Team",  val: "team", w: 132, icon: "versus" },
     ], true, [2, 3, 4]);
 
-    const betRow1 = this._buildOptionRow(shell, R3, "Mức cược", [
-      { label: "5K",  val: 5000,  w: 100, icon: "coin" },
-      { label: "20K", val: 20000, w: 100, icon: "coin" },
-      { label: "50K", val: 50000, w: 100, icon: "coin" },
-    ], true, [5000, 20000]);
+    this._drawModalRecessedTray(shell, BET_TOP, BET_H, "Mức cược");
+
+    const betRow1 = this._buildOptionRow(shell, R3, "", [
+      { label: "5K",  val: 5000,  w: 112, icon: "coin" },
+      { label: "20K", val: 20000, w: 112, icon: "coin" },
+      { label: "50K", val: 50000, w: 112, icon: "coin" },
+    ], true, [5000, 20000], null, true);
 
     const betRow2 = this._buildOptionRow(shell, R4, "", [
-      { label: "200K", val: 200000,  w: 100, icon: "coin" },
-      { label: "500K", val: 500000,  w: 100, icon: "coin" },
-      { label: "1M",   val: 1000000, w: 100, icon: "coin" },
-    ], true, []);
+      { label: "200K", val: 200000,  w: 112, icon: "coin" },
+      { label: "500K", val: 500000,  w: 112, icon: "coin" },
+      { label: "1M",   val: 1000000, w: 112, icon: "coin" },
+    ], true, [], null, true);
 
     const hint = this.add.text(cx, HINT_Y,
       "Tick nhiều tùy chọn thời gian tìm đối thủ sẽ nhanh hơn!", {
-        fontFamily: "Signika", fontSize: "13px", color: "#8b5e1a", fontStyle: "italic",
+        fontFamily: "Signika", fontSize: "13px", color: "#5a2d00", fontStyle: "bold",
       }).setOrigin(0.5).setDepth(D + 4);
     shell.addObj(hint);
 
-    this._buildModalBtn(shell, cx, BTN_Y, 230, 54, 0x1ea84b, 0x55dd70, "Bắt Đầu", () => {
+    this._buildModalBtn(shell, cx, BTN_Y, 220, 50, 0x1ea84b, 0x55dd70, "Bắt đầu", () => {
       shell.destroy();
     });
   }
@@ -1009,69 +1233,57 @@ export default class RoomListScene extends Phaser.Scene {
   // MODAL: TẠO PHÒNG
   // ══════════════════════════════════════════════════════════════════════
   _showCreateRoomModal(width, height) {
-    const TOP    = 72;
-    const RH     = 66;
-    const R4G    = 56;
-    const PW_H   = 70;   // mật khẩu row
-    const BTN_H  = 70;
-    const BOTTOM = 16;
-    const modalH = Math.min(TOP + RH*3 + R4G + PW_H + BTN_H + BOTTOM, height - 40);
-    const modalW = 660;
+    const modalW = 680;
+    const modalH = Math.min(484, height - 32);
 
-    const shell = this._buildModalShell(width, height, "Tạo Phòng", modalW, modalH);
-    const { px, py, cx, D } = shell;
+    const shell = this._buildModalShell(width, height, "Tạo Phòng", modalW, modalH, "gold");
+    const { py, cx, HDR_H, trayX, trayW, D } = shell;
 
-    const R1   = py + TOP;
-    const R2   = R1 + RH;
-    const R3   = R2 + RH;
-    const R4   = R3 + R4G;
-    const PW_Y = R4 + PW_H;
-    const BTN_Y = py + modalH - BTN_H / 2 - BOTTOM - 22;
+    const R1       = py + HDR_H + 44;
+    const R2       = R1 + 66;
+    const BET_TOP  = R2 + 39;
+    const BET_H    = 104;
+    const R3       = BET_TOP + 28;
+    const R4       = BET_TOP + 76;
+    const PW_TOP   = BET_TOP + BET_H + 12;
+    const PW_H     = 54;
+    const PW_Y     = PW_TOP + PW_H / 2;
+    const BTN_Y    = py + modalH - 46;
 
     const roomRow = this._buildOptionRow(shell, R1, "Loại phòng", [
-      { label: "Tự do",  val: "free",    w: 130 },
-      { label: "Nội bộ", val: "private", w: 130 },
+      { label: "Tự do",  val: "free",    w: 145 },
+      { label: "Nội bộ", val: "private", w: 145 },
     ], false, "free");
 
     const modeRow = this._buildOptionRow(shell, R2, "Kiểu chơi", [
-      { label: "2",     val: 2,      w: 68 },
-      { label: "3",     val: 3,      w: 68 },
-      { label: "4",     val: 4,      w: 68 },
-      { label: "Team",  val: "team", w: 110, icon: "versus" },
+      { label: "2",     val: 2,      w: 82 },
+      { label: "3",     val: 3,      w: 82 },
+      { label: "4",     val: 4,      w: 82 },
+      { label: "Team",  val: "team", w: 132, icon: "versus" },
     ], false, 4);
 
-    const betRow1 = this._buildOptionRow(shell, R3, "Mức cược", [
-      { label: "5K",   val: 5000,   w: 92, icon: "coin" },
-      { label: "20K",  val: 20000,  w: 92, icon: "coin" },
-      { label: "50K",  val: 50000,  w: 92, icon: "coin" },
-      { label: "200K", val: 200000, w: 100, icon: "coin" },
-    ], false, 5000);
+    // 1 khay lõm 3D thống nhất chứa cả 2 hàng Mức cược
+    this._drawModalRecessedTray(shell, BET_TOP, BET_H, "Mức cược");
+
+    const betRow1 = this._buildOptionRow(shell, R3, "", [
+      { label: "5K",   val: 5000,   w: 102, icon: "coin" },
+      { label: "20K",  val: 20000,  w: 102, icon: "coin" },
+      { label: "50K",  val: 50000,  w: 102, icon: "coin" },
+      { label: "200K", val: 200000, w: 108, icon: "coin" },
+    ], false, 5000, null, true);
 
     // betRow2 dùng chung selectedBet với betRow1
     const betRow2 = this._buildOptionRow(shell, R4, "", [
-      { label: "500K", val: 500000,  w: 92, icon: "coin" },
-      { label: "1M",   val: 1000000, w: 92, icon: "coin" },
-      { label: "5M",   val: 5000000, w: 92, icon: "coin" },
-    ], false, null, betRow1);
-    // Khi chọn ở betRow1 thì clear betRow2 và ngược lại
+      { label: "500K", val: 500000,  w: 102, icon: "coin" },
+      { label: "1M",   val: 1000000, w: 102, icon: "coin" },
+      { label: "5M",   val: 5000000, w: 102, icon: "coin" },
+    ], false, null, betRow1, true);
     betRow1.setLinked(betRow2);
 
-    // ── Mật khẩu ──────────────────────────────────────────────────────
-    const PW_ROW_H = 56;
-    const pwBg = this.add.graphics().setDepth(D + 3);
-    pwBg.fillStyle(0xd4a030, 0.09);
-    pwBg.fillRoundedRect(px + 28, PW_Y - PW_ROW_H/2, modalW - 56, PW_ROW_H, 10);
-    pwBg.lineStyle(1.5, 0xc8a060, 0.28);
-    pwBg.strokeRoundedRect(px + 28, PW_Y - PW_ROW_H/2, modalW - 56, PW_ROW_H, 10);
-    shell.addObj(pwBg);
+    // ── Mật khẩu (khay lõm đồng bộ bên phải, nhãn trắng viền nâu bên trái) ──
+    this._drawModalRecessedTray(shell, PW_TOP, PW_H, "Mật khẩu");
 
-    const pwLbl = this.add.text(px + 36, PW_Y, "Mật khẩu", {
-      fontFamily: "Signika", fontSize: "16px", color: "#5a2d00", fontStyle: "bold",
-    }).setOrigin(0, 0.5).setDepth(D + 4);
-    shell.addObj(pwLbl);
-
-    // Input graphics background — thu ngắn khớp với viền ngoài (INS=28)
-    const INP_X = px + 134, INP_W = modalW - 134 - 36, INP_H = 38;
+    const INP_X = trayX + 12, INP_W = trayW - 24, INP_H = 38;
     const INP_Y = PW_Y - INP_H / 2;
     const inpBg = this.add.graphics().setDepth(D + 4);
     inpBg.fillStyle(0xffffff, 1);

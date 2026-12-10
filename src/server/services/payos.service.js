@@ -1,6 +1,7 @@
 import crypto from "crypto";
 import db from "../config/db.js";
 import logger from "../utils/logger.js";
+import vipService from "./vip.service.js";
 
 const PAYOS_API_URL = "https://api-merchant.payos.vn/v2/payment-requests";
 const VIETQR_GENERATE_URL = "https://vietqr.vn/api/vietqr/generate";
@@ -753,16 +754,17 @@ const payosService = {
       return { httpStatus: 200, payload: { success: true, message: "Already processed" } };
     }
 
-    // 6. Cộng Ecoin vào tài khoản người chơi
+    // 6. Cộng Ecoin + Tích nạp VND (VIP) vào tài khoản người chơi
     await db.query(
       "UPDATE users SET ecoin = COALESCE(ecoin, 0) + ? WHERE id = ?",
       [Number(order.ecoin_amount), Number(order.user_id)]
     );
+    const vipUpd = await vipService.addTopupVnd(Number(order.user_id), Number(paidAmount || order.amount_vnd)).catch(() => null);
     const [[userRow]] = await db.query("SELECT ecoin FROM users WHERE id = ? LIMIT 1", [Number(order.user_id)]);
     const newEcoin = Number(userRow?.ecoin || 0);
 
     console.log(
-      `[PAYOS] PAID order #${order.order_code} (${order.transfer_code || "-"}) | user=${order.user_id} | +${order.ecoin_amount.toLocaleString()} Ecoin (VND=${paidAmount.toLocaleString()}) -> balance=${newEcoin.toLocaleString()}`
+      `[PAYOS] PAID order #${order.order_code} (${order.transfer_code || "-"}) | user=${order.user_id} | +${order.ecoin_amount.toLocaleString()} Ecoin (VND=${paidAmount.toLocaleString()}) -> balance=${newEcoin.toLocaleString()} | vip=${vipUpd?.vip_tier || "-"}`
     );
 
     this._emitPaidSocket(order, newEcoin, { io, onlineUserSockets });
@@ -802,6 +804,7 @@ const payosService = {
             "UPDATE users SET ecoin = COALESCE(ecoin, 0) + ? WHERE id = ?",
             [Number(order.ecoin_amount), Number(order.user_id)]
           );
+          await vipService.addTopupVnd(Number(order.user_id), Number(paidAmt || order.amount_vnd)).catch(() => null);
           const [[uRow]] = await db.query("SELECT ecoin FROM users WHERE id = ? LIMIT 1", [Number(order.user_id)]);
           const newEcoin = Number(uRow?.ecoin || 0);
           logger.ok("PAYOS", `Synced PAID order #${order.order_code}`, {
@@ -1055,6 +1058,10 @@ const payosService = {
       "UPDATE users SET ecoin = COALESCE(ecoin, 0) + ? WHERE id = ?",
       [ecoinToAdd, Number(order.user_id)]
     );
+    const topupVnd = Number(order.paid_amount_vnd || order.amount_vnd || 0);
+    if (topupVnd > 0) {
+      await vipService.addTopupVnd(Number(order.user_id), topupVnd).catch(() => null);
+    }
     const [[u]] = await db.query("SELECT ecoin FROM users WHERE id = ? LIMIT 1", [Number(order.user_id)]);
     const newEcoin = Number(u?.ecoin || 0);
 

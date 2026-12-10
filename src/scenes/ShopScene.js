@@ -5,10 +5,15 @@ import { setupClickSound, playTabSound, playOutSound, playBuySound } from "../ut
 import { createLoadingOverlay } from "../utils/loadingOverlay.js";
 import { loadCharSkills, findCharSkill, renderCharSkillBox, measureCharSkillBox, drawRecessedInfoTray } from "../utils/charSkillCard.js";
 import { openPayosTopUpFlow } from "../utils/payosModal.js";
-import { getItemRarityTier, ensureRarityCardTexture } from "../utils/rarityCard.js";
+import { getItemRarityTier, ensureRarityCardTexture, preloadRarityBadges, createRarityBadgeImage } from "../utils/rarityCard.js";
+import { fetchMyVipStatus } from "../utils/vipBadge.js";
+import { applyShopVipDiscount } from "../shared/vipTiers.js";
 import { avatarImagePath, AVATAR_TOTAL } from "../utils/avatarBadge.js";
 import { createCandyPillButton } from "../utils/candyButton.js";
-import { drawCreamBoxPanel, applyFolderTabStyle } from "../utils/creamPanel.js";
+import { drawCreamBoxPanel, applyFolderTabStyle, drawCandyStripedFrame } from "../utils/creamPanel.js";
+import { createCardSelectionGlow, createOrbitingBorderGlow } from "../utils/selectionGlow.js";
+import { createGlassCornerRibbon } from "../utils/glassRibbon.js";
+import { getCharacterDisplayName, getCharacterSkinName } from "../shared/characterCatalog.js";
 
 // src/scenes/ShopScene.js
 export default class ShopScene extends Phaser.Scene {
@@ -60,9 +65,10 @@ export default class ShopScene extends Phaser.Scene {
         this.load.image("out",        "assets/ui/shared/return.png");
         this.load.image("coin",       "assets/ui/shared/coin.png");
         this.load.image("card_item1", "assets/ui/shared/item_card2.png");
-        this.load.image("use_badge",  "assets/ui/shared/use.png");
-        this.load.image("own_badge",  "assets/ui/shared/own.png");
+        this.load.image("use_badge",  "assets/ui/shared/use.png?v=2");
+        this.load.image("own_badge",  "assets/ui/shared/own.png?v=2");
         this.load.image("default_bg", "assets/ui/bg/0-ngocphumedia_0.png");
+        preloadRarityBadges(this);
     }
 
     async create() {
@@ -73,6 +79,16 @@ export default class ShopScene extends Phaser.Scene {
         this.playerData = getPlayerData(this) || {};
         this.playerUserId = this.playerData?.user_id || this.playerData?.user?.id || null;
         this.playerEcoin = EcoinManager.get(this);
+        this.myVipTier = window.__myVipStatus?.vip_tier || this.playerData?.user?.vip_tier || null;
+        if (this.playerUserId) {
+            fetchMyVipStatus(this.playerUserId).then((st) => {
+                if (!st || !this.scene?.isActive?.("ShopScene")) return;
+                if (st.vip_tier !== this.myVipTier) {
+                    this.myVipTier = st.vip_tier || null;
+                    if (this.selectedItem) this._renderPreview(this.selectedItem);
+                }
+            });
+        }
         
         EcoinManager.onChange(this, (newEcoin) => {
             this.playerEcoin = newEcoin;
@@ -581,56 +597,44 @@ export default class ShopScene extends Phaser.Scene {
         const push = o => { this._previewObjs.push(o); return o; };
 
         const top = PANEL_Y || (panelY - PANEL_H / 2);
-        const PAD = 22;
+        const PAD = 16;
 
-        // ── Khung preview — phong cách BagScene ──────────────────
+        // ── Khung preview — căn thẳng hàng tuyệt đối với khay thông tin & viền sọc trắng-xanh 3D ──
         const PREVIEW_W = LEFT_W - PAD * 2;
         const PREVIEW_H = Math.round(PANEL_H * 0.52);
-        const PREVIEW_X = leftCX - PREVIEW_W / 2;
-        const PREVIEW_Y = top + PAD;
+        const PREVIEW_X = Math.round(leftCX - PREVIEW_W / 2);
+        const PREVIEW_Y = Math.round(top + PAD);
         const r = 16;
-
-        const prevG = push(this.add.graphics().setDepth(4));
-
-        // Bóng mờ
-        prevG.fillStyle(0x000000, 0.18);
-        prevG.fillRoundedRect(PREVIEW_X + 4, PREVIEW_Y + 6, PREVIEW_W, PREVIEW_H, r + 2);
-
-        // Viền ngoài gradient trắng → xanh nhạt
-        const borderThick = 1.5;
-        const bx = PREVIEW_X - borderThick, by = PREVIEW_Y - borderThick;
-        const bw = PREVIEW_W + borderThick * 2, bh = PREVIEW_H + borderThick * 2;
-        const br = r + borderThick;
-        prevG.fillGradientStyle(0xffffff, 0xebfcff, 0xffffff, 0xebfcff, 1);
-        prevG.fillRoundedRect(bx, by, bw, bh, br);
-        prevG.lineStyle(1.5, 0xebfcff, 0.55);
-        prevG.strokeRoundedRect(bx + 2, by + 2, bw - 4, bh - 4, br - 1);
+        const bw = 5.2;
+        const innerPad = Math.floor(bw - 0.5);
+        const innerR = Math.max(7, Math.round(r - bw * 0.72));
 
         // Nền mặc định từ ảnh
         if (this.textures.exists("default_bg")) {
             const defBg = push(this.add.image(leftCX, PREVIEW_Y + PREVIEW_H / 2, "default_bg").setDepth(4));
-            const wRatio = PREVIEW_W / defBg.width;
-            const hRatio = PREVIEW_H / defBg.height;
+            const wRatio = (PREVIEW_W - innerPad * 2) / defBg.width;
+            const hRatio = (PREVIEW_H - innerPad * 2) / defBg.height;
             defBg.setScale(Math.max(wRatio, hRatio));
             const maskDef = push(this.make.graphics());
-            maskDef.fillRoundedRect(PREVIEW_X, PREVIEW_Y, PREVIEW_W, PREVIEW_H, r);
+            maskDef.fillRoundedRect(PREVIEW_X + innerPad, PREVIEW_Y + innerPad, PREVIEW_W - innerPad * 2, PREVIEW_H - innerPad * 2, innerR);
             defBg.setMask(maskDef.createGeometryMask());
         } else {
+            const prevG = push(this.add.graphics().setDepth(4));
             prevG.fillGradientStyle(0x1a9fd4, 0x1a9fd4, 0x0a5e96, 0x0a5e96, 1);
-            prevG.fillRoundedRect(PREVIEW_X, PREVIEW_Y, PREVIEW_W, PREVIEW_H, r);
+            prevG.fillRoundedRect(PREVIEW_X + innerPad, PREVIEW_Y + innerPad, PREVIEW_W - innerPad * 2, PREVIEW_H - innerPad * 2, innerR);
         }
 
-        // Gloss tam giác góc trên phải
-        prevG.fillStyle(0xffffff, 0.28);
-        prevG.fillTriangle(
-            PREVIEW_X + PREVIEW_W * 0.45, PREVIEW_Y,
-            PREVIEW_X + PREVIEW_W,        PREVIEW_Y,
-            PREVIEW_X + PREVIEW_W,        PREVIEW_Y + PREVIEW_H * 0.55
-        );
-
-        // Viền trong trắng mỏng
-        prevG.lineStyle(1.5, 0xffffff, 0.55);
-        prevG.strokeRoundedRect(PREVIEW_X + 2, PREVIEW_Y + 2, PREVIEW_W - 4, PREVIEW_H - 4, r - 2);
+        // Khung viền sọc chéo trắng–xanh 3D dạng ống bóng (đồng bộ Túi Đồ)
+        drawCandyStripedFrame(this, {
+            left: PREVIEW_X,
+            top: PREVIEW_Y,
+            width: PREVIEW_W,
+            height: PREVIEW_H,
+            radius: r,
+            borderWidth: bw,
+            depth: 9,
+            push,
+        });
 
         const item = this.selectedItem;
 
@@ -675,29 +679,45 @@ export default class ShopScene extends Phaser.Scene {
         if (item) {
             if (item.type === "avatar") {
                 const avKey = `avatar_96_${item.id}`;
-                const avCY = PREVIEW_Y + PREVIEW_H / 2;
-                const avSize = 152;
+                const avCY = PREVIEW_Y + PREVIEW_H / 2 - 2;
+                const avSize = 122;
+                const framePad = 8;
+                const frameW = avSize + framePad * 2;
+                const frameH = avSize + framePad * 2;
+                const frameR = 18;
                 const frameG = push(this.add.graphics().setDepth(6));
-                frameG.fillStyle(0x0b1a33, 0.75);
-                frameG.fillRoundedRect(leftCX - avSize / 2 - 8, avCY - avSize / 2 - 8, avSize + 16, avSize + 16, 20);
-                frameG.lineStyle(3, 0xf5d77f, 0.95);
-                frameG.strokeRoundedRect(leftCX - avSize / 2 - 8, avCY - avSize / 2 - 8, avSize + 16, avSize + 16, 20);
+                frameG.fillStyle(0x0b1a33, 0.78);
+                frameG.fillRoundedRect(leftCX - frameW / 2, avCY - frameH / 2, frameW, frameH, frameR);
+
+                // Viền ngoài Avatar dùng Mẫu 2 (Vệt sáng chạy viền) đổi màu theo hạng avatar (S+ cam, S tím, A xanh dương, B xanh lá)
+                const avTier = getItemRarityTier(item);
+                createOrbitingBorderGlow(this, {
+                    cx: leftCX,
+                    cy: avCY,
+                    w: frameW,
+                    h: frameH,
+                    r: frameR,
+                    tier: avTier,
+                    depth: 8,
+                    push,
+                });
+
                 if (this.textures.exists(avKey)) {
                     const avImg = push(this.add.image(leftCX, avCY, avKey).setDisplaySize(avSize, avSize).setDepth(7));
                     const maskShape = push(this.make.graphics({ add: false }));
                     maskShape.fillStyle(0xffffff);
-                    maskShape.fillRoundedRect(leftCX - avSize / 2, avCY - avSize / 2, avSize, avSize, 14);
+                    maskShape.fillRoundedRect(leftCX - avSize / 2, avCY - avSize / 2, avSize, avSize, 13);
                     avImg.setMask(maskShape.createGeometryMask());
                 }
             } else if (item.type === "background") {
                 const bgKey = `bg_${item.id}`;
                 if (this.textures.exists(bgKey)) {
                     const bgSprite = push(this.add.sprite(leftCX, PREVIEW_Y + PREVIEW_H / 2, bgKey));
-                    const wRatio = (PREVIEW_W - 6) / bgSprite.width;
-                    const hRatio = (PREVIEW_H - 6) / bgSprite.height;
+                    const wRatio = (PREVIEW_W - innerPad * 2) / bgSprite.width;
+                    const hRatio = (PREVIEW_H - innerPad * 2) / bgSprite.height;
                     bgSprite.setScale(Math.max(wRatio, hRatio)).setDepth(5);
                     const maskShape = push(this.make.graphics());
-                    maskShape.fillRoundedRect(PREVIEW_X + 3, PREVIEW_Y + 3, PREVIEW_W - 6, PREVIEW_H - 6, 12);
+                    maskShape.fillRoundedRect(PREVIEW_X + innerPad, PREVIEW_Y + innerPad, PREVIEW_W - innerPad * 2, PREVIEW_H - innerPad * 2, innerR);
                     bgSprite.setMask(maskShape.createGeometryMask());
                 }
                 // Nhân vật active đè lên nền
@@ -740,13 +760,12 @@ export default class ShopScene extends Phaser.Scene {
         const infoBot = top + PANEL_H - 18;
         const trayH   = Math.max(80, infoBot - infoY);
         const trayW   = LEFT_W - 32;
-        const padX    = 16;
-        const padY    = 14;
+        const padX    = 10;
+        const padY    = 12;
         const innerW  = trayW - padX * 2;
         const infoCY  = infoY + trayH / 2;
 
-        // Khay lõm 3D khắc sâu tự dãn chạm sát mép dưới đường chỉ khâu
-        drawRecessedInfoTray(this, push, leftCX, infoY, trayW, trayH, 14);
+        // Mẫu 4 tối giản: đặt nội dung thẳng lên nền giấy kem (không lồng khay lõm)
 
         if (!item) {
             push(this.add.text(leftCX, infoCY, "Chọn một vật phẩm\ntừ bên phải", {
@@ -763,74 +782,154 @@ export default class ShopScene extends Phaser.Scene {
             ? findCharSkill(this._charSkills, item.charId || item.id, item.charName || item.name)
             : null;
 
-        // Đo chiều cao các thành phần để phân bổ khoảng thở đều cả 4 cạnh (padding ~14-18px)
-        const nameH  = 21;
-        const pillH  = 24;
-        const skillOpts = { inTray: true, fontSize: 11.2, padX: 11, padY: 7, lineSpacing: 2, gapMid: 7 };
-        const skillH = skill ? measureCharSkillBox(this, innerW, skill, skillOpts) : 0;
-        const btnW   = 198;
-        const btnH   = skill ? 36 : 40;
+        // 1) Tên vật phẩm/nhân vật đặt gọn ở đỉnh khung preview (sắc nét, không shadow)
+        push(this.add.text(leftCX, PREVIEW_Y + 23, displayName, {
+            fontFamily: "Signika",
+            fontSize: "18.5px",
+            color: "#fff8dc",
+            fontStyle: "bold",
+            stroke: "#3d1e04",
+            strokeThickness: 3,
+            resolution: 2,
+        }).setOrigin(0.5, 0.5).setDepth(10));
 
-        const availH = trayH - padY * 2;
-        const contentH = nameH + pillH + (skillH > 0 ? skillH : 34) + btnH;
-        const gapCount = 3;
-        const gap = Math.max(6, Math.min(12, Math.floor((availH - contentH) / gapCount)));
-        const totalBlockH = contentH + gap * gapCount;
+        // 2) Thẻ giá tiền / trạng thái đặt cân đối ở đáy khung preview (gradient đồng bộ ruy-băng khi Đang sử dụng / Đã sở hữu)
+        const pillH  = 28;
+        const pillR  = 8;
+        const pillCY = PREVIEW_Y + PREVIEW_H - 30;
+        const drawStagePill = (pw, variant = "price") => {
+            const rw = Math.round(pw);
+            const rh = pillH;
+            if (variant === "used" || variant === "owned") {
+                const pKey = `shop_stage_pill_v1_${variant}_${rw}x${rh}`;
+                if (!this.textures.exists(pKey)) {
+                    const dpr = 2;
+                    const cvs = document.createElement("canvas");
+                    cvs.width = rw * dpr;
+                    cvs.height = rh * dpr;
+                    const ctx = cvs.getContext("2d");
+                    ctx.scale(dpr, dpr);
+                    const trace = (x, y, w, h, r) => {
+                        const k = Math.min(r, w / 2, h / 2);
+                        ctx.beginPath();
+                        ctx.moveTo(x + k, y);
+                        ctx.lineTo(x + w - k, y);
+                        ctx.arcTo(x + w, y, x + w, y + k, k);
+                        ctx.arcTo(x + w, y + h, x + w - k, y + h, k);
+                        ctx.lineTo(x + k, y + h);
+                        ctx.arcTo(x, y + h, x, y + h - k, k);
+                        ctx.arcTo(x, y, x + k, y, k);
+                        ctx.closePath();
+                    };
+                    trace(0.75, 0.75, rw - 1.5, rh - 1.5, pillR);
+                    const g = ctx.createLinearGradient(0, rh, rw, 0);
+                    if (variant === "used") {
+                        g.addColorStop(0, "rgba(56, 189, 248, 0.88)");
+                        g.addColorStop(0.5, "rgba(2, 132, 199, 0.84)");
+                        g.addColorStop(1, "rgba(29, 78, 216, 0.88)");
+                    } else {
+                        g.addColorStop(0, "rgba(74, 222, 128, 0.88)");
+                        g.addColorStop(0.5, "rgba(22, 163, 74, 0.84)");
+                        g.addColorStop(1, "rgba(15, 118, 110, 0.88)");
+                    }
+                    ctx.fillStyle = g;
+                    ctx.fill();
 
-        let cy = Math.max(infoY + padY, infoY + (trayH - totalBlockH) / 2);
+                    // Ánh phản chiếu nửa trên đồng bộ ruy-băng kính mờ
+                    ctx.save();
+                    trace(1.5, 1.5, rw - 3, rh - 3, pillR - 1);
+                    ctx.clip();
+                    ctx.fillStyle = "rgba(255, 255, 255, 0.24)";
+                    ctx.fillRect(0, 0, rw, rh * 0.46);
+                    ctx.restore();
 
-        // 1) Tên nhân vật — nâu sẫm đặc (#5a3708) sắc nét, không bóng sáng/viền mờ
-        push(this.add.text(leftCX, cy, displayName, {
-            fontFamily: "Signika", fontSize: "18.5px", color: "#5a3708", fontStyle: "bold",
-        }).setOrigin(0.5, 0).setDepth(5));
-        cy += nameH + gap;
-
-        // 2) Viên thuốc lõm chứa giá tiền / trạng thái (đồng bộ badge Trang phục: Sơ cấp)
-        const drawPricePill = (pw) => {
-            const px = leftCX - pw / 2;
-            const py = cy;
-            const pg = push(this.add.graphics().setDepth(5));
-            pg.fillStyle(0xffffff, 0.48);
-            pg.fillRoundedRect(px, py + 1, pw, pillH, pillH / 2);
-            pg.fillStyle(0xc9a360, 1);
-            pg.fillRoundedRect(px, py, pw, pillH, pillH / 2);
-            pg.fillStyle(0x5f3a0a, 0.22);
-            pg.fillRoundedRect(px + 2, py + 1, pw - 4, 4, pillH / 2);
-            pg.lineStyle(1, 0x997030, 0.85);
-            pg.strokeRoundedRect(px, py, pw, pillH, pillH / 2);
+                    trace(0.75, 0.75, rw - 1.5, rh - 1.5, pillR);
+                    ctx.lineWidth = 1.4;
+                    ctx.strokeStyle = variant === "used" ? "rgba(224, 242, 254, 0.92)" : "rgba(220, 252, 231, 0.92)";
+                    ctx.stroke();
+                    this.textures.addCanvas(pKey, cvs);
+                }
+                push(this.add.image(Math.round(leftCX), Math.round(pillCY), pKey)
+                    .setDisplaySize(rw, rh).setDepth(10));
+                return;
+            }
+            const px = Math.round(leftCX - rw / 2);
+            const py = Math.round(pillCY - rh / 2);
+            const pg = push(this.add.graphics().setDepth(10));
+            pg.fillStyle(0x0e2648, 0.62);
+            pg.fillRoundedRect(px, py, rw, rh, pillR);
+            pg.lineStyle(1, 0xffffff, 0.26);
+            pg.lineBetween(px + pillR, py + 1.5, px + rw - pillR, py + 1.5);
+            pg.lineStyle(1.5, 0xbee8ff, 0.65);
+            pg.strokeRoundedRect(px, py, rw, rh, pillR);
         };
 
-        const pillCY = cy + pillH / 2;
+        const vipDisc = applyShopVipDiscount(price, this.myVipTier);
+        const effectivePrice = vipDisc.final_price;
+
         if (!isOwned && price > 0) {
-            const priceStr = this._formatMoney(price);
-            const iconSize = 18;
-            const priceTxt = push(this.add.text(0, pillCY, priceStr, {
-                fontFamily: "Signika", fontSize: "14.5px", color: "#fff0a6", fontStyle: "bold",
-                stroke: "#5a3000", strokeThickness: 2.5,
-            }).setOrigin(0, 0.5).setDepth(6));
-            const innerContentW = iconSize + 6 + priceTxt.width;
-            const pillW = Math.min(innerW, Math.max(126, innerContentW + 28));
-            drawPricePill(pillW);
-            const startX = leftCX - innerContentW / 2;
-            push(this.add.image(startX + iconSize / 2, pillCY, "coin")
-                .setDisplaySize(iconSize, iconSize).setDepth(6));
-            priceTxt.setX(startX + iconSize + 6);
+            const iconSize = 23;
+            if (vipDisc.discount_pct > 0) {
+                const origTxt = push(this.add.text(0, pillCY, this._formatMoney(price), {
+                    fontFamily: "Signika", fontSize: "11.5px", color: "#cbd5e1", fontStyle: "bold", resolution: 2,
+                }).setOrigin(0, 0.5).setDepth(11));
+                const discTxt = push(this.add.text(0, pillCY, `${this._formatMoney(effectivePrice)} (-${vipDisc.discount_pct}%)`, {
+                    fontFamily: "Signika", fontSize: "13.5px", color: "#86efac", fontStyle: "bold",
+                    stroke: "#092b16", strokeThickness: 2.8, resolution: 2,
+                }).setOrigin(0, 0.5).setDepth(11));
+                const innerContentW = iconSize + 6 + origTxt.width + 6 + discTxt.width;
+                const pillW = Math.min(PREVIEW_W - 18, Math.max(150, innerContentW + 24));
+                drawStagePill(pillW);
+                const startX = leftCX - innerContentW / 2;
+                push(this.add.image(startX + iconSize / 2, pillCY, "coin")
+                    .setDisplaySize(iconSize, iconSize).setDepth(11));
+                const origX = startX + iconSize + 6;
+                origTxt.setX(origX);
+                const strikeG = push(this.add.graphics().setDepth(12));
+                strikeG.lineStyle(1.4, 0xf87171, 0.95);
+                strikeG.lineBetween(origX - 1, pillCY, origX + origTxt.width + 1, pillCY);
+                discTxt.setX(origX + origTxt.width + 6);
+            } else {
+                const priceStr = this._formatMoney(price);
+                const priceTxt = push(this.add.text(0, pillCY, priceStr, {
+                    fontFamily: "Signika", fontSize: "15px", color: "#fff3b0", fontStyle: "bold",
+                    stroke: "#2b1600", strokeThickness: 3, resolution: 2,
+                }).setOrigin(0, 0.5).setDepth(11));
+                const innerContentW = iconSize + 7 + priceTxt.width;
+                const pillW = Math.min(PREVIEW_W - 36, Math.max(122, innerContentW + 28));
+                drawStagePill(pillW);
+                const startX = leftCX - innerContentW / 2;
+                push(this.add.image(startX + iconSize / 2, pillCY, "coin")
+                    .setDisplaySize(iconSize, iconSize).setDepth(11));
+                priceTxt.setX(startX + iconSize + 7);
+            }
         } else if (!isOwned && price === 0) {
-            const freeTxt = push(this.add.text(leftCX, pillCY, "✦  Miễn phí", {
-                fontFamily: "Signika", fontSize: "13px", color: "#14532d", fontStyle: "bold",
-            }).setOrigin(0.5).setDepth(6));
-            drawPricePill(Math.min(innerW, Math.max(120, freeTxt.width + 28)));
+            const freeTxt = push(this.add.text(leftCX, pillCY, "Miễn phí", {
+                fontFamily: "Signika", fontSize: "13.5px", color: "#ffffff", fontStyle: "bold",
+                stroke: "#052e16", strokeThickness: 2.2, resolution: 2,
+            }).setOrigin(0.5).setDepth(11));
+            drawStagePill(Math.min(PREVIEW_W - 36, Math.max(106, freeTxt.width + 28)), "owned");
         } else {
             const stTxt = push(this.add.text(leftCX, pillCY,
-                `✦  ${isActive ? "Đang sử dụng" : "Đã sở hữu"}`, {
-                fontFamily: "Signika", fontSize: "12.5px", fontStyle: "bold",
-                color: isActive ? "#14532d" : "#5a3708",
-            }).setOrigin(0.5).setDepth(6));
-            drawPricePill(Math.min(innerW, Math.max(134, stTxt.width + 28)));
+                isActive ? "Đang sử dụng" : "Đã sở hữu", {
+                fontFamily: "Signika", fontSize: "13px", fontStyle: "bold",
+                color: "#ffffff",
+                stroke: isActive ? "#071d49" : "#052e16", strokeThickness: 2.2, resolution: 2,
+            }).setOrigin(0.5).setDepth(11));
+            drawStagePill(Math.min(PREVIEW_W - 36, Math.max(122, stTxt.width + 28)), isActive ? "used" : "owned");
         }
-        cy += pillH + gap;
 
-        // 3) Khung kỹ năng kem nhạt (#f5e6c8, bo góc 12px) hoặc mô tả
+        // 3) Khung kỹ năng / mô tả phẳng Mẫu 4 + Nút Candy Pill — không shadow, sạch sắc nét
+        const skillOpts = { flat: true, fontSize: 12, padX: 4, lineSpacing: 2.2 };
+        const skillH = skill ? measureCharSkillBox(this, innerW, skill, skillOpts) : 0;
+        const descH  = skill ? 0 : 38;
+        const btnW   = 198;
+        const btnH   = 38;
+        const gap    = 14;
+        const totalBlockH = (skill ? skillH : descH) + gap + btnH;
+
+        let cy = Math.max(infoY + padY, Math.round(infoY + (trayH - totalBlockH) / 2));
+
         if (skill) {
             const boxH = renderCharSkillBox(this, push, leftCX, cy, innerW, skill, skillOpts);
             cy += boxH + gap;
@@ -839,15 +938,15 @@ export default class ShopScene extends Phaser.Scene {
                 ? "Ảnh đại diện hiển thị trên hồ sơ & bảng xếp hạng."
                 : "Phông nền sân khấu nhân vật trong phòng chờ & tủ đồ.";
             push(this.add.text(leftCX, cy + 4, descLabel, {
-                fontFamily: "Signika", fontSize: "12.5px", color: "#5a3708", fontStyle: "bold",
-                align: "center", lineSpacing: 3, wordWrap: { width: innerW - 12 },
+                fontFamily: "Signika", fontSize: "13px", color: "#5a3708", fontStyle: "bold",
+                align: "center", lineSpacing: 3, wordWrap: { width: innerW - 12 }, resolution: 2,
             }).setOrigin(0.5, 0).setDepth(5));
-            cy += 34 + gap;
+            cy += descH + gap;
         }
 
-        // 4) Nút Candy Pill có khoảng thở đều so với mép dưới khay
-        const btnBY = Math.min(infoBot - padY - btnH / 2, cy + btnH / 2);
-        this._buildShopPillBtn(push, leftCX, btnBY, btnW, btnH, item, isOwned, isActive, price);
+        // 4) Nút Candy Pill căn đều dưới khung kỹ năng
+        const btnBY = Math.min(infoBot - padY - btnH / 2, Math.round(cy + btnH / 2));
+        this._buildShopPillBtn(push, leftCX, btnBY, btnW, btnH, item, isOwned, isActive, effectivePrice);
     }
 
     _buildShopPillBtn(push, bx, by, bw, bh, item, isOwned, isActive, price) {
@@ -1099,13 +1198,13 @@ export default class ShopScene extends Phaser.Scene {
 
     _buildSkinItems() {
         const items = [];
-        const SKIN_LABELS = { 1: "Sơ cấp", 2: "Trung cấp", 3: "Cao cấp" };
 
         for (const skin of this.allShopSkins) {
             // Bỏ qua skin mặc định (is_default = 1) — đó là skin gốc của nhân vật
             if (skin.is_default) continue;
             const charName = skin.character_name;
             const skinNum = skin.skin_number;
+            const skinName = getCharacterSkinName(charName, skinNum);
             const frameKey = `shop_${charName}_${skinNum}_idle_000`;
             const isOwnedChar = this._isCharOwned(skin.character_id);
             // Skin mặc định sở hữu nếu đã có nhân vật
@@ -1113,20 +1212,26 @@ export default class ShopScene extends Phaser.Scene {
                 ? isOwnedChar
                 : this.ownedSkins.some(s => Number(s.skin_id) === Number(skin.skin_id));
 
+            const ownedCharObj = (this.ownedCharacters || []).find(c => Number(c.character_id || c.id) === Number(skin.character_id));
+            const isActiveSkin = Boolean(
+                ownedCharObj &&
+                Number(ownedCharObj.active_skin_number || 1) === Number(skinNum)
+            );
+
             items.push({
                 id: skin.skin_id,
                 type: "skin",
                 charName,
                 name: charName,
                 skinNum,
-                description: `${SKIN_LABELS[skinNum] || `Skin ${skinNum}`} — ${this._getDisplayName(charName)}`,
+                description: `${skinName} — ${getCharacterDisplayName(charName)}`,
                 price: skin.price || 0,
                 imgKey: frameKey,
                 isOwned: isOwnedSkin,
-                isActive: false,
+                isActive: isActiveSkin,
                 charId: skin.character_id,
                 skinId: skin.skin_id,
-                label: `${SKIN_LABELS[skinNum] || `Skin ${skinNum}`}`
+                label: skinName
             });
         }
         return items;
@@ -1147,8 +1252,9 @@ export default class ShopScene extends Phaser.Scene {
 
         // ── Nền card gradient + ánh sáng theo cấp độ giá (S+ Vàng, S Tím, A Xanh dương, B Xanh lá) ──
         const rarityTier = getItemRarityTier(item);
-        const cardTexKey = ensureRarityCardTexture(this, rarityTier, w, h);
+        const cardTexKey = ensureRarityCardTexture(this, rarityTier, w, h, { drawBadge: false });
         const cardBg = this.add.image(w / 2, h / 2, cardTexKey).setDisplaySize(w, h);
+        const rarityBadgeObj = createRarityBadgeImage(this, rarityTier, w, h);
 
         // ── Tên trên header ───────────────────────────────────────
         const rawLabel = (item.label || this._getDisplayName(item.name || "")).replace(/_/g, " ");
@@ -1162,15 +1268,17 @@ export default class ShopScene extends Phaser.Scene {
             align: "center",
         }).setOrigin(0.5);
 
-        // ── Badge ribbon "Đang dùng" / "Đã sở hữu" ───────────────
+        // ── Badge ribbon kính mờ "Đã dùng" / "Sở hữu" vẽ bằng Canvas 2D ──
         let badgeObj = null;
-        if (item.isActive) {
-            const size = w * 0.6;
-            const ribbon = this.add.image(-3.5, -3.5, "use_badge").setOrigin(0, 0).setDisplaySize(size, size);
-            badgeObj = this.add.container(0, 0, [ribbon]);
-        } else if (item.isOwned) {
-            const size = w * 0.6;
-            const ribbon = this.add.image(-3.5, -3.5, "own_badge").setOrigin(0, 0).setDisplaySize(size, size);
+        if (item.isActive || item.isOwned) {
+            const size = Math.round(w * 0.56);
+            const ribbon = createGlassCornerRibbon(this, {
+                variant: item.isActive ? "used" : "owned",
+                size,
+                cornerRadius: 11,
+                x: 0,
+                y: 0,
+            });
             badgeObj = this.add.container(0, 0, [ribbon]);
         }
 
@@ -1197,69 +1305,44 @@ export default class ShopScene extends Phaser.Scene {
             ).setOrigin(0.5);
         }
 
-        // ── Giá (chỉ khi chưa sở hữu — dải đáy full-width + icon Ecoin lớn + format K/M) ──
+        // ── Giá (chỉ khi chưa sở hữu — dải đáy Canvas2D 2x mượt khối 3D giống mẫu) ──
         let priceObj = null;
         const price = item.price || 0;
         if (!item.isOwned) {
-            const barH = 30;
-            const barX = 2;
-            const barW = w - 4;
-            const barY = h - barH - 2;
-            const botR = Math.max(6, r - 2);
+            const barH = 35;
+            const barX = 1.5;
+            const barW = Math.round(w - 3);
+            const barY = h - barH - 1.5;
+            const botR = Math.max(6, r - 1.5);
+            const isFree = price === 0;
+            const priceStr = isFree ? "MIỄN PHÍ" : this._formatCompactMoney(price);
+            const iconSz = 42;
+            const coinX  = iconSz / 2 + 5;
+            const coinY  = barY + barH / 2 - 4;
 
-            const tagG = this.add.graphics();
-            // Dải chân thẻ kem ấm chuyển sắc mềm giống mẫu
-            tagG.fillGradientStyle(0xfcf6e8, 0xfcf6e8, 0xe0c496, 0xe0c496, 0.96);
-            tagG.fillRoundedRect(barX, barY, barW, barH, { tl: 0, tr: 0, bl: botR, br: botR });
-            // Đường kẻ phân cách mảnh trên dải chân
-            tagG.lineStyle(1, 0xc7a872, 0.55);
-            tagG.lineBetween(barX + 1, barY, barX + barW - 1, barY);
+            const footerKey = this._getPriceFooterTexture(barW, barH, botR, priceStr, isFree, coinX - barX, iconSz);
+            const padBot = 4;
+            const footerImg = this.add.image(barX, barY, footerKey)
+                .setOrigin(0, 0)
+                .setDisplaySize(barW, barH + padBot);
 
-            if (price === 0) {
-                const tagTxt = this.add.text(w / 2, barY + barH / 2, "MIỄN PHÍ", {
-                    fontFamily: "Signika", fontSize: "13.5px", color: "#4ade80", fontStyle: "bold",
-                    stroke: "#14532d", strokeThickness: 3,
-                }).setOrigin(0.5);
-                priceObj = this.add.container(0, 0, [tagG, tagTxt]);
+            if (isFree) {
+                priceObj = this.add.container(0, 0, [footerImg]);
             } else {
-                const priceStr = this._formatCompactMoney(price);
-                const iconSz = 36;
-                const coinX  = iconSz / 2 + 5;
-                const coinY  = barY + barH / 2 - 4; // nhô nhẹ trên mép dải đáy nổi khối 3D
-
-                // Bóng mềm nhỏ ngay dưới đồng Ecoin xanh
-                tagG.fillStyle(0x5a3a10, 0.28);
-                tagG.fillEllipse(coinX, coinY + iconSz * 0.44, iconSz * 0.72, 6);
-
                 const ci = this.add.image(coinX, coinY, "coin").setDisplaySize(iconSz, iconSz);
-                const textCX = (coinX + iconSz / 2 + barX + barW - 4) / 2;
-                const pt = this.add.text(textCX, barY + barH / 2 + 1, priceStr, {
-                    fontFamily: "Signika",
-                    fontSize: priceStr.length >= 5 ? "15.5px" : "17px",
-                    color: "#ffffff",
-                    fontStyle: "bold",
-                    stroke: "#343b42",
-                    strokeThickness: 4,
-                    shadow: { offsetX: 0, offsetY: 1.5, color: "rgba(0,0,0,0.45)", blur: 1, fill: true },
-                }).setOrigin(0.5);
-
-                priceObj = this.add.container(0, 0, [tagG, ci, pt]);
+                priceObj = this.add.container(0, 0, [footerImg, ci]);
             }
         }
 
-        // Selected: viền trắng + xanh dương pha nhau, mỏng
-        const selOverlay = this.add.graphics();
-        if (isSelected) {
-            selOverlay.lineStyle(1.5, 0xc49856, 0.9);
-            selOverlay.strokeRoundedRect(0, 0, w, h, r);
-            selOverlay.lineStyle(1, 0xc49856, 0.5);
-            selOverlay.strokeRoundedRect(1.5, 1.5, w - 3, h - 3, r - 1);
-        }
+        // Selected: Mẫu 3 — Viền kép trắng–xanh dương gradient mỏng mờ + 2 sao lóe góc đối diện
+        const selGlowObjs = isSelected ? createCardSelectionGlow(this, { w, h, r }) : [];
 
-        const children = [cardBg, nameTxt, selOverlay];
-        if (imgObj)   children.push(imgObj);
-        if (priceObj) children.push(priceObj);
-        if (badgeObj) children.push(badgeObj);
+        const children = [cardBg, nameTxt];
+        if (imgObj)         children.push(imgObj);
+        if (rarityBadgeObj) children.push(rarityBadgeObj);
+        if (priceObj)       children.push(priceObj);
+        if (selGlowObjs.length) children.push(...selGlowObjs);
+        if (badgeObj)       children.push(badgeObj);
         container.add(children);
 
         container.setInteractive(new Phaser.Geom.Rectangle(0, 0, w, h), Phaser.Geom.Rectangle.Contains);
@@ -1284,6 +1367,146 @@ export default class ShopScene extends Phaser.Scene {
         });
 
         return container;
+    }
+
+    /**
+     * Vẽ dải giá đáy thẻ Cửa Hàng bằng Canvas2D 2x (xóa hoàn toàn vệt sọc chéo WebGL,
+     * chuyển sắc kem ngà → cát ấm, viền sáng trắng đỉnh, chữ ánh bạc nổi khối 3D).
+     */
+    _getPriceFooterTexture(barW, barH, botR, priceStr, isFree, coinRelX, iconSz) {
+        const key = `shop_price_footer_v2_${barW}x${barH}_${botR}_${isFree ? "FREE" : priceStr}`;
+        if (this.textures.exists(key)) return key;
+
+        const dpr = 2;
+        const padBot = 4;
+        const texH = barH + padBot;
+        const canvasTex = this.textures.createCanvas(key, Math.ceil(barW * dpr), Math.ceil(texH * dpr));
+        const ctx = canvasTex.getContext();
+        ctx.scale(dpr, dpr);
+
+        const rrBottom = (x, y, w, h, r) => {
+            ctx.beginPath();
+            ctx.moveTo(x, y);
+            ctx.lineTo(x + w, y);
+            ctx.lineTo(x + w, y + h - r);
+            ctx.quadraticCurveTo(x + w, y + h, x + w - r, y + h);
+            ctx.lineTo(x + r, y + h);
+            ctx.quadraticCurveTo(x, y + h, x, y + h - r);
+            ctx.closePath();
+        };
+
+        // 1) Bóng mềm dưới đáy dải giá
+        ctx.save();
+        rrBottom(1, 2, barW - 2, barH, botR);
+        ctx.fillStyle = "rgba(118, 86, 44, 0.22)";
+        ctx.fill();
+        ctx.restore();
+
+        // 2) Thân dải chuyển sắc dọc mượt (kem ngà → be ấm → cát ấm)
+        ctx.save();
+        rrBottom(0, 0, barW, barH, botR);
+        ctx.clip();
+
+        const grad = ctx.createLinearGradient(0, 0, 0, barH);
+        grad.addColorStop(0.00, "#faf3e6");
+        grad.addColorStop(0.48, "#eddcc1");
+        grad.addColorStop(0.86, "#dcc19a");
+        grad.addColorStop(1.00, "#cfa978");
+        ctx.fillStyle = grad;
+        ctx.fillRect(0, 0, barW, barH);
+
+        // Bo khối đệm mềm sát mép đáy
+        const botGlow = ctx.createLinearGradient(0, barH - 6, 0, barH);
+        botGlow.addColorStop(0, "rgba(255, 250, 238, 0)");
+        botGlow.addColorStop(0.5, "rgba(255, 248, 232, 0.28)");
+        botGlow.addColorStop(1, "rgba(150, 108, 56, 0.34)");
+        ctx.fillStyle = botGlow;
+        ctx.fillRect(0, barH - 6, barW, 6);
+
+        // Viền sáng trắng sắc nét trên đỉnh dải phân cách với nền thẻ
+        ctx.fillStyle = "rgba(255, 255, 255, 0.92)";
+        ctx.fillRect(0, 0, barW, 1.8);
+
+        ctx.fillStyle = "rgba(182, 148, 102, 0.14)";
+        ctx.fillRect(0, 1.8, barW, 1);
+        ctx.restore();
+
+        // Viền trong mảnh ôm bo góc dưới
+        ctx.save();
+        rrBottom(0.5, 0.5, barW - 1, barH - 1, Math.max(4, botR - 0.5));
+        ctx.lineWidth = 1;
+        ctx.strokeStyle = "rgba(168, 128, 76, 0.42)";
+        ctx.stroke();
+        ctx.restore();
+
+        if (isFree) {
+            const ty = barH / 2 + 1;
+            ctx.save();
+            ctx.font = "900 14.5px Signika, 'Segoe UI', sans-serif";
+            ctx.textAlign = "center";
+            ctx.textBaseline = "middle";
+            ctx.lineJoin = "round";
+            ctx.shadowColor = "rgba(20, 60, 25, 0.32)";
+            ctx.shadowBlur = 2;
+            ctx.shadowOffsetY = 1.5;
+            ctx.lineWidth = 3.8;
+            ctx.strokeStyle = "#165c2e";
+            ctx.strokeText("MIỄN PHÍ", barW / 2, ty);
+
+            ctx.shadowColor = "transparent";
+            const fg = ctx.createLinearGradient(0, ty - 8, 0, ty + 8);
+            fg.addColorStop(0, "#b8ffcb");
+            fg.addColorStop(0.55, "#4ade80");
+            fg.addColorStop(1, "#22c55e");
+            ctx.fillStyle = fg;
+            ctx.fillText("MIỄN PHÍ", barW / 2, ty);
+            ctx.restore();
+        } else {
+            // 3) Bóng tỏa tròn mềm dưới đồng Ecoin
+            const coinRelY = barH / 2 - 4;
+            const shY = coinRelY + iconSz * 0.43;
+            ctx.save();
+            const sh = ctx.createRadialGradient(coinRelX, shY, 2, coinRelX, shY, iconSz * 0.42);
+            sh.addColorStop(0, "rgba(92, 60, 18, 0.34)");
+            sh.addColorStop(1, "rgba(92, 60, 18, 0)");
+            ctx.fillStyle = sh;
+            ctx.beginPath();
+            ctx.ellipse(coinRelX, shY, iconSz * 0.42, 4.5, 0, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.restore();
+
+            // 4) Chữ giá tiền ánh bạc nổi khối 3D
+            const textCX = (coinRelX + iconSz / 2 + barW - 6) / 2;
+            const textCY = barH / 2 + 1.5;
+            const fs = priceStr.length >= 5 ? 17.5 : 19.5;
+
+            ctx.save();
+            ctx.font = `900 ${fs}px Signika, 'Segoe UI', sans-serif`;
+            ctx.textAlign = "center";
+            ctx.textBaseline = "middle";
+            ctx.lineJoin = "round";
+            ctx.miterLimit = 2;
+
+            ctx.shadowColor = "rgba(42, 32, 18, 0.36)";
+            ctx.shadowBlur = 2;
+            ctx.shadowOffsetY = 1.6;
+            ctx.lineWidth = 4.2;
+            ctx.strokeStyle = "#363c42";
+            ctx.strokeText(priceStr, textCX, textCY);
+
+            ctx.shadowColor = "transparent";
+            const tg = ctx.createLinearGradient(0, textCY - fs * 0.55, 0, textCY + fs * 0.55);
+            tg.addColorStop(0.00, "#ffffff");
+            tg.addColorStop(0.48, "#f3f7fb");
+            tg.addColorStop(0.82, "#d0dee9");
+            tg.addColorStop(1.00, "#b8cad8");
+            ctx.fillStyle = tg;
+            ctx.fillText(priceStr, textCX, textCY);
+            ctx.restore();
+        }
+
+        canvasTex.refresh();
+        return key;
     }
 
     _createBadge(cardW, text, color) {
@@ -1485,7 +1708,6 @@ export default class ShopScene extends Phaser.Scene {
                     this.playerData.user.active_character_id = item.id;
                     setPlayerData(this, this.playerData);
                 }
-                this.showToast("✅ Đã trang bị nhân vật!");
                 this.buildLeftPanel();
                 this.renderRightPanel();
             } catch(e) {
@@ -1500,7 +1722,6 @@ export default class ShopScene extends Phaser.Scene {
                     headers: { "Content-Type": "application/json" },
                     body: JSON.stringify({ skin_id: item.id, character_id: item.charId }),
                 });
-                this.showToast("✅ Đã trang bị trang phục!");
                 const [, skills] = await Promise.all([this._loadShopData(), loadCharSkills()]);
         this._charSkills = skills;
                 this.buildLeftPanel();
@@ -1521,7 +1742,6 @@ export default class ShopScene extends Phaser.Scene {
                     this.playerData.user.active_bg_id = item.id;
                     setPlayerData(this, this.playerData);
                 }
-                this.showToast("✅ Đã áp dụng phông nền!");
                 this.buildLeftPanel();
                 this.renderRightPanel();
             } catch(e) {
@@ -1542,7 +1762,6 @@ export default class ShopScene extends Phaser.Scene {
                         this.playerData.user.active_avatar_id = this.activeAvatarId;
                         setPlayerData(this, this.playerData);
                     }
-                    this.showToast(`✅ ${json.message || "Đã đổi avatar!"}`);
                     this.buildLeftPanel();
                     this.renderRightPanel();
                 } else {
@@ -1560,16 +1779,7 @@ export default class ShopScene extends Phaser.Scene {
     // ═══════════════════════════════════════════════════════════════
 
     _getDisplayName(name) {
-        const MAP = {
-            "Dark_Oracle": "Tiên Tri Bóng Tối",
-            "Forest_Ranger": "Kiểm Lâm Cổ Đại",
-            "Golem": "Người Đá Golem",
-            "Minotaur": "Bò Thần Minotaur",
-            "Necromancer_of_the_Shadow": "Pháp Sư Bóng Tối",
-            "Reaper_Man": "Thần Chết",
-            "Zombie_Villager": "Xác Sống",
-        };
-        return MAP[name] || name?.replace(/_/g, " ") || "???";
+        return getCharacterDisplayName(name);
     }
 
     // ═══════════════════════════════════════════════════════════════

@@ -549,8 +549,9 @@ export default class TarotModalSystem {
 
     switch (effectType) {
 
-      // Công An — chọn đối thủ mục tiêu
+      // Công An & Nhận Trợ Giúp — chọn đối thủ mục tiêu (solo 1v1 tự chọn luôn)
       case 'skip_turn_enemy':
+      case 'steal_cash_percent':
         this._enterEnemyPlayerTargeting(card);
         return;
 
@@ -600,7 +601,13 @@ export default class TarotModalSystem {
     const myUid = sc._myUserId();
     this.close(); // đóng modal
 
-    const enemies = (sc.gamePlayers || []).filter(p => Number(p.user_id) !== Number(myUid));
+    const myPlayer = (sc.gamePlayers || []).find(p => Number(p.user_id) === Number(myUid));
+    const enemies = (sc.gamePlayers || []).filter(p => {
+      if (Number(p.user_id) === Number(myUid)) return false;
+      if (p.is_bankrupt || p.bankrupt) return false;
+      if (myPlayer?.team && p.team && p.team === myPlayer.team) return false;
+      return true;
+    });
     if (!enemies.length) {
       sc._showToast("Không có đối thủ để chỉ định!", "#ff8888");
       return;
@@ -640,14 +647,16 @@ export default class TarotModalSystem {
     const bd = pushP(sc.add.rectangle(width/2, height/2, width, height, 0x000000, 0.72).setDepth(D).setInteractive());
     bd.on("pointerdown", () => { panelObjs.forEach(o => o?.destroy?.()); });
 
-    pushP(sc.add.text(width/2, height/2 - 80*S, "Chọn đối thủ:", {
-      fontFamily: "Signika", fontSize: Math.floor(24*S) + "px", color: "#ffe28a", fontStyle: "bold"
+    const isSteal = card?.effect_type === 'steal_cash_percent';
+    const titleStr = isSteal ? "Chọn đối thủ để lấy 20% vàng:" : "Chọn đối thủ:";
+    pushP(sc.add.text(width/2, height/2 - 80*S, titleStr, {
+      fontFamily: "Signika", fontSize: Math.floor(22*S) + "px", color: "#ffe28a", fontStyle: "bold"
     }).setOrigin(0.5).setDepth(D+1));
 
     enemies.forEach((enemy, i) => {
       const bx  = width/2;
       const by  = height/2 - 20*S + i * 60*S;
-      const BW  = 280*S, BH = 48*S;
+      const BW  = 320*S, BH = 48*S;
       const bg  = pushP(sc.add.graphics().setDepth(D+1));
 
       const draw = (h) => {
@@ -659,8 +668,11 @@ export default class TarotModalSystem {
       };
       draw(false);
 
-      pushP(sc.add.text(bx, by, `👤 ${enemy.name}`, {
-        fontFamily: "Signika", fontSize: Math.floor(18*S) + "px", color: "#ffffff", fontStyle: "bold"
+      const cashStr = isSteal && typeof sc._formatMoney === "function"
+        ? ` — ${sc._formatMoney(enemy.cash || 0)}`
+        : "";
+      pushP(sc.add.text(bx, by, `👤 ${enemy.name}${cashStr}`, {
+        fontFamily: "Signika", fontSize: Math.floor(17*S) + "px", color: "#ffffff", fontStyle: "bold"
       }).setOrigin(0.5).setDepth(D+2));
 
       const zone = pushP(sc.add.zone(bx, by, BW, BH).setInteractive({ useHandCursor: true }).setDepth(D+5));

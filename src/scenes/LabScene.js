@@ -4,6 +4,7 @@ import { SERVER_URL }   from "../config.js";
 import { openTarotUpgradeModal } from "./components/TarotUpgradeModal.js";
 import { openQuizSprintModal, openCodexModal, openLabBuffsModal } from "../utils/labModals.js";
 import EcoinManager from "../server/utils/ecoinManager.js";
+import { createCandyPillButton } from "../utils/candyButton.js";
 
 // ── Tọa độ 6 tảng đá (lấy từ debug mode) ────────────────────────
 const PLATFORM_SPOTS = [
@@ -126,41 +127,30 @@ export default class LabScene extends Phaser.Scene {
             try { EcoinManager.set(this, newEcoin); } catch {}
         };
 
-        // 1. Thanh 3 nút 3D góc trên phải: Luyện Thi 60s | Bách Khoa | Chế Tạo Bùa
+        // 1. Thanh 3 nút Candy Pill 3D góc trên phải đồng bộ toàn game: Luyện Thi 60s | Bách Khoa | Chế Tạo Bùa
         const actions = [
-            { label: "🎓 Luyện Thi 60s", top: 0x38bdf8, bot: 0x0284c7, stroke: 0x075985, text: "#ffffff", fn: () => openQuizSprintModal({ scene: this, onEcoinUpdated }) },
-            { label: "📖 Bách Khoa",     top: 0xffd65c, bot: 0xd9820b, stroke: 0x7c4304, text: "#4a1f00", fn: () => openCodexModal({ scene: this, onEcoinUpdated }) },
-            { label: "⚗️ Chế Tạo Bùa",   top: 0xc084fc, bot: 0x7c3aed, stroke: 0x4c1d95, text: "#ffffff", fn: () => openLabBuffsModal({ scene: this, onEcoinUpdated }) },
+            { label: "Luyện Thi 60s", variant: "blue",   fn: () => openQuizSprintModal({ scene: this, onEcoinUpdated }) },
+            { label: "Bách Khoa",     variant: "orange", fn: () => openCodexModal({ scene: this, onEcoinUpdated }) },
+            { label: "Chế Tạo Bùa",   variant: "cyan",   fn: () => openLabBuffsModal({ scene: this, onEcoinUpdated }) },
         ];
-        const btnW = 152, btnH = 38, gap = 9;
+        const btnW = 152, btnH = 38, gap = 10;
         const totalW = actions.length * btnW + (actions.length - 1) * gap;
         const startX = width - totalW - 18 + btnW / 2;
         const btnY = 48;
 
         actions.forEach((a, i) => {
-            const c = this.add.container(startX + i * (btnW + gap), btnY).setDepth(210);
-            const g = this.add.graphics();
-            const draw = (hover = false) => {
-                g.clear();
-                const hw = btnW / 2, hh = btnH / 2;
-                g.fillStyle(0x000000, 0.30);
-                g.fillRoundedRect(-hw, -hh + 3, btnW, btnH, 14);
-                g.fillGradientStyle(a.top, a.top, a.bot, a.bot, 1);
-                g.fillRoundedRect(-hw, -hh, btnW, btnH, 14);
-                g.fillStyle(0xffffff, hover ? 0.42 : 0.28);
-                g.fillRoundedRect(-hw + 6, -hh + 3, btnW - 12, hh - 4, 8);
-                g.lineStyle(2.2, a.stroke, 1);
-                g.strokeRoundedRect(-hw, -hh, btnW, btnH, 14);
-            };
-            draw(false);
-            const t = this.add.text(0, 0, a.label, {
-                fontFamily: "Signika", fontSize: "14px", fontStyle: "bold", color: a.text,
-            }).setOrigin(0.5);
-            const z = this.add.zone(0, 0, btnW, btnH).setInteractive({ cursor: "pointer" });
-            z.on("pointerover", () => { draw(true); c.setScale(1.04); });
-            z.on("pointerout",  () => { draw(false); c.setScale(1); });
-            z.on("pointerup",   () => a.fn());
-            c.add([g, t, z]);
+            createCandyPillButton(this, {
+                x: startX + i * (btnW + gap),
+                y: btnY,
+                w: btnW,
+                h: btnH,
+                label: a.label,
+                variant: a.variant,
+                fontSize: 13.5,
+                depth: 210,
+                zoneDepth: 215,
+                onClick: a.fn,
+            });
         });
 
         // 2. Điểm tương tác trực tiếp ngay trên các đảo phụ của bản đồ (Đảo Tuần Lộc bên phải & Ngôi nhà bên trái)
@@ -182,8 +172,8 @@ export default class LabScene extends Phaser.Scene {
             this.tweens.add({ targets: ring, scale: { from: 0.9, to: 1.15 }, alpha: { from: 0.9, to: 0.45 }, duration: 1200, yoyo: true, repeat: -1 });
         };
 
-        createIslandStation(0.835, 0.44, "🎓 THỬ THÁCH QUIZ 60s", 0x38bdf8, "#e0f2fe", "#0c4a6e", () => openQuizSprintModal({ scene: this, onEcoinUpdated }));
-        createIslandStation(0.185, 0.365, "📖 BÁCH KHOA CHIẾN THUẬT", 0xffd65c, "#fef9c3", "#713f12", () => openCodexModal({ scene: this, onEcoinUpdated }));
+        createIslandStation(0.835, 0.44, "THỬ THÁCH QUIZ 60S", 0x38bdf8, "#e0f2fe", "#0c4a6e", () => openQuizSprintModal({ scene: this, onEcoinUpdated }));
+        createIslandStation(0.185, 0.365, "BÁCH KHOA CHIẾN THUẬT", 0xffd65c, "#fef9c3", "#713f12", () => openCodexModal({ scene: this, onEcoinUpdated }));
     }
 
     // ────────────────────────────────────────────────────────────────

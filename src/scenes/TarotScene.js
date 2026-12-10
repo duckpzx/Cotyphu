@@ -3,7 +3,10 @@ import { setupClickSound, playOutSound } from "../utils/clickSound.js";
 import { createLoadingOverlay } from "../utils/loadingOverlay.js";
 import { getTarotLevel, saveTarotLevels, tarotImagePath, prepareLevelTexture, markLevelTexture } from "../utils/tarotLevel.js";
 import { drawCreamBoxPanel } from "../utils/creamPanel.js";
-import { resolveDiceSkinPalette, DEFAULT_DICE_CONFIG } from "./components/PowerDiceSystem.js";
+import PowerDiceSystem, { resolveDiceSkinPalette, DEFAULT_DICE_CONFIG } from "./components/PowerDiceSystem.js";
+import { createCardSelectionGlow } from "../utils/selectionGlow.js";
+import { createGlassCornerRibbon } from "../utils/glassRibbon.js";
+import { openTarotShowcaseModal, closeTarotShowcaseModal } from "../utils/tarotShowcaseModal.js";
 export default class TarotScene extends Phaser.Scene {
     constructor() {
         super("TarotScene");
@@ -28,7 +31,7 @@ export default class TarotScene extends Phaser.Scene {
         this.load.image("tarot-bg",          "assets/ui/nen_chung.png");
         this.load.image("out",               "assets/ui/shared/return.png");
         this.load.image("arrow",             "assets/ui/shared/arrow.png");
-        this.load.image("tarot-ribbon-used", "assets/ui/tarot/ribbon_used.png");
+        this.load.image("tarot-ribbon-used", "assets/ui/shared/use.png?v=2");
     }
 
     async create() {
@@ -49,9 +52,12 @@ export default class TarotScene extends Phaser.Scene {
         this._diceConfig = { ...DEFAULT_DICE_CONFIG };
         await Promise.all([
             this.loadTarotAssetsFromServer(),
-            fetch("/api/assets/dice-config")
-                .then(r => r.json())
-                .then(j => { if (j?.dice_config) this._diceConfig = { ...DEFAULT_DICE_CONFIG, ...j.dice_config }; })
+            fetch(`/api/dice-config?t=${Date.now()}`)
+                .then(r => (r.ok ? r.json() : null))
+                .then(j => {
+                    const cfg = j?.dice_config || (j?.success ? j : null);
+                    if (cfg) this._diceConfig = { ...DEFAULT_DICE_CONFIG, ...cfg };
+                })
                 .catch(() => {}),
         ]);
         this._dicePalette = resolveDiceSkinPalette(this._diceConfig);
@@ -133,12 +139,13 @@ export default class TarotScene extends Phaser.Scene {
         const CARDS_PER_PAGE = COLS_PER_PAGE * ROWS_PER_PAGE;
         const totalPages = Math.max(1, Math.ceil(cardKeys.length / CARDS_PER_PAGE));
 
-        const SIDE_PAD = totalPages > 1 ? 64 : 24;
-        const PAD_Y    = 22;
-        const cardGapX = 14;
-        const cardGapY = 12;
+        const PAD_LEFT  = totalPages > 1 ? 52 : 20;
+        const PAD_RIGHT = totalPages > 1 ? 86 : 82;
+        const PAD_Y     = 22;
+        const cardGapX  = 14;
+        const cardGapY  = 12;
 
-        const viewW = RIGHT_W - SIDE_PAD * 2;
+        const viewW = RIGHT_W - PAD_LEFT - PAD_RIGHT;
         const viewH = PANEL_H - PAD_Y * 2;
 
         const firstKey = cardKeys[0];
@@ -159,7 +166,7 @@ export default class TarotScene extends Phaser.Scene {
         const pageGridW  = COLS_PER_PAGE * CARD_W + (COLS_PER_PAGE - 1) * cardGapX;
         const pageGridH  = ROWS_PER_PAGE * CARD_H + (ROWS_PER_PAGE - 1) * cardGapY;
         const pagePadX   = Math.floor((viewW - pageGridW) / 2);
-        const viewLeftX  = rightCX - RIGHT_W / 2 + SIDE_PAD;
+        const viewLeftX  = rightCX - RIGHT_W / 2 + PAD_LEFT;
         const gridStartX = viewLeftX + pagePadX;
         const gridStartY = panelY - pageGridH / 2;
         const pageStride = viewW + 24; // Khoảng cách giữa các trang 4×2
@@ -204,11 +211,11 @@ export default class TarotScene extends Phaser.Scene {
         );
         this.cardContainer.setMask(maskShape.createGeometryMask());
 
-        // Nút mũi tên chuyển trang giống màn Đấu Trường — nằm gọn bên trong viền nét đứt
+        // Nút mũi tên chuyển trang giống màn Đấu Trường — dịch nhẹ sang trái để nhường viền phải cho nút tím
         if (totalPages > 1) {
             const arrowY = panelY;
-            const leftArrowX  = rightCX - RIGHT_W / 2 + 36;
-            const rightArrowX = rightCX + RIGHT_W / 2 - 36;
+            const leftArrowX  = rightCX - RIGHT_W / 2 + 28;
+            const rightArrowX = rightCX + RIGHT_W / 2 - 42;
             this._prevPageBtn = this._createPageArrow(leftArrowX, arrowY, -1);
             this._nextPageBtn = this._createPageArrow(rightArrowX, arrowY, 1);
             this._updatePageArrowState();
@@ -216,6 +223,10 @@ export default class TarotScene extends Phaser.Scene {
 
         // Đồng bộ ruy-băng "Đã dùng" cho các thẻ đã trang bị từ server
         this._refreshEquippedBadges();
+
+        // Nút thẻ màu tím chạm sát viền phải khung thẻ bài — bấm để xem mô phỏng trực quan hiệu ứng thẻ
+        this._createPurpleShowcaseTab(rightCX + RIGHT_W / 2 - 32, PANEL_Y + 62);
+        this.events.once("shutdown", () => closeTarotShowcaseModal());
 
         // ── Drag / Swipe chuyển trang 4×2 mượt mà ────────────────────
         this._pDownX = 0;
@@ -257,6 +268,181 @@ export default class TarotScene extends Phaser.Scene {
 
         // Fade in toàn bộ UI sau khi build xong
         this.cameras.main.fadeIn(180);
+    }
+
+    _createPurpleShowcaseTab(x, y) {
+        const W = 76;
+        const H = 60;
+        const DPR = 2;
+        const texKey = "tarot_purple_ribbon_tab_v1";
+
+        if (!this.textures.exists(texKey)) {
+            const pad = 10;
+            const cw = (W + pad * 2) * DPR;
+            const ch = (H + pad * 2) * DPR;
+            const canvas = document.createElement("canvas");
+            canvas.width = cw;
+            canvas.height = ch;
+            const ctx = canvas.getContext("2d");
+            ctx.scale(DPR, DPR);
+            ctx.translate(pad, pad);
+
+            const drawRibbonPath = (inset = 0) => {
+                const l = inset;
+                const r = W - inset;
+                const t = inset;
+                const b = H - inset;
+                const notch = 7;
+                ctx.beginPath();
+                ctx.moveTo(l, t + 4);
+                ctx.quadraticCurveTo(l + notch, (t + b) / 2, l, b - 4);
+                ctx.quadraticCurveTo(l, b, l + 4, b);
+                ctx.lineTo(r - 6, b);
+                ctx.quadraticCurveTo(r, b, r, b - 6);
+                ctx.lineTo(r, t + 6);
+                ctx.quadraticCurveTo(r, t, r - 6, t);
+                ctx.lineTo(l + 4, t);
+                ctx.quadraticCurveTo(l, t, l, t + 4);
+                ctx.closePath();
+            };
+
+            // Bóng đổ mềm + chân 3D tím đậm
+            ctx.save();
+            ctx.shadowColor = "rgba(42, 8, 76, 0.36)";
+            ctx.shadowBlur = 8;
+            ctx.shadowOffsetX = 1;
+            ctx.shadowOffsetY = 4;
+            drawRibbonPath(0);
+            ctx.fillStyle = "#540c96";
+            ctx.fill();
+            ctx.restore();
+
+            // Chân 3D gờ dưới
+            ctx.save();
+            ctx.translate(0, 3);
+            drawRibbonPath(0);
+            ctx.fillStyle = "#580e9c";
+            ctx.fill();
+            ctx.restore();
+
+            // Thân ruy-băng tím bóng
+            ctx.save();
+            drawRibbonPath(0);
+            const g = ctx.createLinearGradient(0, 0, 0, H);
+            g.addColorStop(0, "#df8dff");
+            g.addColorStop(0.18, "#c25bf9");
+            g.addColorStop(0.58, "#9b30ea");
+            g.addColorStop(1, "#7418c2");
+            ctx.fillStyle = g;
+            ctx.fill();
+
+            // Ánh bóng trên cùng
+            ctx.clip();
+            const gloss = ctx.createLinearGradient(0, 0, 0, H * 0.48);
+            gloss.addColorStop(0, "rgba(255, 255, 255, 0.42)");
+            gloss.addColorStop(1, "rgba(255, 255, 255, 0.0)");
+            ctx.fillStyle = gloss;
+            ctx.fillRect(0, 0, W, H * 0.48);
+
+            // Mép gấp nổi bên phải giống mẫu thẻ ruy-băng
+            const foldG = ctx.createLinearGradient(W - 9, 0, W, 0);
+            foldG.addColorStop(0, "rgba(64, 10, 114, 0.32)");
+            foldG.addColorStop(0.45, "rgba(244, 198, 255, 0.48)");
+            foldG.addColorStop(1, "rgba(104, 22, 178, 0.45)");
+            ctx.fillStyle = foldG;
+            ctx.fillRect(W - 9, 0, 9, H);
+            ctx.restore();
+
+            // Viền ngoài mảnh
+            drawRibbonPath(0.6);
+            ctx.strokeStyle = "rgba(92, 16, 158, 0.65)";
+            ctx.lineWidth = 1.2;
+            ctx.stroke();
+
+            // Đường chỉ khâu nét đứt bên trong
+            ctx.save();
+            drawRibbonPath(4.5);
+            ctx.setLineDash([4, 3]);
+            ctx.strokeStyle = "rgba(255, 240, 255, 0.55)";
+            ctx.lineWidth = 1.15;
+            ctx.stroke();
+            ctx.restore();
+
+            this.textures.addCanvas(texKey, canvas);
+        }
+
+        const c = this.add.container(x, y).setDepth(35);
+        const bg = this.add.image(0, 0, texKey).setDisplaySize(W + 20, H + 20);
+        const lbl = this.add.text(-1, -1, "Xem\nhiệu ứng", {
+            fontFamily: "Signika",
+            fontSize: "13px",
+            fontStyle: "bold",
+            color: "#ffffff",
+            align: "center",
+            lineSpacing: -1,
+            stroke: "#3c1060",
+            strokeThickness: 4,
+            shadow: { offsetX: 0, offsetY: 1.5, color: "#2d074d", blur: 2, fill: true },
+        }).setOrigin(0.5);
+
+        c.add([bg, lbl]);
+        c.setSize(W, H).setInteractive({ cursor: "pointer" });
+
+        c.on("pointerover", () => {
+            bg.setTint(0xf2d9ff);
+        });
+        c.on("pointerout", () => {
+            bg.clearTint();
+        });
+        c.on("pointerdown", () => {
+            bg.setTint(0xd8b2f5);
+            this.time.delayedCall(90, () => { if (bg?.active) bg.clearTint(); });
+            const activeKey = this.selectedSlots[this.activeSlot] || this.selectedSlots[0] || this.selectedSlots[1];
+            const activeId = activeKey ? this.cardData[activeKey]?.id : this.tarotList[0]?.id;
+            const cards = this.tarotList.map((t) => {
+                const d = this.cardData[`tarot_${t.id}`] || {};
+                return {
+                    id: t.id,
+                    name: d.name || t.name,
+                    effect: d.effect || t.description,
+                    effect_type: d.effect_type || t.effect_type,
+                    level: d.level || getTarotLevel(this, t.id),
+                    cooldown_seconds: d.cooldown_seconds ?? t.cooldown_seconds ?? 0,
+                    lv1_cooldown: d.lv1_cooldown ?? t.cooldown_seconds ?? 0,
+                    lv2_cooldown: d.lv2_cooldown ?? Math.max(1, (t.cooldown_seconds ?? 3) - 2),
+                };
+            });
+            const diceKey = this._getMiniGameDiceTexture(16);
+            const starKey = this._getGoldenStarTexture();
+            const toUrl = (k) => {
+                try {
+                    const src = this.textures.exists(k) ? this.textures.get(k).getSourceImage() : null;
+                    return src && typeof src.toDataURL === "function" ? src.toDataURL() : null;
+                } catch { return null; }
+            };
+            const firstSrc = this.textures.exists(`tarot_${this.tarotList[0]?.id}`)
+                ? this.textures.get(`tarot_${this.tarotList[0]?.id}`).getSourceImage()
+                : null;
+            const cardRatio = firstSrc ? (firstSrc.width / firstSrc.height) : 0.68;
+            const previewCardW = Math.max(88, Math.min(104, Math.round(144 * cardRatio)));
+            const lv1Tex = this._getLvBadgeTexture(1, previewCardW);
+            const lv2Tex = this._getLvBadgeTexture(2, previewCardW);
+
+            openTarotShowcaseModal({
+                cards,
+                activeCardId: activeId,
+                diceIconUrl: toUrl(diceKey),
+                starIconUrl: toUrl(starKey),
+                lvIcons: {
+                    1: { url: toUrl(lv1Tex.key), w: lv1Tex.w, h: lv1Tex.h },
+                    2: { url: toUrl(lv2Tex.key), w: lv2Tex.w, h: lv2Tex.h },
+                },
+                cardRatio,
+            });
+        });
+
+        this._purpleShowcaseTab = c;
+        return c;
     }
 
     _createPageArrow(x, y, dir) {
@@ -361,18 +547,27 @@ export default class TarotScene extends Phaser.Scene {
         const top    = cy - h / 2;
         const padX   = 22;
 
-        // ── 1. Khung lõm xanh biển sâu chứa 2 slot + chỉ số nhanh bên dưới ──
-        const OUTER_PAD = 20;
-        const gap       = 12;
-        const PAD       = 12;
-        const STAT_BAR_H = 26;
-        const boxW      = w - OUTER_PAD * 2;
-        const slotW     = Math.floor((boxW - PAD * 2 - gap) / 2);
-        const slotH     = Math.round(slotW * 1.42);
-        const boxH      = PAD + slotH + 8 + STAT_BAR_H + 10;
-        const boxX      = cx - w / 2 + OUTER_PAD;
-        const boxY      = top + 20;
-        const boxR      = 15;
+        // ── 1. Tính chiều cao tổng cả cột trái để căn giữa dọc & ngang tuyệt đối ──
+        const OUTER_PAD  = 20;
+        const gap        = 12;
+        const PAD        = 14;
+        const contentW   = w - OUTER_PAD * 2;
+        const boxW       = contentW;
+        const slotW      = Math.floor((boxW - PAD * 2 - gap) / 2);
+        const slotH      = Math.round(slotW * 1.42);
+        const boxH       = PAD * 2 + slotH;
+        const boxX       = Math.round(cx - boxW / 2);
+        const boxR       = 15;
+
+        // Căn giữa dọc toàn bộ cột (khung xanh + tiêu đề Thông tin thẻ + 2 hộp mô tả) trong panel trái
+        const gapToTitle = 14;
+        const titleH     = 26;
+        const titleGap   = 10;
+        const infoBoxGap = 12;
+        const maxAvail   = h - 32 - boxH - gapToTitle - titleH - titleGap - infoBoxGap;
+        const infoBoxH   = Math.max(72, Math.min(86, Math.floor(maxAvail / 2)));
+        const totalColH  = boxH + gapToTitle + titleH + titleGap + infoBoxH * 2 + infoBoxGap;
+        const boxY       = Math.round(top + (h - totalColH) / 2);
 
         const boxG = this.add.graphics().setDepth(3);
 
@@ -410,30 +605,30 @@ export default class TarotScene extends Phaser.Scene {
             boxG.beginPath(); boxG.moveTo(lx + lw, ly + d); boxG.lineTo(lx + lw, ly + e); boxG.strokePath();
         }
 
-        // ── 2 Slot thẻ + thanh chỉ số nhanh dưới từng thẻ ────────────────────
-        const slotY   = boxY + PAD + slotH / 2;
-        const slot1X  = boxX + PAD + slotW / 2;
-        const slot2X  = slot1X + slotW + gap;
-        const statY   = boxY + PAD + slotH + 8 + STAT_BAR_H / 2;
+        // ── 2 Slot thẻ căn giữa ngang & dọc tuyệt đối trong khung xanh ───────
+        const slotY   = Math.round(boxY + boxH / 2);
+        const slot1X  = Math.round(cx - (slotW + gap) / 2);
+        const slot2X  = Math.round(cx + (slotW + gap) / 2);
 
         this._slots = [];
         [slot1X, slot2X].forEach((sx, i) => {
-            const slot = this.buildSlot(sx, slotY, slotW, slotH, i, statY);
+            const slot = this.buildSlot(sx, slotY, slotW, slotH, i);
             this._slots.push(slot);
         });
 
-        // ── 2. Vùng Thông tin thẻ (nền giấy kem đồng bộ, thẻ giấy kem nổi) ───
-        const effectAreaTop = boxY + boxH + 10;
-        const effectAreaBot = cy + h / 2 - 14;
-        this._effectAreaTop = effectAreaTop;
-        this._effectAreaBot = effectAreaBot;
+        // ── 2. Vùng Thông tin thẻ (cùng chiều rộng khung xanh, căn giữa đối xứng) ─
+        this._effectAreaTop = boxY + boxH + gapToTitle;
+        this._effectAreaBot = top + h - (boxY - top);
+        this._effectBoxH    = infoBoxH;
+        this._effectBoxGap  = infoBoxGap;
+        this._effectTitleGap = titleGap;
         this._effectCX   = cx;
-        this._effectW    = w - padX * 2;
+        this._effectW    = contentW;
         this._effectObjs = [];
         this.renderEffects();
     }
 
-    buildSlot(cx, cy, w, h, idx, statY) {
+    buildSlot(cx, cy, w, h, idx) {
         const g = this.add.graphics().setDepth(4);
         const r = 12;
 
@@ -491,52 +686,6 @@ export default class TarotScene extends Phaser.Scene {
             align: "center",
         }).setOrigin(0.5).setDepth(5).setAlpha(0.78);
 
-        // ── Thanh chỉ số nhanh ngay dưới mỗi thẻ trong khung xanh ────────────
-        const statPillW = w - 2;
-        const statPillH = 22;
-        const statG = this.add.graphics().setDepth(5);
-        const statTxt = this.add.text(cx + 9, statY, "Trống", {
-            fontFamily: "Signika",
-            fontSize: "12.5px",
-            color: "#b8e6f8",
-            fontStyle: "bold",
-            stroke: "#061824",
-            strokeThickness: 3.5,
-        }).setOrigin(0.5).setDepth(6);
-
-        const drawStatBar = (data) => {
-            statG.clear();
-            const px = cx - statPillW / 2;
-            const py = statY - statPillH / 2;
-            statG.fillStyle(0x05212e, data ? 0.78 : 0.45);
-            statG.fillRoundedRect(px, py, statPillW, statPillH, statPillH / 2);
-            statG.lineStyle(1.2, 0x7dd3fc, data ? 0.48 : 0.22);
-            statG.strokeRoundedRect(px, py, statPillW, statPillH, statPillH / 2);
-
-            // Icon tròn nhỏ bên trái (xanh lá cho slot 1, cam vàng cho slot 2 — giống Ảnh 1)
-            const orbX = px + 12;
-            const orbR = 8.5;
-            const orbMain  = idx === 0 ? 0x22c55e : 0xf97316;
-            const orbLight = idx === 0 ? 0x86efac : 0xfde047;
-            statG.fillStyle(orbMain, data ? 1 : 0.4);
-            statG.fillCircle(orbX, statY, orbR);
-            statG.fillStyle(orbLight, data ? 0.65 : 0.2);
-            statG.fillCircle(orbX - 2, statY - 2.5, orbR * 0.42);
-            statG.lineStyle(1.4, 0xffffff, data ? 0.92 : 0.35);
-            statG.strokeCircle(orbX, statY, orbR);
-
-            if (data) {
-                const lv = Number(data.level || 1);
-                const cd = Number(data.cooldown_seconds || 0);
-                statTxt.setText(cd > 0 ? `Lv.${lv} · ${cd} lượt` : `Lv.${lv}`);
-                statTxt.setColor("#ffffff").setAlpha(1);
-            } else {
-                statTxt.setText("Trống");
-                statTxt.setColor("#9cd3eb").setAlpha(0.65);
-            }
-        };
-        drawStatBar(null);
-
         let imgObj = null;
         let overlayObjs = [];
         let maskG = null;
@@ -550,7 +699,6 @@ export default class TarotScene extends Phaser.Scene {
             ref.imgObj  = null;
             hintTxt.setVisible(true);
             drawEmpty();
-            drawStatBar(null);
         };
 
         const zone = this.add.zone(cx, cy, w, h)
@@ -600,7 +748,6 @@ export default class TarotScene extends Phaser.Scene {
                 const data = scene.cardData[key] || {};
                 const ov = scene._createCardOverlayNodes(cx - w / 2, cy - h / 2, w, h, data, 7, false);
                 overlayObjs = ov.all;
-                drawStatBar(data);
             }
         };
         return ref;
@@ -612,20 +759,20 @@ export default class TarotScene extends Phaser.Scene {
     _getLvBadgeTexture(lv, cardW) {
         const prefixSize = Math.max(13, Math.round(cardW * 0.105));
         const numSize    = Math.max(24, Math.round(cardW * 0.215));
-        const key        = `tarot_lv_gold_v1_${lv}_${prefixSize}_${numSize}`;
+        const key        = `tarot_lv_gold_v2_${lv}_${prefixSize}_${numSize}`;
         const DPR        = 2;
-        const padX       = 6;
+        const padX       = 8;
         const padY       = 6;
 
         if (!this.textures.exists(key)) {
             const tmp = document.createElement("canvas").getContext("2d");
-            tmp.font = `800 ${prefixSize}px 'Baloo 2', 'Signika', sans-serif`;
+            tmp.font = `italic 800 ${prefixSize}px 'Baloo 2', 'Signika', sans-serif`;
             const wPref = Math.ceil(tmp.measureText("LV").width);
-            tmp.font = `800 ${numSize}px 'Baloo 2', 'Signika', sans-serif`;
+            tmp.font = `italic 800 ${numSize}px 'Baloo 2', 'Signika', sans-serif`;
             const wNum  = Math.ceil(tmp.measureText(String(lv)).width);
 
             const gap = 3;
-            const cw  = wPref + gap + wNum + padX * 2;
+            const cw  = wPref + gap + wNum + padX * 2 + 4;
             const ch  = numSize + padY * 2;
 
             const cvs = document.createElement("canvas");
@@ -637,39 +784,45 @@ export default class TarotScene extends Phaser.Scene {
             const baseY = padY + numSize * 0.84;
 
             const drawGoldPart = (text, px, py, fs, strokeW) => {
+                ctx.save();
+                // Hơi nghiêng chữ sang phải giống mẫu LV 20
+                ctx.translate(px, py);
+                ctx.transform(1, 0, -0.14, 1, 0, 0);
+
                 ctx.font = `800 ${fs}px 'Baloo 2', 'Signika', sans-serif`;
                 ctx.textAlign = "left";
                 ctx.textBaseline = "alphabetic";
                 ctx.lineJoin = "round";
                 ctx.lineCap = "round";
 
-                // Bóng mềm dưới viền
+                // Bóng mềm nhẹ dưới viền
                 ctx.save();
-                ctx.shadowColor = "rgba(0, 0, 0, 0.55)";
-                ctx.shadowBlur = 2.5;
+                ctx.shadowColor = "rgba(0, 0, 0, 0.45)";
+                ctx.shadowBlur = 2.0;
                 ctx.shadowOffsetX = 0;
-                ctx.shadowOffsetY = 1.8;
+                ctx.shadowOffsetY = 1.4;
                 ctx.lineWidth = strokeW;
-                ctx.strokeStyle = "#220f02";
-                ctx.strokeText(text, px, py);
+                ctx.strokeStyle = "#2f1604";
+                ctx.strokeText(text, 0, 0);
                 ctx.restore();
 
-                // Viền nâu đen đậm sắc cạnh
+                // Viền nâu đen thanh mảnh sắc nét
                 ctx.lineWidth = strokeW;
-                ctx.strokeStyle = "#220f02";
-                ctx.strokeText(text, px, py);
+                ctx.strokeStyle = "#2f1604";
+                ctx.strokeText(text, 0, 0);
 
-                // Gradient vàng kim sáng -> vàng rực -> cam mật ong chuẩn mẫu LV 20
-                const g = ctx.createLinearGradient(0, py - fs * 0.78, 0, py + fs * 0.08);
-                g.addColorStop(0, "#fffcd0");
-                g.addColorStop(0.48, "#ffd43b");
-                g.addColorStop(1, "#e08206");
+                // Gradient vàng kem sáng -> vàng rực -> vàng mật ong chuẩn mẫu LV 20
+                const g = ctx.createLinearGradient(0, -fs * 0.80, 0, fs * 0.06);
+                g.addColorStop(0, "#fffef0");
+                g.addColorStop(0.52, "#ffe169");
+                g.addColorStop(1, "#e29a20");
                 ctx.fillStyle = g;
-                ctx.fillText(text, px, py);
+                ctx.fillText(text, 0, 0);
+                ctx.restore();
             };
 
-            drawGoldPart("LV", padX, baseY - 1, prefixSize, Math.max(3.6, prefixSize * 0.28));
-            drawGoldPart(String(lv), padX + wPref + gap, baseY, numSize, Math.max(5.0, numSize * 0.21));
+            drawGoldPart("LV", padX, baseY - 1, prefixSize, Math.max(2.1, prefixSize * 0.16));
+            drawGoldPart(String(lv), padX + wPref + gap, baseY, numSize, Math.max(2.9, numSize * 0.125));
 
             this.textures.addCanvas(key, cvs);
             this._lvTexSizes = this._lvTexSizes || {};
@@ -681,33 +834,106 @@ export default class TarotScene extends Phaser.Scene {
     }
 
     // =========================================================================
-    // HELPER: Vẽ icon cục xúc xắc 3D thu nhỏ đồng bộ skin đang dùng trong game
+    // HELPER: Progressive Canvas2D downsample (chống mờ WebGL khi thu nhỏ texture không mipmap)
     // =========================================================================
-    _getMiniGameDiceTexture() {
-        const pal = this._dicePalette || resolveDiceSkinPalette(DEFAULT_DICE_CONFIG);
-        const skinTag = this._diceConfig?.dice_skin || "ruby";
-        const key = `tarot_mini_3ddice_${skinTag}_${(pal.bodyMid || "").replace("#", "")}`;
+    _downsampleCanvas(src, targetW, targetH) {
+        let cur = src;
+        let cw = src.width;
+        let ch = src.height;
+        while (cw / 2 >= targetW && ch / 2 >= targetH) {
+            const nw = Math.max(targetW, Math.round(cw / 2));
+            const nh = Math.max(targetH, Math.round(ch / 2));
+            const step = document.createElement("canvas");
+            step.width = nw;
+            step.height = nh;
+            const sctx = step.getContext("2d");
+            sctx.imageSmoothingEnabled = true;
+            sctx.imageSmoothingQuality = "high";
+            sctx.drawImage(cur, 0, 0, nw, nh);
+            cur = step;
+            cw = nw;
+            ch = nh;
+        }
+        if (cw !== targetW || ch !== targetH) {
+            const out = document.createElement("canvas");
+            out.width = targetW;
+            out.height = targetH;
+            const octx = out.getContext("2d");
+            octx.imageSmoothingEnabled = true;
+            octx.imageSmoothingQuality = "high";
+            octx.drawImage(cur, 0, 0, targetW, targetH);
+            return out;
+        }
+        return cur;
+    }
+
+    // =========================================================================
+    // HELPER: Vẽ icon cục xúc xắc 2.5D bo tròn siêu sắc nét (128 -> 64 -> 32px,
+    // khớp chuẩn 2x WebGL không mờ/răng cưa, đồng bộ 100% màu skin từ Admin)
+    // =========================================================================
+    _getMiniGameDiceTexture(displaySize = 14) {
+        const cfg = { ...DEFAULT_DICE_CONFIG, ...(this._diceConfig || {}) };
+        const pal = this._dicePalette || resolveDiceSkinPalette(cfg);
+        const skinTag = cfg.dice_skin || "ruby";
+        const targetPx = Math.max(24, Math.round(Number(displaySize || 14) * 2));
+        const key = `tarot_mini_admin_3ddice_v8_${targetPx}_${skinTag}_${(pal.bodyLight || "").replace("#", "")}_${(pal.bodyMid || "").replace("#", "")}_${(pal.pipFill || "").replace("#", "")}`;
         if (this.textures.exists(key)) return key;
 
-        const DPR = 2;
-        const S = 28;
+        const DPR = 4;
+        const S = 32;
         const cvs = document.createElement("canvas");
         cvs.width = S * DPR;
         cvs.height = S * DPR;
         const ctx = cvs.getContext("2d");
         ctx.scale(DPR, DPR);
 
-        const cx = S / 2, cy = S / 2;
-        const vTop = [cx,      cy - 10.6];
-        const vTR  = [cx + 10, cy - 5.2];
-        const vBR  = [cx + 10, cy + 5.2];
-        const vBot = [cx,      cy + 10.6];
-        const vBL  = [cx - 10, cy + 5.2];
-        const vTL  = [cx - 10, cy - 5.2];
-        const vC   = [cx,      cy + 0.2];
-        const hex  = [vTop, vTR, vBR, vBot, vBL, vTL];
+        // Dùng trực tiếp renderer _drawRounded3DDie của PowerDiceSystem (đồng bộ 100% cục xúc xắc apply trong Admin)
+        const dummy = new PowerDiceSystem(null);
+        dummy.applyDiceConfig(cfg);
+        dummy._drawRounded3DDie(ctx, S / 2, S / 2, 10.6, {
+            faceRx: 0,
+            faceRy: 0,
+            isoRx: 0.90,
+            isoRy: 0.26,
+            isoRz: -0.16,
+            curSpinX: 0,
+            curSpinY: 0,
+            curSpinZ: 0,
+        });
 
-        const traceRoundedPoly = (pts, frac = 0.24) => {
+        // Progressive downsample 2 bước về đúng 2x kích thước hiển thị (chống mờ trên WebGL)
+        const midPx = Math.max(targetPx * 2, 56);
+        const mid = this._downsampleCanvas(cvs, midPx, midPx);
+        const crisp = this._downsampleCanvas(mid, targetPx, targetPx);
+        this.textures.addCanvas(key, crisp);
+        return key;
+    }
+
+    // =========================================================================
+    // HELPER: Vẽ ngôi sao vàng 5 cánh bo tròn mềm mại siêu nét (4x -> 18x18)
+    // =========================================================================
+    _getGoldenStarTexture() {
+        const key = "tarot_gold_star_soft_v3";
+        if (this.textures.exists(key)) return key;
+
+        const DPR = 4;
+        const S = 22;
+        const cvs = document.createElement("canvas");
+        cvs.width = S * DPR;
+        cvs.height = S * DPR;
+        const ctx = cvs.getContext("2d");
+        ctx.scale(DPR, DPR);
+
+        const cx = S / 2, cy = S / 2 + 0.4;
+        const outerR = 8.4, innerR = 4.5;
+        const pts = [];
+        for (let i = 0; i < 10; i++) {
+            const ang = -Math.PI / 2 + (i * Math.PI) / 5;
+            const rad = i % 2 === 0 ? outerR : innerR;
+            pts.push([cx + Math.cos(ang) * rad, cy + Math.sin(ang) * rad]);
+        }
+
+        const traceSoftStar = (frac = 0.30) => {
             ctx.beginPath();
             for (let i = 0; i < pts.length; i++) {
                 const prev = pts[(i - 1 + pts.length) % pts.length];
@@ -724,81 +950,40 @@ export default class TarotScene extends Phaser.Scene {
             ctx.closePath();
         };
 
-        const fillFace = (pts, fill) => {
-            ctx.beginPath();
-            pts.forEach((p, idx) => idx === 0 ? ctx.moveTo(p[0], p[1]) : ctx.lineTo(p[0], p[1]));
-            ctx.closePath();
-            ctx.fillStyle = fill;
-            ctx.fill();
-        };
-
-        // 1) Bóng nhẹ dưới khối xúc xắc
-        ctx.save();
-        ctx.shadowColor = "rgba(0, 0, 0, 0.45)";
-        ctx.shadowBlur = 2.5;
-        ctx.shadowOffsetY = 1.2;
-        traceRoundedPoly(hex, 0.24);
-        ctx.fillStyle = pal.bodyDark || "#800f2f";
-        ctx.fill();
-        ctx.restore();
-
-        // 2) 3 mặt khối 3D theo đúng skin xúc xắc đang tung trong game
-        ctx.save();
-        traceRoundedPoly(hex, 0.24);
-        ctx.clip();
-        fillFace([vTop, vTR, vC, vTL],   pal.bodyLight || "#ff9b70");
-        fillFace([vTL,  vC,  vBot, vBL], pal.bodyMid   || "#ef233c");
-        fillFace([vC,   vTR, vBR, vBot], pal.bodyDark  || "#800f2f");
-
-        // Ánh bóng kính mềm ở mặt trên
-        const gloss = ctx.createLinearGradient(cx, vTop[1], cx, vC[1]);
-        gloss.addColorStop(0, "rgba(255, 255, 255, 0.45)");
-        gloss.addColorStop(1, "rgba(255, 255, 255, 0)");
-        fillFace([vTop, vTR, vC, vTL], gloss);
-
-        // Đường gờ cạnh chữ Y mảnh sáng
-        ctx.strokeStyle = "rgba(255, 255, 255, 0.42)";
-        ctx.lineWidth = 0.9;
-        ctx.beginPath();
-        ctx.moveTo(vTL[0], vTL[1]); ctx.lineTo(vC[0], vC[1]); ctx.lineTo(vTR[0], vTR[1]);
-        ctx.moveTo(vC[0],  vC[1]);  ctx.lineTo(vBot[0], vBot[1]);
-        ctx.stroke();
-
-        // Chấm xúc xắc 3 mặt (mặt trên 1 chấm lớn, trái 2 chấm, phải 3 chấm)
-        const pip = (px, py, rx, ry, color) => {
-            ctx.fillStyle = color;
-            ctx.beginPath();
-            ctx.ellipse(px, py, rx, ry, 0, 0, Math.PI * 2);
-            ctx.fill();
-        };
-        pip(cx,       cy - 5.2, 2.2, 1.4, pal.pipOne  || "#fef08a");
-        pip(cx - 6.4, cy + 0.6, 1.3, 1.6, pal.pipFill || "#fff8f0");
-        pip(cx - 3.0, cy + 4.4, 1.3, 1.6, pal.pipFill || "#fff8f0");
-        pip(cx + 3.0, cy + 5.0, 1.15, 1.4, pal.pipFill || "#fff8f0");
-        pip(cx + 5.2, cy + 2.4, 1.15, 1.4, pal.pipFill || "#fff8f0");
-        pip(cx + 7.4, cy - 0.2, 1.15, 1.4, pal.pipFill || "#fff8f0");
-        ctx.restore();
-
-        // 3) Viền ngoài mảnh sắc nét
-        traceRoundedPoly(hex, 0.24);
-        ctx.strokeStyle = pal.outline || "#580614";
-        ctx.lineWidth = 1.4;
+        traceSoftStar(0.30);
         ctx.lineJoin = "round";
+        ctx.lineCap = "round";
+        ctx.lineWidth = 2.1;
+        ctx.strokeStyle = "#522204";
         ctx.stroke();
 
-        this.textures.addCanvas(key, cvs);
+        const g = ctx.createLinearGradient(0, cy - outerR, 0, cy + outerR);
+        g.addColorStop(0.0, "#fffce0");
+        g.addColorStop(0.45, "#ffd43b");
+        g.addColorStop(1.0, "#e07b00");
+        ctx.fillStyle = g;
+        ctx.fill();
+
+        ctx.fillStyle = "rgba(255, 255, 255, 0.55)";
+        ctx.beginPath();
+        ctx.ellipse(cx - 1.4, cy - 2.6, 2.2, 1.3, -0.4, 0, Math.PI * 2);
+        ctx.fill();
+
+        const crisp = this._downsampleCanvas(cvs, 18, 18);
+        this.textures.addCanvas(key, crisp);
         return key;
     }
 
     // =========================================================================
-    // HELPER: Vẽ ngôi sao vàng 5 cánh sắc nét 2x cho thanh đáy lá bài
+    // HELPER: Vẽ viên ngọc tròn 3D siêu nét (4x supersample -> 22x22)
     // =========================================================================
-    _getGoldenStarTexture() {
-        const key = "tarot_gold_star_5pt_v1";
+    _getColorOrbTexture(colorInt) {
+        const hex = (Number(colorInt) >>> 0).toString(16).padStart(6, "0");
+        const key = `tarot_color_orb_crisp_v2_${hex}`;
         if (this.textures.exists(key)) return key;
 
-        const DPR = 2;
-        const S = 20;
+        const DPR = 4;
+        const S = 18;
         const cvs = document.createElement("canvas");
         cvs.width = S * DPR;
         cvs.height = S * DPR;
@@ -806,34 +991,53 @@ export default class TarotScene extends Phaser.Scene {
         ctx.scale(DPR, DPR);
 
         const cx = S / 2, cy = S / 2;
-        const outerR = 7.6, innerR = 3.5;
+        const r = 6.6;
+        const rC = (colorInt >> 16) & 0xff;
+        const gC = (colorInt >> 8) & 0xff;
+        const bC = colorInt & 0xff;
+        const mix = (a, b, t) => Math.round(a + (b - a) * t);
+        const hiCol   = `rgb(${mix(rC,255,0.58)},${mix(gC,255,0.58)},${mix(bC,255,0.58)})`;
+        const midCol  = `rgb(${rC},${gC},${bC})`;
+        const darkCol = `rgb(${mix(rC,0,0.34)},${mix(gC,0,0.34)},${mix(bC,0,0.34)})`;
 
+        ctx.save();
+        ctx.shadowColor = "rgba(60, 30, 5, 0.36)";
+        ctx.shadowBlur = 2.0;
+        ctx.shadowOffsetY = 1.0;
         ctx.beginPath();
-        for (let i = 0; i < 10; i++) {
-            const ang = -Math.PI / 2 + (i * Math.PI) / 5;
-            const rad = i % 2 === 0 ? outerR : innerR;
-            const px = cx + Math.cos(ang) * rad;
-            const py = cy + Math.sin(ang) * rad;
-            if (i === 0) ctx.moveTo(px, py);
-            else ctx.lineTo(px, py);
-        }
-        ctx.closePath();
+        ctx.arc(cx, cy, r, 0, Math.PI * 2);
+        ctx.fillStyle = "#ffffff";
+        ctx.fill();
+        ctx.restore();
 
-        // Viền nâu đậm nổi bật trên nền tối
-        ctx.lineJoin = "round";
-        ctx.lineWidth = 2.2;
-        ctx.strokeStyle = "#4a1f02";
-        ctx.stroke();
-
-        // Ruột vàng kim rực rỡ
-        const g = ctx.createLinearGradient(0, cy - outerR, 0, cy + outerR);
-        g.addColorStop(0, "#fffbd0");
-        g.addColorStop(0.5, "#ffd43b");
-        g.addColorStop(1, "#e07b00");
-        ctx.fillStyle = g;
+        const rg = ctx.createRadialGradient(cx - 2.1, cy - 2.3, 0.8, cx, cy, r);
+        rg.addColorStop(0.0, hiCol);
+        rg.addColorStop(0.58, midCol);
+        rg.addColorStop(1.0, darkCol);
+        ctx.beginPath();
+        ctx.arc(cx, cy, r, 0, Math.PI * 2);
+        ctx.fillStyle = rg;
         ctx.fill();
 
-        this.textures.addCanvas(key, cvs);
+        ctx.fillStyle = "rgba(255, 255, 255, 0.82)";
+        ctx.beginPath();
+        ctx.ellipse(cx - 2.1, cy - 2.4, 2.0, 1.3, -0.55, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.beginPath();
+        ctx.arc(cx, cy, r, 0, Math.PI * 2);
+        ctx.lineWidth = 1.7;
+        ctx.strokeStyle = "#ffffff";
+        ctx.stroke();
+
+        ctx.beginPath();
+        ctx.arc(cx, cy, r + 0.85, 0, Math.PI * 2);
+        ctx.lineWidth = 0.8;
+        ctx.strokeStyle = "rgba(95, 56, 14, 0.48)";
+        ctx.stroke();
+
+        const crisp = this._downsampleCanvas(cvs, 22, 22);
+        this.textures.addCanvas(key, crisp);
         return key;
     }
 
@@ -844,26 +1048,30 @@ export default class TarotScene extends Phaser.Scene {
         const all = [];
         const lv  = Number(data?.level || 1);
         const cd  = Number(data?.cooldown_seconds || 0);
-        const stripH = Math.max(21, Math.round(cardH * 0.128));
-        const stripY = y + cardH - stripH - 2;
+        const stripH = Math.max(20, Math.round(cardH * 0.124));
+        const padX   = Math.max(6, Math.round(cardW * 0.048));
+        const padBot = Math.max(6, Math.round(cardH * 0.032));
+        const stripX = x + padX;
+        const stripW = cardW - padX * 2;
+        const stripY = y + cardH - stripH - padBot;
         const iconY  = stripY + stripH / 2;
 
-        // 1. Thanh thông số tối ở đáy thẻ (trái: xúc xắc 3D trong game + số lượt | phải: ngôi sao vàng)
+        // 1. Thanh thông số tối nằm gọn 100% bên trong khung viền vàng của lá bài (không tràn ra mép)
         const footG = this.add.graphics().setDepth(baseDepth);
-        footG.fillStyle(0x0c0805, 0.82);
-        footG.fillRoundedRect(x + 3, stripY, cardW - 6, stripH, { tl: 0, tr: 0, bl: 7, br: 7 });
+        footG.fillStyle(0x0c0805, 0.84);
+        footG.fillRoundedRect(stripX, stripY, stripW, stripH, { tl: 0, tr: 0, bl: 4, br: 4 });
         footG.lineStyle(1, 0xffdc7d, 0.55);
         footG.beginPath();
-        footG.moveTo(x + 4, stripY);
-        footG.lineTo(x + cardW - 4, stripY);
+        footG.moveTo(stripX + 1, stripY);
+        footG.lineTo(stripX + stripW - 1, stripY);
         footG.strokePath();
         all.push(footG);
 
-        // Icon cục xúc xắc 3D thu nhỏ bên trái (đồng bộ skin xúc xắc đang tung trong game)
-        const diceKey = this._getMiniGameDiceTexture();
-        const diceSz  = Math.max(16, Math.round(stripH * 0.86));
-        const diceX   = x + 7 + diceSz / 2;
-        const diceImg = this.add.image(diceX, iconY, diceKey)
+        // Icon cục xúc xắc 3D thu nhỏ gọn gàng (2x Retina theo đúng diceSz, không bị mờ)
+        const diceSz  = Math.max(13, Math.round(stripH * 0.72));
+        const diceKey = this._getMiniGameDiceTexture(diceSz);
+        const diceX   = Math.round(stripX + 5 + diceSz / 2);
+        const diceImg = this.add.image(diceX, Math.round(iconY), diceKey)
             .setDisplaySize(diceSz, diceSz)
             .setOrigin(0.5)
             .setDepth(baseDepth + 1);
@@ -883,10 +1091,10 @@ export default class TarotScene extends Phaser.Scene {
         // 2-3 ngôi sao vàng 5 cánh ở bên phải đáy thẻ (2 sao Lv1, 3 sao Lv2+)
         const starKey   = this._getGoldenStarTexture();
         const starCount = lv >= 2 ? 3 : 2;
-        const starSz    = Math.max(11, Math.round(stripH * 0.56));
+        const starSz    = Math.max(10.5, Math.round(stripH * 0.55));
         const starGap   = starSz - 1;
         for (let i = 0; i < starCount; i++) {
-            const sx = x + cardW - 7 - starSz / 2 - i * starGap;
+            const sx = stripX + stripW - 4 - starSz / 2 - i * starGap;
             const sImg = this.add.image(sx, iconY, starKey)
                 .setDisplaySize(starSz, starSz)
                 .setOrigin(0.5)
@@ -896,30 +1104,36 @@ export default class TarotScene extends Phaser.Scene {
 
         // 2. Chữ LV X cỡ lớn màu vàng kim viền đen đậm ngay phía trên thanh đáy (chuẩn mẫu LV 20)
         const lvTex = this._getLvBadgeTexture(lv, cardW);
-        const lvImg = this.add.image(x + 5, stripY - 1, lvTex.key)
+        const lvImg = this.add.image(stripX + 2, stripY - 1, lvTex.key)
             .setDisplaySize(lvTex.w, lvTex.h)
             .setOrigin(0, 1)
             .setDepth(baseDepth + 1);
         all.push(lvImg);
 
-        // 3. Ruy-băng đỏ 3D "Đã dùng" ôm góc trên-trái lá bài (ảnh mẫu người dùng cung cấp)
+        // 3. Ruy-băng xanh dương 3D "Đã dùng" + Viền kép trắng-xanh phát sáng Mẫu 3 đồng bộ Tủ đồ
         let usedRibbonNodes = null;
         if (includeUsedRibbon) {
-            const rG = this.add.graphics().setDepth(baseDepth + 2);
-            // Viền phát sáng nhẹ quanh thẻ đang trang bị
-            rG.lineStyle(2.2, 0xff5a4e, 0.88);
-            rG.strokeRoundedRect(x + 1, y + 1, cardW - 2, cardH - 2, 9);
+            const selGlowNodes = createCardSelectionGlow(this, { w: cardW, h: cardH, r: 10 });
+            selGlowNodes.forEach(node => {
+                if (x) node.x += x;
+                if (y) node.y += y;
+                node.setDepth(baseDepth + 2);
+                node.setVisible(false);
+            });
 
-            const ribSize = Math.min(Math.round(cardW * 0.56), 88);
-            const rImg = this.add.image(x - 3, y - 3, "tarot-ribbon-used")
-                .setOrigin(0, 0)
-                .setDisplaySize(ribSize, ribSize)
-                .setDepth(baseDepth + 3);
-
-            rG.setVisible(false);
+            const ribSize = Math.min(Math.round(cardW * 0.56), 86);
+            const rImg = createGlassCornerRibbon(this, {
+                variant: "used",
+                size: ribSize,
+                cornerRadius: 10,
+                x,
+                y,
+                depth: baseDepth + 3,
+            });
             rImg.setVisible(false);
-            usedRibbonNodes = [rG, rImg];
-            all.push(rG, rImg);
+
+            usedRibbonNodes = [...selGlowNodes, rImg];
+            all.push(...selGlowNodes, rImg);
         }
 
         return { all, usedRibbonNodes };
@@ -949,12 +1163,12 @@ export default class TarotScene extends Phaser.Scene {
         const areaBot = this._effectAreaBot || areaTop + 200;
         const areaH   = areaBot - areaTop;
 
-        // Tiêu đề "Thông tin thẻ" phong cách chữ "Chỉ số" (kem trắng -> kem bơ nhạt, viền nâu sô-cô-la tròn đậm)
+        // Tiêu đề "Thông tin thẻ" phong cách chữ "Chỉ số" (kem trắng -> kem bơ nhạt, viền nâu sô-cô-la tròn đậm, giãn chữ nhẹ thoáng mắt)
         const titleH = 26;
-        const titleKey = "tarot_info_title_chiso_v1";
+        const titleKey = "tarot_info_title_chiso_v2";
         if (!this.textures.exists(titleKey)) {
             const DPR = 2;
-            const tw = 220, th = 36;
+            const tw = 240, th = 36;
             const cvs = document.createElement("canvas");
             cvs.width = tw * DPR;
             cvs.height = th * DPR;
@@ -962,11 +1176,25 @@ export default class TarotScene extends Phaser.Scene {
             ctx.scale(DPR, DPR);
 
             const label = "Thông tin thẻ";
+            const letterSpace = 1.4;
             ctx.font = "800 20px 'Baloo 2', 'Signika', sans-serif";
-            ctx.textAlign = "center";
+            ctx.textAlign = "left";
             ctx.textBaseline = "middle";
             ctx.lineJoin = "round";
             ctx.lineCap = "round";
+
+            const chars = Array.from(label);
+            const widths = chars.map(ch => ctx.measureText(ch).width);
+            const totalW = widths.reduce((a, b) => a + b, 0) + letterSpace * Math.max(0, chars.length - 1);
+            const startX = (tw - totalW) / 2;
+            const drawSpaced = (mode) => {
+                let xCur = startX;
+                chars.forEach((ch, idx) => {
+                    if (mode === "stroke") ctx.strokeText(ch, xCur, th / 2);
+                    else ctx.fillText(ch, xCur, th / 2);
+                    xCur += widths[idx] + letterSpace;
+                });
+            };
 
             // Bóng nhẹ dưới viền
             ctx.save();
@@ -976,30 +1204,45 @@ export default class TarotScene extends Phaser.Scene {
             ctx.shadowOffsetY = 1.5;
             ctx.lineWidth = 4.6;
             ctx.strokeStyle = "#4f2505";
-            ctx.strokeText(label, tw / 2, th / 2);
+            drawSpaced("stroke");
             ctx.restore();
 
             // Viền nâu sô-cô-la sắc nét + ruột gradient kem trắng -> kem vàng nhạt (giống "Chỉ số")
             ctx.lineWidth = 4.6;
             ctx.strokeStyle = "#4f2505";
-            ctx.strokeText(label, tw / 2, th / 2);
+            drawSpaced("stroke");
 
             const gFill = ctx.createLinearGradient(0, th / 2 - 11, 0, th / 2 + 11);
             gFill.addColorStop(0, "#fffef7");
             gFill.addColorStop(0.55, "#fff4c6");
             gFill.addColorStop(1, "#f2d88e");
             ctx.fillStyle = gFill;
-            ctx.fillText(label, tw / 2, th / 2);
+            drawSpaced("fill");
 
             this.textures.addCanvas(titleKey, cvs);
         }
-        const titleTxt = this.add.image(cx, areaTop + 12, titleKey)
-            .setDisplaySize(220, 36).setOrigin(0.5, 0.5).setDepth(6);
+        const selected   = this.selectedSlots.filter(Boolean);
+        const BOX_GAP    = this._effectBoxGap || 12;
+        const titleGap   = this._effectTitleGap || 10;
+        const BOX_H      = selected.length > 0
+            ? (this._effectBoxH || 82)
+            : 58;
+        const boxesH     = selected.length > 0
+            ? selected.length * BOX_H + (selected.length - 1) * BOX_GAP
+            : BOX_H;
+        const blockH     = titleH + titleGap + boxesH;
+        // Khi có đủ 2 thẻ: bám đúng mốc areaTop để đối xứng top/bottom toàn panel trái;
+        // khi ít hơn 2 thẻ: căn giữa dọc gọn trong phần còn lại
+        const blockTop   = selected.length >= 2
+            ? areaTop
+            : areaTop + Math.max(0, (areaH - blockH) / 2);
+
+        const titleTxt = this.add.image(cx, Math.round(blockTop + titleH / 2), titleKey)
+            .setDisplaySize(240, 36).setOrigin(0.5, 0.5).setDepth(6);
         this._effectObjs.push(titleTxt);
 
-        const contentTop = areaTop + titleH + 4;
-        const contentH   = Math.max(60, areaBot - contentTop);
-        const selected   = this.selectedSlots.filter(Boolean);
+        const contentTop = Math.round(blockTop + titleH + titleGap);
+        const contentH   = boxesH;
 
         const drawRecessedInfoBox = (bx, by, bw, bh, rad = 13) => {
             const rw = Math.round(bw);
@@ -1101,11 +1344,7 @@ export default class TarotScene extends Phaser.Scene {
             return;
         }
 
-        const BOX_GAP = 8;
-        const maxBoxH = Math.min(82, Math.floor((contentH - BOX_GAP) / 2));
-        const BOX_H   = Math.max(66, maxBoxH);
-        const totalH  = selected.length * BOX_H + (selected.length - 1) * BOX_GAP;
-        let yy        = contentTop + Math.max(0, (contentH - totalH) / 2);
+        let yy = contentTop;
 
         selected.forEach((key) => {
             const data = this.cardData[key];
@@ -1117,22 +1356,9 @@ export default class TarotScene extends Phaser.Scene {
             const nameCY = yy + BOX_H * 0.29;
             const descCY = yy + BOX_H * 0.70;
 
-            // Huy hiệu màu tròn 3D có viền trắng + điểm sáng (đồng bộ ngôn ngữ 4 ô chỉ số)
-            const dot = this.add.graphics().setDepth(6);
-            dot.fillStyle(0x4a2504, 0.25);
-            dot.fillCircle(boxX + 17, nameCY + 1.2, 7.2);
-            dot.fillStyle(data.color, 1);
-            dot.fillCircle(boxX + 17, nameCY, 6.8);
-            dot.fillStyle(0xffffff, 0.55);
-            dot.fillCircle(boxX + 15, nameCY - 2, 2.3);
-            dot.lineStyle(1.6, 0xffffff, 0.95);
-            dot.strokeCircle(boxX + 17, nameCY, 6.8);
-            this._effectObjs.push(dot);
-
-            // Tên thẻ trắng nổi viền nâu đậm (sắc nét trên nền rãnh lõm)
-            this._effectObjs.push(this.add.text(boxX + 29, nameCY, data.name, {
-                fontFamily: "Signika", fontSize: "14.5px", color: "#ffffff", fontStyle: "bold",
-                stroke: "#4f2505", strokeThickness: 2.8,
+            // Tên thẻ đặt sát mép trái gọn gàng (đã bỏ nút chấm tròn)
+            this._effectObjs.push(this.add.text(boxX + 12, nameCY, data.name, {
+                fontFamily: "Signika", fontSize: "14.5px", color: "#4a2400", fontStyle: "bold", resolution: 2,
             }).setOrigin(0, 0.5).setDepth(6));
 
             // Pill Cooldown + Level bên phải kèm icon xúc xắc nhỏ đồng bộ
@@ -1143,9 +1369,9 @@ export default class TarotScene extends Phaser.Scene {
                 fontFamily: "Signika", fontSize: "11.5px", color: "#5e3308", fontStyle: "bold",
             }).setOrigin(1, 0.5).setDepth(7);
 
-            const diceKey  = this._getMiniGameDiceTexture();
-            const hasDice  = cd > 0 && this.textures.exists(diceKey);
-            const diceSz   = hasDice ? 14 : 0;
+            const diceSz   = cd > 0 ? 13 : 0;
+            const diceKey  = cd > 0 ? this._getMiniGameDiceTexture(diceSz) : null;
+            const hasDice  = Boolean(diceKey && this.textures.exists(diceKey));
             const pillPadX = 7;
             const pillW    = pillPadX * 2 + (hasDice ? diceSz + 4 : 0) + cdTxt.width;
             const pillH    = 19;
@@ -1402,7 +1628,12 @@ async loadTarotAssetsFromServer() {
                     const lvl = Number(r.levels?.[t.id]) >= 2 ? 2 : 1;
                     const table = lvl >= 2 ? r.config?.lv2_cooldown : r.config?.lv1_cooldown;
                     const d = this.cardData[`tarot_${t.id}`];
-                    if (d) { d.level = lvl; if (table?.[t.id] != null) d.cooldown_seconds = table[t.id]; }
+                    if (d) {
+                        d.level = lvl;
+                        if (r.config?.lv1_cooldown?.[t.id] != null) d.lv1_cooldown = r.config.lv1_cooldown[t.id];
+                        if (r.config?.lv2_cooldown?.[t.id] != null) d.lv2_cooldown = r.config.lv2_cooldown[t.id];
+                        if (table?.[t.id] != null) d.cooldown_seconds = table[t.id];
+                    }
                 });
             }
         }

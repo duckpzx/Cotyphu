@@ -4,54 +4,45 @@ import { SERVER_URL } from "../config.js";
 import { getPlayerData } from "../server/utils/playerData.js";
 import EcoinManager from "../server/utils/ecoinManager.js";
 import { openRankingTop20Modal, openPlayerProfileModal, openRankRewardsModal } from "../utils/rankingModal.js";
+import { createCandyPillButton, getCandyPillBgTexture } from "../utils/candyButton.js";
+import { preloadVipBadgeSheet, VIP_SHEET_KEY } from "../utils/vipBadge.js";
+import { VIP_TIER_MAP, normalizeVipTier } from "../shared/vipTiers.js";
 
 const LEADERBOARD_TABS = [
   {
     key: "season",
-    label: "🏆 Cao Thủ",
+    label: "CAO THỦ",
     title: "CAO THỦ MÙA GIẢI",
     tintColor: 0xffc83d,
     tintAlpha: 0.08,
-    btnTop: 0xffd65c,
-    btnBot: 0xd9820b,
-    btnStroke: 0x7c4304,
-    textColor: "#4a1f00",
+    candyVariant: "orange",
     ambient: "season",
   },
   {
     key: "wealth",
-    label: "💰 Đại Gia",
+    label: "ĐẠI GIA",
     title: "ĐẠI GIA TỶ PHÚ",
     tintColor: 0x22c55e,
     tintAlpha: 0.08,
-    btnTop: 0x4ade80,
-    btnBot: 0x15803d,
-    btnStroke: 0x0f5132,
-    textColor: "#ffffff",
+    candyVariant: "green",
     ambient: "wealth",
   },
   {
     key: "scholar",
-    label: "🎓 Trạng Nguyên",
+    label: "TRẠNG NGUYÊN",
     title: "TRẠNG NGUYÊN TRÍ TUỆ",
     tintColor: 0xa855f7,
     tintAlpha: 0.11,
-    btnTop: 0xc084fc,
-    btnBot: 0x6d28d9,
-    btnStroke: 0x3b0764,
-    textColor: "#ffffff",
+    candyVariant: "blue",
     ambient: "scholar",
   },
   {
     key: "streak",
-    label: "🔥 Chuỗi Thắng",
+    label: "CHUỖI THẮNG",
     title: "CHUỖI THẮNG BẤT BẠI",
     tintColor: 0xef4444,
     tintAlpha: 0.11,
-    btnTop: 0xf87171,
-    btnBot: 0xb91c1c,
-    btnStroke: 0x6b0f0f,
-    textColor: "#ffffff",
+    candyVariant: "red",
     ambient: "streak",
   },
 ];
@@ -72,6 +63,8 @@ export default class RatingScene extends Phaser.Scene {
     this.load.image("rating-bg", "assets/nen_23.png");
     this.load.image("out", "assets/ui/shared/return.png");
     this.load.image("coin", "assets/ui/shared/coin.png");
+    this.load.image("icon_cup", "assets/ui/shared/cup.png");
+    preloadVipBadgeSheet(this);
 
     this._ratingSceneConfig = null;
     if (this.cache.json.exists("rating_scene_cfg")) {
@@ -187,36 +180,23 @@ export default class RatingScene extends Phaser.Scene {
     LEADERBOARD_TABS.forEach((t, idx) => {
       const tx = startX + idx * (tabW + gap);
       const container = this.add.container(tx, tabY).setDepth(210);
-      const g = this.add.graphics();
+      const bgImg = this.add.image(0, 0, "__DEFAULT").setOrigin(0.5);
       const txt = this.add
         .text(0, 0, t.label, {
           fontFamily: "Signika",
-          fontSize: "14px",
+          fontSize: "13.5px",
           fontStyle: "bold",
-          color: "#5c3104",
+          color: "#ffffff",
+          stroke: "#343b42",
+          strokeThickness: 3,
         })
         .setOrigin(0.5);
 
       const drawPill = (active, hover = false) => {
-        g.clear();
-        const hw = tabW / 2, hh = tabH / 2;
-        if (active) {
-          g.fillStyle(0x000000, 0.32);
-          g.fillRoundedRect(-hw, -hh + 3, tabW, tabH, 14);
-          g.fillGradientStyle(t.btnTop, t.btnTop, t.btnBot, t.btnBot, 1);
-          g.fillRoundedRect(-hw, -hh, tabW, tabH, 14);
-          g.fillStyle(0xffffff, 0.32);
-          g.fillRoundedRect(-hw + 6, -hh + 3, tabW - 12, hh - 4, 8);
-          g.lineStyle(2.2, t.btnStroke, 1);
-          g.strokeRoundedRect(-hw, -hh, tabW, tabH, 14);
-          txt.setColor(t.textColor);
-        } else {
-          g.fillStyle(0x0b172a, hover ? 0.88 : 0.72);
-          g.fillRoundedRect(-hw, -hh, tabW, tabH, 14);
-          g.lineStyle(1.6, hover ? 0xffd65c : 0x5d8db8, hover ? 0.95 : 0.6);
-          g.strokeRoundedRect(-hw, -hh, tabW, tabH, 14);
-          txt.setColor(hover ? "#fff4cc" : "#cbd5e1");
-        }
+        const variant = active ? t.candyVariant : "gray";
+        const { key, displayW, displayH } = getCandyPillBgTexture(this, tabW, tabH, variant, hover);
+        bgImg.setTexture(key).setDisplaySize(displayW, displayH).setAlpha(active ? 1 : (hover ? 0.96 : 0.84));
+        txt.setColor(active ? "#ffffff" : (hover ? "#ffffff" : "#e2e8f0"));
       };
 
       const zone = this.add.zone(0, 0, tabW, tabH).setInteractive({ cursor: "pointer" });
@@ -228,7 +208,7 @@ export default class RatingScene extends Phaser.Scene {
         this._switchTab(t.key);
       });
 
-      container.add([g, txt, zone]);
+      container.add([bgImg, txt, zone]);
       this._tabButtons.push({ key: t.key, drawPill });
     });
   }
@@ -251,86 +231,63 @@ export default class RatingScene extends Phaser.Scene {
       .setOrigin(0, 0.5)
       .setDepth(201);
 
-    // Nút Quà Mốc Rank (có chấm đỏ khi có quà chưa nhận)
-    const rewW = 152, rewH = 34;
-    const rewX = width - 278;
-    const rewC = this.add.container(rewX, barY).setDepth(205);
-    const rewG = this.add.graphics();
-    const drawRewBtn = (hover = false) => {
-      rewG.clear();
-      rewG.fillGradientStyle(hover ? 0x5eead4 : 0x4ade80, hover ? 0x5eead4 : 0x4ade80, 0x15803d, 0x15803d, 1);
-      rewG.fillRoundedRect(-rewW / 2, -rewH / 2, rewW, rewH, 12);
-      rewG.lineStyle(2, 0x0f5132, 1);
-      rewG.strokeRoundedRect(-rewW / 2, -rewH / 2, rewW, rewH, 12);
-    };
-    drawRewBtn(false);
-    const rewTxt = this.add
-      .text(0, 0, "🎁 QUÀ MỐC RANK", {
-        fontFamily: "Signika",
-        fontSize: "13.5px",
-        fontStyle: "bold",
-        color: "#ffffff",
-        stroke: "#0b3d20",
-        strokeThickness: 2.5,
-      })
-      .setOrigin(0.5);
-    this._rewardDot = this.add
-      .circle(rewW / 2 - 4, -rewH / 2 + 4, 6, 0xff2b43, 1)
-      .setStrokeStyle(1.8, 0xffffff, 1)
-      .setVisible(false);
-    const rewZone = this.add.zone(0, 0, rewW, rewH).setInteractive({ cursor: "pointer" });
-    rewZone.on("pointerover", () => drawRewBtn(true));
-    rewZone.on("pointerout",  () => drawRewBtn(false));
-    rewZone.on("pointerup", () => {
-      openRankRewardsModal({
-        scene: this,
-        onRewardClaimed: (newEcoin) => {
-          try { EcoinManager.set(this, newEcoin); } catch {}
-          this._refreshRewardBadge();
-        },
-      });
+    // Nút Quà Mốc Rank (Candy Pill 3D xanh lá, có chấm đỏ khi có quà chưa nhận)
+    const rewW = 156, rewH = 34;
+    const rewX = width - 282;
+    createCandyPillButton(this, {
+      x: rewX,
+      y: barY,
+      w: rewW,
+      h: rewH,
+      label: "Quà Mốc Rank",
+      variant: "green",
+      fontSize: 13,
+      depth: 205,
+      zoneDepth: 210,
+      onClick: () => {
+        openRankRewardsModal({
+          scene: this,
+          onRewardClaimed: (newEcoin) => {
+            try { EcoinManager.set(this, newEcoin); } catch {}
+            this._refreshRewardBadge();
+          },
+        });
+      },
     });
-    rewC.add([rewG, rewTxt, this._rewardDot, rewZone]);
+    this._rewardDot = this.add
+      .circle(rewX + rewW / 2 - 4, barY - rewH / 2 + 4, 6, 0xff2b43, 1)
+      .setStrokeStyle(1.8, 0xffffff, 1)
+      .setDepth(212)
+      .setVisible(false);
     this._refreshRewardBadge();
 
-    // Nút mở BXH Top 20 đầy đủ + Thả tim vinh danh
+    // Nút mở BXH Top 20 đầy đủ (Candy Pill 3D vàng cam)
     const btnW = 152, btnH = 34;
     const btnX = width - 110;
-    const top20C = this.add.container(btnX, barY).setDepth(205);
-    const btnG = this.add.graphics();
-    const drawTopBtn = (hover = false) => {
-      btnG.clear();
-      btnG.fillGradientStyle(hover ? 0xffe074 : 0xffd452, hover ? 0xffe074 : 0xffd452, 0xd9820b, 0xd9820b, 1);
-      btnG.fillRoundedRect(-btnW / 2, -btnH / 2, btnW, btnH, 12);
-      btnG.lineStyle(2, 0x7c4304, 1);
-      btnG.strokeRoundedRect(-btnW / 2, -btnH / 2, btnW, btnH, 12);
-    };
-    drawTopBtn(false);
-    const btnTxt = this.add
-      .text(0, 0, "📋 XEM TOP 20", {
-        fontFamily: "Signika",
-        fontSize: "14px",
-        fontStyle: "bold",
-        color: "#4a1f00",
-      })
-      .setOrigin(0.5);
-    const btnZone = this.add.zone(0, 0, btnW, btnH).setInteractive({ cursor: "pointer" });
-    btnZone.on("pointerover", () => drawTopBtn(true));
-    btnZone.on("pointerout",  () => drawTopBtn(false));
-    btnZone.on("pointerup", () => {
-      openRankingTop20Modal({
-        scene: this,
-        tab: this._activeTab,
-        ranking: this._currentRanking,
-        me: this._currentMe,
-        myUserId: this._myUserId,
-        onKudosUpdated: (uid, count) => {
-          const item = this._currentRanking.find(x => Number(x.user_id) === Number(uid));
-          if (item) item.kudos_count = count;
-        },
-      });
+    createCandyPillButton(this, {
+      x: btnX,
+      y: barY,
+      w: btnW,
+      h: btnH,
+      label: "Xem Top 20",
+      variant: "orange",
+      fontSize: 13.5,
+      depth: 205,
+      zoneDepth: 210,
+      onClick: () => {
+        openRankingTop20Modal({
+          scene: this,
+          tab: this._activeTab,
+          ranking: this._currentRanking,
+          me: this._currentMe,
+          myUserId: this._myUserId,
+          onKudosUpdated: (uid, count) => {
+            const item = this._currentRanking.find(x => Number(x.user_id) === Number(uid));
+            if (item) item.kudos_count = count;
+          },
+        });
+      },
     });
-    top20C.add([btnG, btnTxt, btnZone]);
   }
 
   async _refreshRewardBadge() {
@@ -394,7 +351,7 @@ export default class RatingScene extends Phaser.Scene {
     this._currentMe = me;
     this._myRankText.setText(
       me
-        ? `Hạng #${me.rank} • ${me.title_badge} • ${me.primary_label}${me.goal_hint ? `  |  🎯 ${me.goal_hint}` : ""}`
+        ? `Hạng #${me.rank} • ${me.title_badge} • ${me.primary_label}${me.goal_hint ? `  |  ${me.goal_hint}` : ""}`
         : `Chưa có thứ hạng cá nhân ở bảng ${tabMeta.title}`
     );
 
@@ -419,116 +376,11 @@ export default class RatingScene extends Phaser.Scene {
   }
 
   // ══════════════════════════════════════════════════════════
-  //  Hiệu ứng khí quyển đặc trưng riêng cho từng Bảng Xếp Hạng
+  //  Hiệu ứng khí quyển (đã tắt pháo hoa & mưa đồng tiền rơi theo yêu cầu;
+  //  hiệu ứng chủ đề được tập trung riêng ấn tượng tại bục Rank 1)
   // ══════════════════════════════════════════════════════════
-  _startAmbientEffect(mode, width, height) {
-    if (mode === "wealth") {
-      // MƯA VÀNG ECOIN: Đồng xu coin.png xoay rơi nhẹ + ánh kim cương lấp lánh
-      const ev = this.time.addEvent({
-        delay: 220,
-        loop: true,
-        callback: () => {
-          if (!this.scene.isActive("RatingScene")) return;
-          const x = Phaser.Math.Between(60, width - 60);
-          const isCoin = this.textures.exists("coin") && Math.random() < 0.65;
-          const obj = isCoin
-            ? this.add.image(x, -20, "coin").setDisplaySize(22, 22).setAlpha(0.85).setDepth(5)
-            : this.add.star(x, -16, 4, 3, 9, 0xffe45e, 0.9).setDepth(5);
-          this._trackObj(obj);
-          this.tweens.add({
-            targets: obj,
-            y: height + 30,
-            x: x + Phaser.Math.Between(-50, 50),
-            angle: Phaser.Math.Between(180, 540),
-            scaleX: isCoin ? { from: 1, to: 0.35 } : 0.8,
-            alpha: { from: 0.9, to: 0 },
-            duration: Phaser.Math.Between(2800, 4400),
-            ease: "Sine.easeIn",
-            onComplete: () => obj.destroy(),
-          });
-        },
-      });
-      this._trackTimer(ev);
-    } else if (mode === "scholar") {
-      // HÀO QUANG HỌC VIỆN: Hạt tri thức tím-xanh & vòng rune huyền bí bay lên
-      const cols = [0xc084fc, 0x38bdf8, 0xf0abfc, 0xe0f2fe];
-      const ev = this.time.addEvent({
-        delay: 200,
-        loop: true,
-        callback: () => {
-          if (!this.scene.isActive("RatingScene")) return;
-          const x = Phaser.Math.Between(80, width - 80);
-          const y = height - 40;
-          const col = Phaser.Utils.Array.GetRandom(cols);
-          const isRing = Math.random() < 0.28;
-          const obj = isRing
-            ? this.add.circle(x, y, Phaser.Math.Between(8, 16), col, 0).setStrokeStyle(1.8, col, 0.75).setDepth(5)
-            : this.add.star(x, y, 5, 2, Phaser.Math.Between(5, 9), col, 0.85).setDepth(5);
-          this._trackObj(obj);
-          this.tweens.add({
-            targets: obj,
-            y: Phaser.Math.Between(80, 220),
-            x: x + Phaser.Math.Between(-35, 35),
-            scale: isRing ? 1.8 : 0.4,
-            alpha: { from: 0.85, to: 0 },
-            angle: 180,
-            duration: Phaser.Math.Between(2400, 3800),
-            ease: "Sine.easeOut",
-            onComplete: () => obj.destroy(),
-          });
-        },
-      });
-      this._trackTimer(ev);
-    } else if (mode === "streak") {
-      // NGỌN LỬA BẤT BẠI: Tàn lửa đỏ-cam-vàng bùng bay ngược từ dưới bục lên
-      const cols = [0xff3838, 0xff7b00, 0xffc300, 0xff5252];
-      const ev = this.time.addEvent({
-        delay: 110,
-        loop: true,
-        callback: () => {
-          if (!this.scene.isActive("RatingScene")) return;
-          const x = Phaser.Math.Between(70, width - 70);
-          const y = height - Phaser.Math.Between(20, 120);
-          const col = Phaser.Utils.Array.GetRandom(cols);
-          const p = this.add.circle(x, y, Phaser.Math.Between(2.5, 6), col, 0.92).setBlendMode(Phaser.BlendModes.ADD).setDepth(6);
-          this._trackObj(p);
-          this.tweens.add({
-            targets: p,
-            y: y - Phaser.Math.Between(180, 380),
-            x: x + Phaser.Math.Between(-55, 55),
-            scale: 0.15,
-            alpha: 0,
-            duration: Phaser.Math.Between(1200, 2200),
-            ease: "Cubic.easeOut",
-            onComplete: () => p.destroy(),
-          });
-        },
-      });
-      this._trackTimer(ev);
-    } else {
-      // CAO THỦ MÙA GIẢI: Pháo hoa chiến thắng + sao vàng bay lấp lánh
-      const ev = this.time.addEvent({
-        delay: 260,
-        loop: true,
-        callback: () => {
-          if (!this.scene.isActive("RatingScene")) return;
-          const x = Phaser.Math.Between(80, width - 80);
-          const y = Phaser.Math.Between(90, height - 100);
-          const s = this.add.star(x, y, 5, 2, Phaser.Math.Between(4, 8), 0xffe066, 0).setDepth(5);
-          this._trackObj(s);
-          this.tweens.add({
-            targets: s,
-            alpha: { from: 0, to: 0.9 },
-            scale: { from: 0.4, to: 1.2 },
-            y: y - 30,
-            duration: 900,
-            yoyo: true,
-            onComplete: () => s.destroy(),
-          });
-        },
-      });
-      this._trackTimer(ev);
-    }
+  _startAmbientEffect(_mode, _width, _height) {
+    // Không còn bắn pháo hoa hay thả đồng tiền rơi tràn màn hình
   }
 
   // ══════════════════════════════════════════════════════════
@@ -695,17 +547,50 @@ export default class RatingScene extends Phaser.Scene {
       ctx.fillStyle = rGrad;
       ctx.fillText(topRankHeader, cx, 22);
 
-      // Dòng 2: Tên người chơi (trắng sáng đậm sắc nét)
+      // Dòng 2: Tên người chơi (kèm huy hiệu VIP mini & màu tên SS/VIP)
+      const vTier = normalizeVipTier(data.vip_tier);
+      const vCfg  = vTier ? VIP_TIER_MAP[vTier] : null;
+      const nameFill   = vTier === "VIP" ? "#ffeb3b" : (vTier === "SS" ? "#ffd700" : "#ffffff");
+      const nameStroke = vTier === "VIP" ? "#7c1d6f" : (vTier === "SS" ? "#5c2800" : "#081426");
       ctx.font = "900 19px Signika, Arial, sans-serif";
-      ctx.save();
-      ctx.shadowColor = "rgba(0, 0, 0, 0.75)";
-      ctx.shadowBlur = 6;
-      ctx.lineWidth = 4.6;
-      ctx.strokeStyle = "#081426";
-      ctx.strokeText(uname, cx, 47);
-      ctx.restore();
-      ctx.fillStyle = "#ffffff";
-      ctx.fillText(uname, cx, 47);
+      if (vCfg?.sprite && this.textures.exists(VIP_SHEET_KEY)) {
+        const sheetSrc = this.textures.get(VIP_SHEET_KEY).getSourceImage();
+        const f = vCfg.sprite;
+        const bh = vTier === "VIP" ? 22 : 17;
+        const bw = Math.round(bh * (f.w / f.h));
+        const nameW = ctx.measureText(uname).width;
+        const totalW = bw + 5 + nameW;
+        const sx = cx - totalW / 2;
+        ctx.save();
+        ctx.imageSmoothingEnabled = true;
+        ctx.imageSmoothingQuality = "high";
+        ctx.shadowColor = "rgba(0, 0, 0, 0.55)";
+        ctx.shadowBlur = 3;
+        ctx.drawImage(sheetSrc, f.x, f.y, f.w, f.h, sx, 47 - bh / 2 - 1, bw, bh);
+        ctx.restore();
+
+        ctx.textAlign = "left";
+        ctx.save();
+        ctx.shadowColor = "rgba(0, 0, 0, 0.75)";
+        ctx.shadowBlur = 6;
+        ctx.lineWidth = 4.6;
+        ctx.strokeStyle = nameStroke;
+        ctx.strokeText(uname, sx + bw + 5, 47);
+        ctx.restore();
+        ctx.fillStyle = nameFill;
+        ctx.fillText(uname, sx + bw + 5, 47);
+        ctx.textAlign = "center";
+      } else {
+        ctx.save();
+        ctx.shadowColor = "rgba(0, 0, 0, 0.75)";
+        ctx.shadowBlur = 6;
+        ctx.lineWidth = 4.6;
+        ctx.strokeStyle = nameStroke;
+        ctx.strokeText(uname, cx, 47);
+        ctx.restore();
+        ctx.fillStyle = nameFill;
+        ctx.fillText(uname, cx, 47);
+      }
 
       // Đường kẻ sáng mỏng trang trí mờ 2 đầu
       const lineG = ctx.createLinearGradient(cx - 58, 0, cx + 58, 0);
@@ -715,13 +600,27 @@ export default class RatingScene extends Phaser.Scene {
       ctx.fillStyle = lineG;
       ctx.fillRect(cx - 58, 60, 116, 1.5);
 
-      // Dòng 3: Số trận thắng (không icon)
+      // Dòng 3: Chỉ số chính (kèm icon cup.png thật cho tab Cao Thủ — Kinh Nghiệm)
       ctx.font = "700 13px Signika, Arial, sans-serif";
       ctx.lineWidth = 3.2;
       ctx.strokeStyle = bt.stroke;
-      ctx.strokeText(winsStr, cx, 73);
-      ctx.fillStyle = bt.winsColor;
-      ctx.fillText(winsStr, cx, 73);
+      if (this._activeTab === "season" && this.textures.exists("icon_cup")) {
+        const cupSrc = this.textures.get("icon_cup").getSourceImage();
+        const textW = ctx.measureText(winsStr).width;
+        const iconSz = 19;
+        const totalW = iconSz + 5 + textW;
+        const startX = cx - totalW / 2;
+        ctx.drawImage(cupSrc, startX, 73 - iconSz / 2, iconSz, iconSz);
+        ctx.textAlign = "left";
+        ctx.strokeText(winsStr, startX + iconSz + 5, 73);
+        ctx.fillStyle = bt.winsColor;
+        ctx.fillText(winsStr, startX + iconSz + 5, 73);
+        ctx.textAlign = "center";
+      } else {
+        ctx.strokeText(winsStr, cx, 73);
+        ctx.fillStyle = bt.winsColor;
+        ctx.fillText(winsStr, cx, 73);
+      }
 
       cTex.refresh();
 
@@ -819,7 +718,6 @@ export default class RatingScene extends Phaser.Scene {
   _revealChain(order, groups, idx, width, height, seq = this._tabSeq) {
     if (seq !== this._tabSeq || !this.scene.isActive("RatingScene")) return;
     if (idx >= order.length) {
-      if (this._activeTab === "season") this._fireworksBurst(width, height, seq);
       return;
     }
 
@@ -853,8 +751,8 @@ export default class RatingScene extends Phaser.Scene {
         ease: "Back.Out",
       });
 
-      // 4. Kích hoạt Magic Buff Aura dưới chân nhân vật (Top 1 Cam S+ | Top 2 Tím S | Top 3 Xanh dương A)
-      this._spawnRankMagicAura(g.px, g.py, rank);
+      // 4. Kích hoạt hiệu ứng 4 chủ đề BXH cho cả 3 Top (tỷ lệ theo thứ hạng 1 / 2 / 3)
+      this._spawnRank1ThemeEffect(g.px, g.py, this._activeTab, rank);
 
       // Chờ một chút rồi đến lượt thứ hạng tiếp theo
       this._trackTimer(this.time.delayedCall(520, () => this._revealChain(order, groups, idx + 1, width, height, seq)));
@@ -862,7 +760,245 @@ export default class RatingScene extends Phaser.Scene {
   }
 
   // ══════════════════════════════════════════════════════════
-  //  _spawnRankMagicAura: Hiệu ứng Magic Buff đa lớp dưới chân Top 1/2/3
+  //  _spawnRank1ThemeEffect: 4 hiệu ứng Rank 1 riêng theo 4 chủ đề BXH
+  //   - season  (Cao Thủ):     Hào Quang Hoàng Kim (cột sáng vàng + 2 vòng xoay ngược + sao vàng)
+  //   - wealth  (Đại Gia):     Phú Quý Lục Bảo (vòng ngọc-vàng + xu vàng & sao lục bảo quay quanh)
+  //   - scholar (Trạng Nguyên): Vòng Ma Pháp Tri Thức (sao 6 cánh xanh băng + tia sáng bay lên)
+  //   - streak  (Chuỗi Thắng): Ngọn Lửa Bất Bại (vòng lửa đỏ-cam xoáy nhanh + tàn lửa bốc lên)
+  // ══════════════════════════════════════════════════════════
+  _spawnRank1ThemeEffect(sx, sy, tab = "season", rank = 1) {
+    const footY = sy + 6;
+    const rankScale = rank === 1 ? 1.0 : (rank === 2 ? 0.84 : 0.78);
+    const beamAlphaMin = rank === 1 ? 0.72 : (rank === 2 ? 0.50 : 0.42);
+    const beamAlphaMax = rank === 1 ? 1.0 : (rank === 2 ? 0.76 : 0.65);
+    const discTargetAlpha = rank === 1 ? 0.92 : (rank === 2 ? 0.78 : 0.70);
+    const spreadX = Math.round(76 * rankScale);
+    const riseMin = Math.round(110 * rankScale);
+    const riseMax = Math.round(190 * rankScale);
+    const CFG = {
+      season: {
+        beam:  "rgba(255, 224, 102, 0.30)",
+        halo1: "rgba(255, 200, 48, 0.85)",
+        halo2: "rgba(245, 130, 11, 0.36)",
+        ringA: "#ffe066",
+        ringB: "#ff9d00",
+        pColA: 0xffe066,
+        pColB: 0xffffff,
+      },
+      wealth: {
+        beam:  "rgba(74, 222, 128, 0.26)",
+        halo1: "rgba(52, 211, 153, 0.82)",
+        halo2: "rgba(245, 180, 20, 0.34)",
+        ringA: "#6ee7b7",
+        ringB: "#fbbf24",
+        pColA: 0xfbbf24,
+        pColB: 0x6ee7b7,
+      },
+      scholar: {
+        beam:  "rgba(56, 189, 248, 0.28)",
+        halo1: "rgba(56, 189, 248, 0.84)",
+        halo2: "rgba(99, 102, 241, 0.38)",
+        ringA: "#7dd3fc",
+        ringB: "#a5b4fc",
+        pColA: 0x7dd3fc,
+        pColB: 0xe0f2fe,
+      },
+      streak: {
+        beam:  "rgba(251, 113, 133, 0.28)",
+        halo1: "rgba(249, 115, 22, 0.86)",
+        halo2: "rgba(220, 38, 38, 0.40)",
+        ringA: "#fb923c",
+        ringB: "#ef4444",
+        pColA: 0xfb923c,
+        pColB: 0xfef08a,
+      },
+    };
+    const cfg = CFG[tab] || CFG.season;
+
+    // 1. Cột sáng dọc phát ra từ bục Rank 1
+    const beamKey = `rank1_theme_beam_${tab}`;
+    if (!this.textures.exists(beamKey)) {
+      const bw = 220, bh = 240;
+      const cTex = this.textures.createCanvas(beamKey, bw, bh);
+      const ctx = cTex.getContext();
+      const g = ctx.createLinearGradient(bw / 2, bh, bw / 2, 0);
+      g.addColorStop(0, cfg.beam);
+      g.addColorStop(0.55, cfg.beam.replace(/0\.\d+\)/, "0.10)"));
+      g.addColorStop(1, "rgba(0,0,0,0)");
+      ctx.fillStyle = g;
+      ctx.beginPath();
+      ctx.moveTo(bw * 0.22, bh);
+      ctx.lineTo(bw * 0.78, bh);
+      ctx.lineTo(bw * 0.96, 0);
+      ctx.lineTo(bw * 0.04, 0);
+      ctx.closePath();
+      ctx.fill();
+      cTex.refresh();
+    }
+    const beamImg = this._trackObj(
+      this.add.image(sx, footY + 4, beamKey)
+        .setOrigin(0.5, 1)
+        .setScale(rankScale)
+        .setBlendMode(Phaser.BlendModes.ADD)
+        .setDepth(14)
+        .setAlpha(0)
+    );
+    this.tweens.add({ targets: beamImg, alpha: { from: beamAlphaMin, to: beamAlphaMax }, duration: 1500, yoyo: true, repeat: -1, ease: "Sine.easeInOut" });
+
+    // 2. Đĩa hào quang nền & vòng năng lượng xoay đặc trưng từng chủ đề
+    const discKey = `rank1_theme_disc_${tab}`;
+    if (!this.textures.exists(discKey)) {
+      const sz = 256, cx = sz / 2, cy = sz / 2;
+      const cTex = this.textures.createCanvas(discKey, sz, sz);
+      const ctx = cTex.getContext();
+
+      const rg = ctx.createRadialGradient(cx, cy, 8, cx, cy, sz * 0.46);
+      rg.addColorStop(0, cfg.halo1);
+      rg.addColorStop(0.5, cfg.halo2);
+      rg.addColorStop(1, "rgba(0,0,0,0)");
+      ctx.fillStyle = rg;
+      ctx.fillRect(0, 0, sz, sz);
+
+      if (tab === "scholar") {
+        // Vòng tròn + sao 6 cánh ma pháp tri thức
+        ctx.strokeStyle = cfg.ringA; ctx.lineWidth = 4;
+        ctx.beginPath(); ctx.arc(cx, cy, sz * 0.40, 0, Math.PI * 2); ctx.stroke();
+        ctx.strokeStyle = cfg.ringB; ctx.lineWidth = 3;
+        for (let k = 0; k < 2; k++) {
+          ctx.beginPath();
+          for (let v = 0; v < 3; v++) {
+            const a = (v * 2 * Math.PI) / 3 + (k * Math.PI) / 3;
+            const px = cx + Math.cos(a) * sz * 0.36;
+            const py = cy + Math.sin(a) * sz * 0.36;
+            if (v === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+          }
+          ctx.closePath(); ctx.stroke();
+        }
+      } else if (tab === "streak") {
+        // Vòng lửa nét đứt mạnh mẽ
+        ctx.strokeStyle = cfg.ringA; ctx.lineWidth = 6;
+        ctx.setLineDash([42, 16]);
+        ctx.beginPath(); ctx.arc(cx, cy, sz * 0.40, 0, Math.PI * 2); ctx.stroke();
+        ctx.strokeStyle = cfg.ringB; ctx.lineWidth = 4.5;
+        ctx.setLineDash([24, 20]);
+        ctx.beginPath(); ctx.arc(cx, cy, sz * 0.29, 0, Math.PI * 2); ctx.stroke();
+      } else if (tab === "wealth") {
+        // Vòng kép xanh ngọc & chấm vàng kim
+        ctx.strokeStyle = cfg.ringA; ctx.lineWidth = 4.5;
+        ctx.beginPath(); ctx.arc(cx, cy, sz * 0.40, 0, Math.PI * 2); ctx.stroke();
+        ctx.strokeStyle = cfg.ringB; ctx.lineWidth = 4;
+        ctx.setLineDash([12, 14]);
+        ctx.beginPath(); ctx.arc(cx, cy, sz * 0.30, 0, Math.PI * 2); ctx.stroke();
+      } else {
+        // Hào Quang Hoàng Kim: 2 vòng vương giả
+        ctx.strokeStyle = cfg.ringA; ctx.lineWidth = 4.5;
+        ctx.setLineDash([32, 16]);
+        ctx.beginPath(); ctx.arc(cx, cy, sz * 0.40, 0, Math.PI * 2); ctx.stroke();
+        ctx.strokeStyle = cfg.ringB; ctx.lineWidth = 3.5;
+        ctx.setLineDash([16, 14]);
+        ctx.beginPath(); ctx.arc(cx, cy, sz * 0.29, 0, Math.PI * 2); ctx.stroke();
+      }
+      cTex.refresh();
+    }
+
+    const discOuter = this._trackObj(
+      this.add.image(sx, footY, discKey)
+        .setDisplaySize(Math.round(196 * rankScale), Math.round(56 * rankScale))
+        .setBlendMode(Phaser.BlendModes.ADD)
+        .setDepth(16)
+        .setAlpha(0)
+    );
+    this.tweens.add({ targets: discOuter, alpha: discTargetAlpha, duration: 420, ease: "Power2.Out" });
+    this.tweens.add({
+      targets: discOuter,
+      scaleX: { from: discOuter.scaleX * 0.94, to: discOuter.scaleX * 1.06 },
+      scaleY: { from: discOuter.scaleY * 0.94, to: discOuter.scaleY * 1.06 },
+      duration: tab === "streak" ? 800 : 1400,
+      yoyo: true,
+      repeat: -1,
+      ease: "Sine.easeInOut",
+    });
+
+    // 3. Hạt hiệu ứng bay riêng cho từng chủ đề ngay quanh bục Top 1-2-3
+    const baseDelay = tab === "streak" ? 130 : 210;
+    const spawnDelay = rank === 1 ? baseDelay : Math.round(baseDelay * (rank === 2 ? 1.35 : 1.55));
+    const ev = this.time.addEvent({
+      delay: spawnDelay,
+      loop: true,
+      callback: () => {
+        if (!this.scene.isActive("RatingScene")) return;
+        const ox = sx + Phaser.Math.Between(-spreadX, spreadX);
+        const oy = footY - Phaser.Math.Between(0, 18);
+
+        if (tab === "wealth") {
+          // Xu vàng nhỏ & sao lục bảo bay xoắn quanh bục (không rơi từ trên trời)
+          const useDot = Math.random() < 0.5;
+          const p = useDot
+            ? this.add.circle(ox, oy, Phaser.Math.Between(3.5, 5.5), cfg.pColA, 0.95).setStrokeStyle(1.4, 0xfef08a, 1).setDepth(26)
+            : this.add.star(ox, oy, 4, 2, Phaser.Math.Between(5, 8), cfg.pColB, 0.95).setBlendMode(Phaser.BlendModes.ADD).setDepth(26);
+          this._trackObj(p);
+          this.tweens.add({
+            targets: p,
+            y: oy - Phaser.Math.Between(riseMin, riseMax),
+            x: ox + Phaser.Math.Between(-32, 32),
+            alpha: { from: 0.95, to: 0 },
+            angle: 180,
+            duration: Phaser.Math.Between(1400, 2200),
+            ease: "Sine.easeOut",
+            onComplete: () => p.destroy(),
+          });
+        } else if (tab === "scholar") {
+          // Vệt sáng tri thức xanh băng bay thẳng đứng mượt mà
+          const bar = this.add.rectangle(ox, oy, 2.2, Phaser.Math.Between(12, 22), cfg.pColA, 0.9)
+            .setBlendMode(Phaser.BlendModes.ADD).setDepth(26);
+          this._trackObj(bar);
+          this.tweens.add({
+            targets: bar,
+            y: oy - Phaser.Math.Between(riseMin, riseMax + 10),
+            alpha: { from: 0.92, to: 0 },
+            duration: Phaser.Math.Between(1300, 1900),
+            ease: "Sine.easeOut",
+            onComplete: () => bar.destroy(),
+          });
+        } else if (tab === "streak") {
+          // Tàn lửa phượng hoàng đỏ-cam bốc nhanh quanh bục
+          const ember = this.add.circle(ox, oy, Phaser.Math.Between(2.8, 5.8), Math.random() < 0.6 ? cfg.pColA : cfg.pColB, 0.95)
+            .setBlendMode(Phaser.BlendModes.ADD).setDepth(26);
+          this._trackObj(ember);
+          this.tweens.add({
+            targets: ember,
+            y: oy - Phaser.Math.Between(riseMin, riseMax + 12),
+            x: ox + Phaser.Math.Between(-28, 28),
+            scale: 0.15,
+            alpha: 0,
+            duration: Phaser.Math.Between(900, 1500),
+            ease: "Cubic.easeOut",
+            onComplete: () => ember.destroy(),
+          });
+        } else {
+          // Cao Thủ: Sao vàng hoàng kim bay lấp lánh quanh bục
+          const star = this.add.star(ox, oy, 4, 2, Phaser.Math.Between(5, 9), Math.random() < 0.65 ? cfg.pColA : cfg.pColB, 0.95)
+            .setBlendMode(Phaser.BlendModes.ADD).setDepth(26);
+          this._trackObj(star);
+          this.tweens.add({
+            targets: star,
+            y: oy - Phaser.Math.Between(riseMin, riseMax),
+            x: ox + Phaser.Math.Between(-20, 20),
+            scale: { from: 0.6, to: 1.25 },
+            alpha: { from: 0.95, to: 0 },
+            angle: 120,
+            duration: Phaser.Math.Between(1500, 2300),
+            ease: "Sine.easeOut",
+            onComplete: () => star.destroy(),
+          });
+        }
+      },
+    });
+    this._trackTimer(ev);
+  }
+
+  // ══════════════════════════════════════════════════════════
+  //  _spawnRankMagicAura: Hiệu ứng Magic Buff đa lớp dưới chân Top 2/3
   //  (Top 1: Vàng Cam S+ | Top 2: Tím S | Top 3: Xanh Dương A)
   // ══════════════════════════════════════════════════════════
   _spawnRankMagicAura(sx, sy, rank) {

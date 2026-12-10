@@ -120,8 +120,27 @@ function showApp() {
   $("loginView").classList.add("hidden");
   $("appView").classList.remove("hidden");
   $("adminProfile").textContent = `ADMIN: ${currentAdmin?.name || currentAdmin?.username || "ROOT"}`;
+  syncLoginLockoutButton();
   loadTab(currentTab);
   scheduleAutoRefresh();
+}
+
+let loginLockoutEnabled = false;
+function renderLoginLockoutButton() {
+  const btn = $("loginLockoutToggleBtn");
+  if (!btn) return;
+  btn.textContent = loginLockoutEnabled ? "KHÓA ĐN SAI: BẬT" : "KHÓA ĐN SAI: TẮT";
+  btn.style.borderColor = loginLockoutEnabled ? "#00ff88" : "rgba(255, 193, 7, 0.55)";
+  btn.style.color = loginLockoutEnabled ? "#00ff88" : "#ffd166";
+}
+async function syncLoginLockoutButton() {
+  try {
+    const res = await api("/security/login-lockout");
+    if (res?.success) {
+      loginLockoutEnabled = Boolean(res.enabled);
+      renderLoginLockoutButton();
+    }
+  } catch (_) {}
 }
 
 function stopAutoRefresh() {
@@ -412,13 +431,14 @@ async function renderUsers(search = "", status = "all") {
               <th>ID</th>
               <th>NGƯỜI CHƠI</th>
               <th>ECOIN</th>
+              <th>CẤP VIP / TÍCH NẠP</th>
               <th>VAI TRÒ</th>
               <th>TRẠNG THÁI</th>
               <th>HÀNH ĐỘNG</th>
             </tr>
           </thead>
           <tbody>
-            ${cacheUsers.length === 0 ? `<tr><td colspan="6" class="empty-state">Không tìm thấy người chơi</td></tr>` : cacheUsers.map(u => `
+            ${cacheUsers.length === 0 ? `<tr><td colspan="7" class="empty-state">Không tìm thấy người chơi</td></tr>` : cacheUsers.map(u => `
               <tr>
                 <td class="cyan-val">#${u.id}</td>
                 <td>
@@ -426,6 +446,10 @@ async function renderUsers(search = "", status = "all") {
                   <div class="muted">${esc(u.email || "")}</div>
                 </td>
                 <td class="cyan-val"><strong>${fmtMoney(u.ecoin)}</strong></td>
+                <td>
+                  <div>${u.vip_tier ? `<span class="badge badge-admin">[${esc(u.vip_tier)}]</span>` : `<span class="muted">Chưa có</span>`}</div>
+                  <div class="muted">${Number(u.total_topup_vnd || 0).toLocaleString("vi-VN")}đ</div>
+                </td>
                 <td>${u.role === "admin" ? `<span class="badge badge-admin">[ADMIN]</span>` : `<span class="badge badge-offline">[USER]</span>`}</td>
                 <td>
                   ${u.is_online ? `<span class="badge badge-online">[ONLINE]</span>` : `<span class="badge badge-offline">[OFFLINE]</span>`}
@@ -469,6 +493,21 @@ function openEditUserModal(userId) {
           </select>
         </div>
       </div>
+      <div class="form-grid-2">
+        <div class="field"><label>Tích nạp (VND)</label><input name="total_topup_vnd" type="number" min="0" step="10000" value="${Number(u.total_topup_vnd || 0)}" /></div>
+        <div class="field">
+          <label>Cấp Đánh Giá (VIP)</label>
+          <select name="vip_tier">
+            <option value="" ${!u.vip_tier ? "selected" : ""}>Chưa có (tính theo VND)</option>
+            <option value="F" ${u.vip_tier === "F" ? "selected" : ""}>F (20,000đ)</option>
+            <option value="E" ${u.vip_tier === "E" ? "selected" : ""}>E (50,000đ)</option>
+            <option value="D" ${u.vip_tier === "D" ? "selected" : ""}>D (150,000đ)</option>
+            <option value="C" ${u.vip_tier === "C" ? "selected" : ""}>C (300,000đ)</option>
+            <option value="SS" ${u.vip_tier === "SS" ? "selected" : ""}>SS (700,000đ)</option>
+            <option value="VIP" ${u.vip_tier === "VIP" ? "selected" : ""}>VIP (1,500,000đ)</option>
+          </select>
+        </div>
+      </div>
       <div class="modal-footer">
         <button type="button" class="btn btn-ghost" onclick="document.getElementById('modalCloseBtn').click()">Hủy</button>
         <button type="submit" class="btn btn-primary">Lưu thay đổi</button>
@@ -478,9 +517,18 @@ function openEditUserModal(userId) {
   $("editUserForm").onsubmit = async (e) => {
     e.preventDefault();
     const fd = new FormData(e.target);
+    const vipVal = fd.get("vip_tier");
+    const topupVal = Number(fd.get("total_topup_vnd") || 0);
+    const payload = {
+      name: fd.get("name"),
+      ecoin: Number(fd.get("ecoin")),
+      role: fd.get("role"),
+      total_topup_vnd: topupVal,
+    };
+    if (vipVal !== "") payload.vip_tier = vipVal;
     const res = await api(`/users/${u.id}`, {
       method: "PATCH",
-      body: JSON.stringify({ name: fd.get("name"), ecoin: Number(fd.get("ecoin")), role: fd.get("role") }),
+      body: JSON.stringify(payload),
     });
     if (!res.success) return showToast(res.message, "error");
     showToast(res.message);
@@ -3594,6 +3642,28 @@ $("liveToggleBtn").onclick = () => {
     stopAutoRefresh();
   }
 };
+
+if ($("loginLockoutToggleBtn")) {
+  $("loginLockoutToggleBtn").onclick = async () => {
+    const btn = $("loginLockoutToggleBtn");
+    btn.disabled = true;
+    try {
+      const res = await api("/security/login-lockout", {
+        method: "POST",
+        body: JSON.stringify({ enabled: !loginLockoutEnabled }),
+      });
+      if (res?.success) {
+        loginLockoutEnabled = Boolean(res.enabled);
+        renderLoginLockoutButton();
+        toast(res.message || (loginLockoutEnabled ? "Đã bật khóa đăng nhập sai" : "Đã tắt khóa đăng nhập sai"));
+      }
+    } catch (e) {
+      toast(e.message || "Không thể đổi trạng thái khóa đăng nhập", true);
+    } finally {
+      btn.disabled = false;
+    }
+  };
+}
 document.addEventListener("visibilitychange", () => {
   if (!document.hidden && autoRefreshEnabled && currentAdmin) {
     loadTab(currentTab, { silent: true });

@@ -5,10 +5,10 @@
  */
 
 const TAB_META = {
-  season:  { title: "🏆 CAO THỦ MÙA GIẢI",    accent: "#d97706", badgeBg: "#fef3c7", badgeTxt: "#92400e" },
-  wealth:  { title: "💰 ĐẠI GIA TỶ PHÚ",      accent: "#15803d", badgeBg: "#dcfce7", badgeTxt: "#166534" },
-  scholar: { title: "🎓 TRẠNG NGUYÊN TRÍ TUỆ", accent: "#7c3aed", badgeBg: "#f3e8ff", badgeTxt: "#6b21a8" },
-  streak:  { title: "🔥 CHUỖI THẮNG BẤT BẠI",  accent: "#dc2626", badgeBg: "#fee2e2", badgeTxt: "#991b1b" },
+  season:  { title: "CAO THỦ MÙA GIẢI",     accent: "#d97706", badgeBg: "linear-gradient(135deg,#ffb829,#e07808)", badgeTxt: "#ffffff" },
+  wealth:  { title: "ĐẠI GIA TỶ PHÚ",       accent: "#15803d", badgeBg: "linear-gradient(135deg,#5fd424,#249610)", badgeTxt: "#ffffff" },
+  scholar: { title: "TRẠNG NGUYÊN TRÍ TUỆ", accent: "#0d72c9", badgeBg: "linear-gradient(135deg,#32b8f5,#0d72c9)", badgeTxt: "#ffffff" },
+  streak:  { title: "CHUỖI THẮNG BẤT BẠI",  accent: "#c62020", badgeBg: "linear-gradient(135deg,#f45b50,#c62020)", badgeTxt: "#ffffff" },
 };
 
 function esc(s) {
@@ -54,92 +54,110 @@ function lockPhaserInput(scene, overlay) {
   };
 }
 
+function mountRankingOverlay(overlay) {
+  const host = document.getElementById("root-game") || document.body;
+  if (host === document.body) overlay.style.position = "fixed";
+  host.appendChild(overlay);
+}
+
 function injectRankingModalStylesOnce() {
-  if (document.getElementById("ranking-modal-styles")) return;
+  const old = document.getElementById("ranking-modal-styles");
+  if (old) old.remove();
   const st = document.createElement("style");
   st.id = "ranking-modal-styles";
   st.textContent = `
     .rk-overlay {
-      position: fixed; inset: 0; z-index: 99998;
-      background: rgba(8, 12, 22, 0.68);
-      backdrop-filter: blur(5px);
+      position: absolute; inset: 0; z-index: 9800;
+      background: rgba(0, 0, 0, 0.46);
       display: flex; align-items: center; justify-content: center;
       font-family: 'Signika', 'Segoe UI', system-ui, sans-serif;
-      padding: 14px; box-sizing: border-box;
+      padding: 26px 16px 18px; box-sizing: border-box;
       animation: rkFade 0.18s ease-out;
     }
     @keyframes rkFade { from { opacity: 0; } to { opacity: 1; } }
-    @keyframes rkPop  { from { transform: scale(0.92); opacity: 0; } to { transform: scale(1); opacity: 1; } }
+    @keyframes rkPop  { from { transform: scale(0.94) translateY(6px); opacity: 0; } to { transform: scale(1) translateY(0); opacity: 1; } }
 
     .rk-panel {
       position: relative;
-      width: 780px; max-width: 96vw;
-      height: 580px; max-height: 90vh;
+      width: 780px; max-width: 94%;
+      height: 520px; max-height: 90%;
       display: flex; flex-direction: column;
-      background: linear-gradient(180deg, #fcf4dc 0%, #f5e6be 58%, #ebd397 100%);
-      border: 4px solid #ffffff;
-      border-radius: 24px;
-      box-shadow: 0 22px 54px rgba(0, 0, 0, 0.56), 0 0 0 2.5px rgba(154, 106, 26, 0.5);
-      padding: 34px 20px 16px;
+      background:
+        repeating-linear-gradient(45deg, rgba(186, 160, 116, 0.045) 0px, rgba(186, 160, 116, 0.045) 1px, transparent 1px, transparent 8px),
+        repeating-linear-gradient(-45deg, rgba(255, 255, 255, 0.06) 0px, rgba(255, 255, 255, 0.06) 1px, transparent 1px, transparent 8px),
+        linear-gradient(180deg, #fcf4dc 0%, #f5e6be 58%, #ebd397 100%);
+      border: 3px solid #ffffff;
+      border-radius: 20px;
+      box-shadow: 0 16px 40px rgba(0, 0, 0, 0.44), 0 0 0 1.8px rgba(154, 106, 26, 0.42);
+      padding: 30px 22px 20px;
       box-sizing: border-box;
       color: #4a2400;
       animation: rkPop 0.2s cubic-bezier(0.22, 1, 0.36, 1);
     }
-    .rk-panel.compact { width: 640px; height: auto; max-height: 90vh; }
+    .rk-panel.compact { width: 640px; height: auto; max-height: 88%; }
     .rk-panel::before {
       content: ""; position: absolute; inset: 8px;
-      border: 2px dashed rgba(184, 142, 42, 0.55);
-      border-radius: 17px; pointer-events: none;
+      border: 1.35px dashed rgba(154, 120, 62, 0.52);
+      border-radius: 13px; pointer-events: none;
     }
     .rk-header-pill {
-      position: absolute; top: -25px; left: 50%; transform: translateX(-50%);
-      min-width: 280px; height: 48px; padding: 0 28px;
+      position: absolute; top: -24px; left: 50%; transform: translateX(-50%);
+      min-width: 280px; height: 44px; padding: 0 30px;
       display: flex; align-items: center; justify-content: center; gap: 8px;
-      background: linear-gradient(180deg, #ffd966 0%, #e5a324 55%, #ba7810 100%);
-      border: 3px solid #7d4a08; border-radius: 26px;
-      box-shadow: 0 6px 14px rgba(0, 0, 0, 0.32), inset 0 2px 1px rgba(255, 255, 255, 0.65);
-      font-size: 18.5px; font-weight: 900; color: #4a2000;
-      text-shadow: 0 1px 0 rgba(255, 248, 210, 0.85);
+      overflow: hidden;
+      background: linear-gradient(180deg, #19d4e6 0%, #09b3c4 52%, #00899c 100%);
+      border: 2px solid #cfa346; border-radius: 16px 16px 6px 6px;
+      box-shadow: 0 4px 12px rgba(0, 0, 0, 0.3), inset 0 2px 2px rgba(255, 255, 255, 0.78);
+      font-size: 18px; font-weight: 800; letter-spacing: 0.5px; color: #03424a;
+      text-shadow: 0 0 2px rgba(185, 252, 255, 0.9), 0 1px 0 rgba(210, 255, 255, 0.75);
       white-space: nowrap;
     }
+    .rk-header-pill::after {
+      content: ""; position: absolute; top: 2px; left: 6px; right: 6px; height: 50%;
+      border-radius: 12px 12px 50% 50% / 10px 10px 100% 100%;
+      background: linear-gradient(180deg, rgba(255,255,255,0.48) 0%, rgba(255,255,255,0) 100%);
+      pointer-events: none;
+    }
     .rk-close-btn {
-      position: absolute; top: -16px; right: -16px;
+      position: absolute; top: -15px; right: -15px;
       width: 44px; height: 44px; padding: 0; border: none; background: transparent;
-      cursor: pointer; z-index: 5; transition: transform 0.14s ease;
+      cursor: pointer; z-index: 6; transition: transform 0.14s ease;
     }
     .rk-close-btn img { width: 44px; height: 44px; display: block; }
     .rk-close-btn:hover { transform: scale(1.1) rotate(6deg); }
 
     .rk-list {
       flex: 1; min-height: 0; overflow-y: auto; position: relative; z-index: 2;
-      background: linear-gradient(180deg, #fffdf6 0%, #faf1d9 100%);
-      border: 2px solid #d4b162; border-radius: 15px;
-      padding: 10px; display: flex; flex-direction: column; gap: 7px;
+      background: transparent; border: none;
+      padding: 4px 4px 2px; display: flex; flex-direction: column; gap: 7px;
     }
     .rk-list::-webkit-scrollbar { width: 7px; }
     .rk-list::-webkit-scrollbar-thumb { background: #c9a152; border-radius: 99px; }
 
     .rk-row {
       display: flex; align-items: center; gap: 11px;
-      background: #ffffff; border: 1.8px solid #e3cf99; border-radius: 13px;
+      background: linear-gradient(180deg, #dfca9e 0%, #ead8b2 26%, #f4e8ca 72%, #f9f0d8 100%);
+      border: 1px solid rgba(176, 138, 76, 0.48); border-radius: 12px;
       padding: 8px 12px; cursor: pointer;
-      transition: transform 0.12s, border-color 0.12s;
+      box-shadow: inset 0 2px 4px rgba(132, 96, 44, 0.18), 0 1.5px 0 rgba(255, 252, 240, 0.78);
+      transition: transform 0.12s, border-color 0.12s, filter 0.12s;
     }
-    .rk-row:hover { border-color: #1c85d6; transform: translateY(-1px); }
-    .rk-row.top1 { background: linear-gradient(90deg, #fff9db 0%, #fffdf5 100%); border-color: #f59e0b; }
-    .rk-row.top2 { background: linear-gradient(90deg, #faf5ff 0%, #ffffff 100%); border-color: #c084fc; }
-    .rk-row.top3 { background: linear-gradient(90deg, #f0f9ff 0%, #ffffff 100%); border-color: #38bdf8; }
-    .rk-row.is-me { box-shadow: 0 0 0 2px rgba(28, 133, 214, 0.35); }
+    .rk-row:hover { border-color: #1c85d6; filter: brightness(1.03); transform: translateY(-1px); }
+    .rk-row.top1 { border-color: rgba(217, 138, 22, 0.72); }
+    .rk-row.top2 { border-color: rgba(147, 82, 214, 0.55); }
+    .rk-row.top3 { border-color: rgba(28, 133, 214, 0.55); }
+    .rk-row.is-me { box-shadow: 0 0 0 2px rgba(28, 133, 214, 0.42), inset 0 2px 4px rgba(132, 96, 44, 0.16); }
 
     .rk-pos {
-      width: 36px; height: 36px; border-radius: 11px; flex-shrink: 0;
+      width: 34px; height: 34px; border-radius: 10px; flex-shrink: 0;
       display: flex; align-items: center; justify-content: center;
-      font-weight: 900; font-size: 15px; color: #5c3104;
-      background: #f6e7be; border: 1.5px solid #d4b162;
+      font-weight: 900; font-size: 14px; color: #5c3104;
+      background: linear-gradient(180deg, #fffdf5 0%, #f1dfb4 100%);
+      border: 1px solid #c9a255;
     }
-    .rk-row.top1 .rk-pos { background: linear-gradient(180deg, #ffd966, #e59b1c); color: #4a2000; border-color: #9a5b08; }
-    .rk-row.top2 .rk-pos { background: linear-gradient(180deg, #f3e8ff, #c084fc); color: #3b0764; border-color: #7e22ce; }
-    .rk-row.top3 .rk-pos { background: linear-gradient(180deg, #e0f2fe, #38bdf8); color: #082f49; border-color: #0369a1; }
+    .rk-row.top1 .rk-pos { background: linear-gradient(135deg, #ffb829, #e07808); color: #ffffff; border: none; }
+    .rk-row.top2 .rk-pos { background: linear-gradient(135deg, #b86ef8, #7c3aed); color: #ffffff; border: none; }
+    .rk-row.top3 .rk-pos { background: linear-gradient(135deg, #32b8f5, #0d72c9); color: #ffffff; border: none; }
 
     .rk-avatar {
       width: 44px; height: 44px; flex-shrink: 0;
@@ -150,17 +168,17 @@ function injectRankingModalStylesOnce() {
     .rk-name-line { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
     .rk-name { font-size: 14.5px; font-weight: 900; color: #3d1f02; }
     .rk-title-tag {
-      font-size: 10.5px; font-weight: 800; padding: 2px 8px; border-radius: 99px;
-      border: 1px solid rgba(0,0,0,0.08);
+      font-size: 10.5px; font-weight: 800; padding: 2.5px 9px; border-radius: 999px;
+      border: none; text-shadow: 0 1px 1px rgba(0,0,0,0.18);
     }
     .rk-sub { font-size: 12px; color: #78501c; margin-top: 2px; }
 
     .rk-score-col { text-align: right; flex-shrink: 0; }
-    .rk-primary { font-size: 14.5px; font-weight: 900; color: #b45309; }
+    .rk-primary { font-size: 14.5px; font-weight: 900; color: #8c4a06; }
     .rk-kudos-btn {
-      margin-top: 3px; border: 1.5px solid #f472b6; background: #fdf2f8; color: #be185d;
+      margin-top: 3px; border: 1.2px solid #e879a8; background: #fff5f8; color: #be185d;
       font-family: inherit; font-size: 11.5px; font-weight: 800;
-      padding: 3px 9px; border-radius: 99px; cursor: pointer;
+      padding: 3px 9px; border-radius: 999px; cursor: pointer;
       transition: transform 0.12s, background 0.12s;
     }
     .rk-kudos-btn:hover { background: #fce7f3; transform: scale(1.06); }
@@ -169,16 +187,19 @@ function injectRankingModalStylesOnce() {
     .rk-footer {
       margin-top: 10px; position: relative; z-index: 2;
       display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap;
-      background: linear-gradient(90deg, #fff6d6 0%, #ffefc0 100%);
-      border: 1.8px solid #d4a640; border-radius: 12px;
-      padding: 8px 13px; font-size: 12.5px; font-weight: 800; color: #4a2000;
+      background: linear-gradient(180deg, #dfca9e 0%, #ead8b2 28%, #f4e8ca 74%, #f9f0d8 100%);
+      border: 1px solid rgba(176, 138, 76, 0.5); border-radius: 12px;
+      padding: 8px 13px; font-size: 12.5px; font-weight: 800; color: #4a2400;
+      box-shadow: inset 0 2px 4px rgba(132, 96, 44, 0.18), 0 1.5px 0 rgba(255, 252, 240, 0.78);
     }
 
-    /* Profile Modal */
+    /* Profile Modal — rãnh lõm CSKH */
     .rk-prof-head {
       display: flex; align-items: center; gap: 14px;
-      background: #ffffff; border: 2px solid #dfca91; border-radius: 15px;
+      background: linear-gradient(180deg, #dfca9e 0%, #ead8b2 26%, #f4e8ca 72%, #f9f0d8 100%);
+      border: 1px solid rgba(176, 138, 76, 0.5); border-radius: 14px;
       padding: 12px 15px; margin-bottom: 10px; position: relative; z-index: 2;
+      box-shadow: inset 0 2px 4px rgba(132, 96, 44, 0.18), 0 1.5px 0 rgba(255, 252, 240, 0.78);
     }
     .rk-prof-av {
       width: 74px; height: 74px; object-fit: contain;
@@ -190,43 +211,70 @@ function injectRankingModalStylesOnce() {
       margin-bottom: 10px; position: relative; z-index: 2;
     }
     .rk-stat-card {
-      background: #fffdf6; border: 1.8px solid #dfca91; border-radius: 12px;
+      background: linear-gradient(180deg, #dfca9e 0%, #ead8b2 28%, #f4e8ca 74%, #f9f0d8 100%);
+      border: 1px solid rgba(176, 138, 76, 0.48); border-radius: 12px;
       padding: 9px 8px; text-align: center;
+      box-shadow: inset 0 2px 4px rgba(132, 96, 44, 0.16), 0 1.5px 0 rgba(255, 252, 240, 0.78);
     }
-    .rk-stat-lbl { font-size: 11px; font-weight: 800; color: #8c6222; }
+    .rk-stat-lbl { font-size: 11px; font-weight: 800; color: #7a5422; }
     .rk-stat-val { font-size: 16px; font-weight: 900; color: #3d1f02; margin-top: 2px; }
     .rk-tarot-box {
-      background: #fffdf6; border: 1.8px solid #dfca91; border-radius: 13px;
+      background: linear-gradient(180deg, #dfca9e 0%, #ead8b2 28%, #f4e8ca 74%, #f9f0d8 100%);
+      border: 1px solid rgba(176, 138, 76, 0.48); border-radius: 13px;
       padding: 10px 12px; margin-bottom: 10px; position: relative; z-index: 2;
+      box-shadow: inset 0 2px 4px rgba(132, 96, 44, 0.16), 0 1.5px 0 rgba(255, 252, 240, 0.78);
     }
     .rk-tarot-list { display: flex; gap: 10px; flex-wrap: wrap; margin-top: 8px; }
     .rk-tarot-card {
       display: flex; align-items: center; gap: 8px;
-      background: #fff; border: 1.5px solid #d8bc78; border-radius: 10px;
+      background: #fffdf6; border: 1.2px solid #cfa556; border-radius: 10px;
       padding: 6px 10px; font-size: 12.5px; font-weight: 800;
     }
     .rk-tarot-card img { width: 32px; height: 44px; object-fit: contain; border-radius: 4px; }
 
+    /* Nút Candy / Gel Pill 3D đồng bộ toàn game */
     .rk-btn {
-      border: 2px solid #0f538c;
-      background: linear-gradient(180deg, #43b8ff 0%, #1c85d6 60%, #146bb3 100%);
-      color: #fff; font-family: inherit; font-size: 13.5px; font-weight: 800;
-      padding: 8px 16px; border-radius: 12px; cursor: pointer;
-      display: inline-flex; align-items: center; gap: 6px;
-      box-shadow: 0 3px 0 #0b4170;
+      position: relative; overflow: hidden; border: none;
+      background:
+        radial-gradient(ellipse 14px 6px at 14px 7px, rgba(255,255,255,0.72) 0%, rgba(255,255,255,0) 75%),
+        radial-gradient(ellipse 14px 6px at calc(100% - 14px) 7px, rgba(255,255,255,0.72) 0%, rgba(255,255,255,0) 75%),
+        linear-gradient(180deg, #63dbff 0%, #1da1f2 52%, #0a68c7 100%);
+      color: #f4f8fc; font-family: inherit; font-size: 13.5px; font-weight: 900;
+      padding: 8px 18px; border-radius: 999px; cursor: pointer;
+      display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+      paint-order: stroke fill; -webkit-text-stroke: 2.4px #343b42;
+      text-shadow: 0 1.5px 2px rgba(0, 0, 0, 0.28);
+      box-shadow: 0 4px 10px rgba(10, 80, 165, 0.32), inset 0 -3px 5px rgba(5, 65, 145, 0.45), inset 0 1.5px 2px rgba(255,255,255,0.78);
+      transition: transform 0.12s ease, filter 0.12s ease;
     }
+    .rk-btn::after {
+      content: ""; position: absolute; top: 2px; left: 10px; right: 10px; height: 44%;
+      border-radius: 999px;
+      background: linear-gradient(180deg, rgba(255,255,255,0.54) 0%, rgba(255,255,255,0.05) 100%);
+      pointer-events: none;
+    }
+    .rk-btn:hover:not(:disabled) { filter: brightness(1.07); transform: translateY(-1px) scale(1.02); }
     .rk-btn:disabled { opacity: 0.55; cursor: not-allowed; }
     .rk-btn-gold {
-      border-color: #8a5208; background: linear-gradient(180deg, #ffd65c, #d9820b);
-      color: #4a2000; box-shadow: 0 3px 0 #7a4706;
+      background:
+        radial-gradient(ellipse 14px 6px at 14px 7px, rgba(255,255,255,0.78) 0%, rgba(255,255,255,0) 75%),
+        radial-gradient(ellipse 14px 6px at calc(100% - 14px) 7px, rgba(255,255,255,0.78) 0%, rgba(255,255,255,0) 75%),
+        linear-gradient(180deg, #ffe047 0%, #ff9d00 52%, #e66a00 100%);
+      box-shadow: 0 4px 10px rgba(140, 62, 0, 0.34), inset 0 -3px 5px rgba(180, 70, 0, 0.42), inset 0 1.5px 2px rgba(255,255,255,0.8);
     }
     .rk-btn-green {
-      border-color: #176635; background: linear-gradient(180deg, #52d681, #1d8744);
-      color: #fff; box-shadow: 0 3px 0 #13542b;
+      background:
+        radial-gradient(ellipse 14px 6px at 14px 7px, rgba(255,255,255,0.78) 0%, rgba(255,255,255,0) 75%),
+        radial-gradient(ellipse 14px 6px at calc(100% - 14px) 7px, rgba(255,255,255,0.78) 0%, rgba(255,255,255,0) 75%),
+        linear-gradient(180deg, #9cf03c 0%, #58c718 52%, #279407 100%);
+      box-shadow: 0 4px 10px rgba(25, 110, 0, 0.32), inset 0 -3px 5px rgba(20, 110, 0, 0.45), inset 0 1.5px 2px rgba(255,255,255,0.8);
     }
     .rk-btn-pink {
-      border-color: #9d174d; background: linear-gradient(180deg, #f472b6, #db2777);
-      color: #fff; box-shadow: 0 3px 0 #831843;
+      background:
+        radial-gradient(ellipse 14px 6px at 14px 7px, rgba(255,255,255,0.75) 0%, rgba(255,255,255,0) 75%),
+        radial-gradient(ellipse 14px 6px at calc(100% - 14px) 7px, rgba(255,255,255,0.75) 0%, rgba(255,255,255,0) 75%),
+        linear-gradient(180deg, #ff7a6b 0%, #e53935 52%, #b71c1c 100%);
+      box-shadow: 0 4px 10px rgba(145, 20, 20, 0.34), inset 0 -3px 5px rgba(130, 15, 15, 0.48), inset 0 1.5px 2px rgba(255,255,255,0.78);
     }
   `;
   document.head.appendChild(st);
@@ -273,7 +321,7 @@ export function openRankingTop20Modal({ scene, tab = "season", ranking = [], me 
               <div class="rk-score-col">
                 <div class="rk-primary" style="color:${meta.accent}">${esc(r.primary_label)}</div>
                 <button class="rk-kudos-btn" data-uid="${r.user_id}" ${isSelf ? "disabled" : ""} title="${isSelf ? "Không thể tự thả tim" : "Thả tim vinh danh (1 lần/ngày)"}">
-                  ❤️ <span class="rk-kudos-num">${Number(r.kudos_count || 0)}</span>
+                  <span class="rk-kudos-num">${Number(r.kudos_count || 0)}</span>
                 </button>
               </div>
             </div>
@@ -282,12 +330,12 @@ export function openRankingTop20Modal({ scene, tab = "season", ranking = [], me 
       </div>
 
       <div class="rk-footer">
-        <span>${me ? `Hạng của bạn: <b>#${me.rank}</b> • ${esc(me.primary_label)}${me.goal_hint ? ` • 🎯 ${esc(me.goal_hint)}` : ""}` : "Chưa có thứ hạng cá nhân"}</span>
+        <span>${me ? `Hạng của bạn: <b>#${me.rank}</b> • ${esc(me.primary_label)}${me.goal_hint ? ` • ${esc(me.goal_hint)}` : ""}` : "Chưa có thứ hạng cá nhân"}</span>
         <span id="rkToast" style="font-size:12px;color:#15803d;"></span>
       </div>
     </div>
   `;
-  document.body.appendChild(overlay);
+  mountRankingOverlay(overlay);
   const cleanup = lockPhaserInput(scene, overlay);
 
   overlay.querySelector("#rkCloseBtn").addEventListener("click", cleanup);
@@ -322,7 +370,7 @@ export function openRankingTop20Modal({ scene, tab = "season", ranking = [], me 
         if (j?.success) {
           btn.querySelector(".rk-kudos-num").textContent = j.kudos_count;
           toastEl.style.color = "#15803d";
-          toastEl.textContent = "❤️ Đã thả tim vinh danh thành công!";
+          toastEl.textContent = "Đã thả tim vinh danh thành công!";
           if (onKudosUpdated) onKudosUpdated(toId, j.kudos_count);
         } else {
           toastEl.style.color = "#b45309";
@@ -350,14 +398,14 @@ export async function openPlayerProfileModal({ scene, userId, myUserId = null, o
   overlay.className = "rk-overlay";
   overlay.innerHTML = `
     <div class="rk-panel compact" role="dialog" aria-modal="true" aria-label="Hồ sơ người chơi">
-      <div class="rk-header-pill">🪪 HỒ SƠ CAO THỦ</div>
+      <div class="rk-header-pill">HỒ SƠ CAO THỦ</div>
       <button class="rk-close-btn" id="rkProfCloseBtn" title="Đóng">
         <img src="assets/ui/shared/close.png" alt="Đóng" />
       </button>
       <div id="rkProfBody" style="position:relative;z-index:2;padding:24px;text-align:center;font-weight:800;">Đang tải hồ sơ người chơi...</div>
     </div>
   `;
-  document.body.appendChild(overlay);
+  mountRankingOverlay(overlay);
   const cleanup = lockPhaserInput(scene, overlay);
 
   overlay.querySelector("#rkProfCloseBtn").addEventListener("click", cleanup);
@@ -377,10 +425,10 @@ export async function openPlayerProfileModal({ scene, userId, myUserId = null, o
     const avId = Math.max(1, Math.min(50, Number(p.active_avatar_id || 1)));
     const isSelf = p.friend_status === "self" || (myUserId && Number(p.user_id) === Number(myUserId));
     const friendBtnLabel =
-      p.friend_status === "friends" ? "✓ Đã là bạn bè"
-      : p.friend_status === "pending_out" ? "⏳ Đã gửi lời mời"
-      : p.friend_status === "pending_in" ? "🤝 Chấp nhận kết bạn"
-      : "🤝 Kết bạn";
+      p.friend_status === "friends" ? "Đã là bạn bè"
+      : p.friend_status === "pending_out" ? "Đã gửi lời mời"
+      : p.friend_status === "pending_in" ? "Chấp nhận kết bạn"
+      : "Kết bạn";
 
     body.style.padding = "0";
     body.style.textAlign = "left";
@@ -417,7 +465,7 @@ export async function openPlayerProfileModal({ scene, userId, myUserId = null, o
         <div class="rk-stat-card">
           <div class="rk-stat-lbl">CHUỖI THẮNG</div>
           <div class="rk-stat-val" style="color:#dc2626">${p.max_streak}</div>
-          <div style="font-size:10.5px;color:#78501c">❤️ ${p.kudos_count} lượt thích</div>
+          <div style="font-size:10.5px;color:#78501c">${p.kudos_count} lượt thích</div>
         </div>
       </div>
 
@@ -441,7 +489,7 @@ export async function openPlayerProfileModal({ scene, userId, myUserId = null, o
         <div style="display:flex;gap:8px;">
           ${!isSelf ? `
             <button class="rk-btn" id="rkAddFriendBtn" ${(p.friend_status === "friends" || p.friend_status === "pending_out") ? "disabled" : ""}>${friendBtnLabel}</button>
-            <button class="rk-btn rk-btn-pink" id="rkProfKudosBtn">❤️ Thả Tim (<span id="rkProfKudosNum">${Number(p.kudos_count || 0)}</span>)</button>
+            <button class="rk-btn rk-btn-pink" id="rkProfKudosBtn">Thả Tim (<span id="rkProfKudosNum">${Number(p.kudos_count || 0)}</span>)</button>
           ` : `<span style="font-size:12.5px;font-weight:800;color:#1d4ed8;">Đây là hồ sơ của chính bạn!</span>`}
         </div>
       </div>
@@ -457,7 +505,7 @@ export async function openPlayerProfileModal({ scene, userId, myUserId = null, o
         body: JSON.stringify({ to_user_id: p.user_id }),
       }).then(x => x.json()).catch(() => null);
       if (r?.success) {
-        btn.textContent = r.friend_status === "friends" ? "✓ Đã là bạn bè" : "⏳ Đã gửi lời mời";
+        btn.textContent = r.friend_status === "friends" ? "Đã là bạn bè" : "Đã gửi lời mời";
         fb.style.color = "#15803d";
         fb.textContent = r.message || "Đã gửi lời mời kết bạn!";
       } else {
@@ -478,7 +526,7 @@ export async function openPlayerProfileModal({ scene, userId, myUserId = null, o
       if (r?.success) {
         body.querySelector("#rkProfKudosNum").textContent = r.kudos_count;
         fb.style.color = "#15803d";
-        fb.textContent = "❤️ Đã thả tim vinh danh thành công!";
+        fb.textContent = "Đã thả tim vinh danh thành công!";
         if (onKudosUpdated) onKudosUpdated(p.user_id, r.kudos_count);
       } else {
         fb.style.color = "#b45309";
@@ -503,14 +551,14 @@ export async function openRankRewardsModal({ scene, onRewardClaimed = null } = {
   overlay.className = "rk-overlay";
   overlay.innerHTML = `
     <div class="rk-panel compact" role="dialog" aria-modal="true" aria-label="Quà Mốc Rank">
-      <div class="rk-header-pill">🎁 QUÀ MỐC RANK MÙA GIẢI</div>
+      <div class="rk-header-pill">QUÀ MỐC RANK MÙA GIẢI</div>
       <button class="rk-close-btn" id="rkRewCloseBtn" title="Đóng">
         <img src="assets/ui/shared/close.png" alt="Đóng" />
       </button>
       <div id="rkRewBody" style="position:relative;z-index:2;padding:20px;text-align:center;font-weight:800;">Đang tải mốc thưởng Rank...</div>
     </div>
   `;
-  document.body.appendChild(overlay);
+  mountRankingOverlay(overlay);
   const cleanup = lockPhaserInput(scene, overlay);
 
   overlay.querySelector("#rkRewCloseBtn").addEventListener("click", cleanup);
@@ -550,10 +598,10 @@ export async function openRankRewardsModal({ scene, onRewardClaimed = null } = {
                 +${m.reward_ecoin.toLocaleString("vi-VN")}
               </div>
               ${m.claimed
-                ? `<button class="rk-btn" disabled style="background:#cbd5e1;border-color:#94a3b8;color:#475569;box-shadow:none;">✓ Đã nhận</button>`
+                ? `<button class="rk-btn" disabled style="background:linear-gradient(180deg,#d8e0e8,#94a3b8,#64748b);box-shadow:0 3px 6px rgba(50,62,80,0.22),inset 0 -2px 4px rgba(50,62,80,0.35),inset 0 1px 1.5px rgba(255,255,255,0.65);">Đã nhận</button>`
                 : m.can_claim
-                  ? `<button class="rk-btn rk-btn-green rk-claim-btn" data-key="${esc(m.key)}">🎁 Nhận ngay</button>`
-                  : `<button class="rk-btn" disabled style="background:#e2e8f0;border-color:#cbd5e1;color:#64748b;box-shadow:none;">🔒 Chưa đạt</button>`}
+                  ? `<button class="rk-btn rk-btn-green rk-claim-btn" data-key="${esc(m.key)}">Nhận ngay</button>`
+                  : `<button class="rk-btn" disabled style="background:linear-gradient(180deg,#d8e0e8,#94a3b8,#64748b);box-shadow:0 3px 6px rgba(50,62,80,0.22),inset 0 -2px 4px rgba(50,62,80,0.35),inset 0 1px 1.5px rgba(255,255,255,0.65);">Chưa đạt</button>`}
             </div>
           </div>
         `).join("")}
@@ -585,7 +633,7 @@ export async function openRankRewardsModal({ scene, onRewardClaimed = null } = {
         } else {
           if (fb) { fb.style.color = "#b91c1c"; fb.textContent = r?.message || "Không thể nhận quà"; }
           btn.disabled = false;
-          btn.textContent = "🎁 Nhận ngay";
+          btn.textContent = "Nhận ngay";
         }
       });
     });

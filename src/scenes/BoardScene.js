@@ -14,6 +14,7 @@ import { extractEmojiId, showCharacterEmojiBubble } from "../utils/emojiBubble.j
 import { renderAvatarBadge } from "../utils/avatarBadge.js";
 import { drawCreamModalPanel } from "../utils/creamPanel.js";
 import { createCandyPillButton } from "../utils/candyButton.js";
+import { getGrayscaleTexture } from "../utils/settingsBar.js";
 import { mountBoardDemoSandbox } from "../utils/boardDemoSandbox.js";
 import { createMatchChatBar } from "../utils/matchChatBar.js";
 import { showMatchResultOverlay, closeMatchResultOverlay } from "../utils/matchResultOverlay.js";
@@ -1280,9 +1281,10 @@ _closeTarotModal() { this.tarotModal?.close(); }
 
       // ================== STEAL CASH (Nhận Trợ Giúp) ==================
       if (data.type === "steal_cash_percent_pending" || data.type === "steal_cash_percent_done") {
+        const victim = data.target_name ? `của ${data.target_name}` : "đối thủ";
         this._showSkillPanel({
           title: "NHẬN TRỢ GIÚP",
-          text: `${data.name} lấy ${data.percent}% tiền mặt đối thủ! (+${this._formatMoney(data.total)})`,
+          text: `${data.name} lấy ${data.percent}% vàng ${victim}! (+${this._formatMoney(data.total)})`,
           icon: "orb_orange"
         });
         return;
@@ -7094,30 +7096,12 @@ this.input.keyboard.on("keydown-Y", () => {
         .setDepth(D + 1)
         .setInteractive({ useHandCursor: true }));
 
-      const badgeG = push(this.add.graphics().setDepth(D + 2));
-      const badgeTxt = push(this.add.text(ix + 13, iy + 13, "×", {
-        fontFamily: "Signika", fontSize: "13px", color: "#ffffff", fontStyle: "bold"
-      }).setOrigin(0.5).setDepth(D + 3).setVisible(false));
-
       const drawState = () => {
         const active = isMusicBtn ? isMusicEnabled() : isSoundEnabled();
-        badgeG.clear();
-        if (active) {
-          img.clearTint();
-          img.setAlpha(1);
-          badgeTxt.setVisible(false);
-        } else {
-          img.setTint(0x7c8aa0);
-          img.setAlpha(0.55);
-          const bx = ix + 13, by = iy + 13, br = 8;
-          badgeG.fillStyle(0x000000, 0.35);
-          badgeG.fillCircle(bx + 1, by + 1.5, br);
-          badgeG.fillStyle(0xef4444, 1);
-          badgeG.fillCircle(bx, by, br);
-          badgeG.lineStyle(1.6, 0xffffff, 0.95);
-          badgeG.strokeCircle(bx, by, br);
-          badgeTxt.setPosition(bx, by - 0.5).setVisible(true);
-        }
+        const texKey = active ? key : getGrayscaleTexture(this, key);
+        img.setTexture(texKey).setDisplaySize(ICON_SIZE, ICON_SIZE);
+        img.clearTint();
+        img.setAlpha(1);
       };
       drawState();
 

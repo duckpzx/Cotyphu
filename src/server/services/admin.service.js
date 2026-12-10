@@ -3,7 +3,7 @@ import path from "path";
 import { fileURLToPath } from "url";
 import jwt from "jsonwebtoken";
 import adminRepo from "../repositories/admin.repo.js";
-import userRepo from "../repositories/user.repo.js";
+import userService from "./user.service.js";
 import assetUploadService from "./assetUpload.service.js";
 import weatherConfigService from "./weatherConfig.service.js";
 
@@ -67,15 +67,15 @@ export function createAdminService({ io, gameStates, onlineUserSockets, clearRoo
       if (!username || !password) {
         return { success: false, message: "Vui lòng nhập đầy đủ tài khoản và mật khẩu" };
       }
-      const result = await userRepo.login(username, password);
-      if (!result?.user) {
-        return { success: false, message: "Sai tài khoản hoặc mật khẩu" };
+      const auth = await userService.authenticate(username, password);
+      if (!auth.success) {
+        return auth;
       }
-      const user = result.user;
+      const user = auth.user;
       if (user.role !== "admin") {
         return { success: false, message: "Tài khoản này không có quyền quản trị viên (role != admin)" };
       }
-      if (Number(user.is_banned) === 1 && (!user.banned_until || new Date(user.banned_until).getTime() > Date.now())) {
+      if (userService.isAccountBanned(user)) {
         return { success: false, message: "Tài khoản quản trị đã bị khóa" };
       }
 

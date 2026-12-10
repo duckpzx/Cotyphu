@@ -195,6 +195,7 @@ const adminRepo = {
     const [[countRow]] = await db.query(`SELECT COUNT(*) AS total FROM users ${whereSql}`, params);
     const [rows] = await db.query(
       `SELECT id, username, name, email, ecoin, role,
+              COALESCE(total_topup_vnd, 0) AS total_topup_vnd, vip_tier,
               is_banned, ban_reason, banned_until, muted_until, mute_reason
        FROM users
        ${whereSql}

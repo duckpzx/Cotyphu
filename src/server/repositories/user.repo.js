@@ -88,17 +88,6 @@ const userRepo = {
     };
   },
 
-  async login(username, password) {
-    const [users] = await db.query(
-      "SELECT * FROM users WHERE username=? AND password=?",
-      [username, password]
-    );
-
-    const user = users[0];
-    if (!user) return null;
-    return await this.buildLoginPayload(user);
-  },
-
   async findById(user_id) {
     const [rows] = await db.query(
       "SELECT * FROM users WHERE id = ?",

@@ -3,9 +3,13 @@ import { SERVER_URL } from "../config.js";
 import { setupClickSound, playTabSound, playOutSound, playUseSound } from "../utils/clickSound.js";
 import { createLoadingOverlay } from "../utils/loadingOverlay.js";
 import { loadCharSkills, findCharSkill, renderCharSkillBox, measureCharSkillBox, drawRecessedInfoTray } from "../utils/charSkillCard.js";
-import { getItemRarityTier, ensureRarityCardTexture } from "../utils/rarityCard.js";
+import { getItemRarityTier, ensureRarityCardTexture, preloadRarityBadges, createRarityBadgeImage } from "../utils/rarityCard.js";
 import { createCandyPillButton } from "../utils/candyButton.js";
-import { drawCreamBoxPanel, applyFolderTabStyle } from "../utils/creamPanel.js";
+import { drawCreamBoxPanel, applyFolderTabStyle, drawCandyStripedFrame } from "../utils/creamPanel.js";
+import { createCardSelectionGlow } from "../utils/selectionGlow.js";
+import { createGlassCornerRibbon } from "../utils/glassRibbon.js";
+import { getCharacterDisplayName, getCharacterSkinName } from "../shared/characterCatalog.js";
+import { createJellyBadge } from "../utils/jellyBadge.js";
 
 export default class BagScene extends Phaser.Scene {
     constructor() {
@@ -48,9 +52,10 @@ export default class BagScene extends Phaser.Scene {
         this.load.image("bag-bg",    "assets/ui/nen_chung.png");
         this.load.image("out",       "assets/ui/shared/return.png");
         this.load.image("card_item1","assets/ui/shared/item_card2.png");
-        this.load.image("use_badge",  "assets/ui/shared/use.png");
-        this.load.image("own_badge",  "assets/ui/shared/own.png");
+        this.load.image("use_badge",  "assets/ui/shared/use.png?v=2");
+        this.load.image("own_badge",  "assets/ui/shared/own.png?v=2");
         this.load.image("default_bg", "assets/ui/bg/0-ngocphumedia_0.png");
+        preloadRarityBadges(this);
     }
 
     async create() {
@@ -335,56 +340,42 @@ export default class BagScene extends Phaser.Scene {
         const push = o => { this._previewObjs.push(o); return o; };
 
         const top     = PANEL_Y || (panelY - PANEL_H / 2);
-        const PAD     = 22;
+        const PAD     = 16;
 
-        // ── Khung preview — viền gradient trắng-xanh dương nhẹ ───────
+        // ── Khung preview — căn thẳng hàng tuyệt đối với khay thông tin & viền sọc trắng-xanh 3D ──
         const PREVIEW_W = LEFT_W - PAD * 2;
         const PREVIEW_H = Math.round(PANEL_H * 0.52);
-        const PREVIEW_X = leftCX - PREVIEW_W / 2;
-        const PREVIEW_Y = top + PAD;
+        const PREVIEW_X = Math.round(leftCX - PREVIEW_W / 2);
+        const PREVIEW_Y = Math.round(top + PAD);
         const r = 16;
+        const bw = 5.2;
+        const innerPad = Math.floor(bw - 0.5);
+        const innerR = Math.max(7, Math.round(r - bw * 0.72));
 
-        const prevG = push(this.add.graphics().setDepth(4));
-
-        // Lớp bóng mờ ngoài cùng (shadow)
-        prevG.fillRoundedRect(PREVIEW_X + 4, PREVIEW_Y + 6, PREVIEW_W, PREVIEW_H, r + 2);
-
-        // Viền ngoài gradient trắng → xanh dương nhẹ (dày 7px)
-        const borderThick = 1.5;
-        const bx = PREVIEW_X - borderThick, by = PREVIEW_Y - borderThick;
-        const bw = PREVIEW_W + borderThick * 2, bh = PREVIEW_H + borderThick * 2;
-        const br = r + borderThick;
-        // Top-left trắng, top-right xanh nhạt, bottom-left xanh nhạt, bottom-right xanh dương
-        prevG.fillGradientStyle(0xffffff, 0xebfcff, 0xffffff, 0xebfcff, 1);
-        prevG.fillRoundedRect(bx, by, bw, bh, br);
-
-        // Viền giữa mỏng (separator) xanh dương trong suốt
-        prevG.lineStyle(1.5, 0xebfcff, 0.55);
-        prevG.strokeRoundedRect(bx + 2, by + 2, bw - 4, bh - 4, br - 1);
-
-        // Nền mặc định từ ảnh
+        // Nền mặc định bên trong khung sân khấu
         if (this.textures.exists("default_bg")) {
             const defBg = push(this.add.image(leftCX, PREVIEW_Y + PREVIEW_H / 2, "default_bg").setDepth(4));
-            defBg.setScale(Math.max(PREVIEW_W / defBg.width, PREVIEW_H / defBg.height));
+            defBg.setScale(Math.max((PREVIEW_W - innerPad * 2) / defBg.width, (PREVIEW_H - innerPad * 2) / defBg.height));
             const maskDef = push(this.make.graphics());
-            maskDef.fillRoundedRect(PREVIEW_X, PREVIEW_Y, PREVIEW_W, PREVIEW_H, r);
+            maskDef.fillRoundedRect(PREVIEW_X + innerPad, PREVIEW_Y + innerPad, PREVIEW_W - innerPad * 2, PREVIEW_H - innerPad * 2, innerR);
             defBg.setMask(maskDef.createGeometryMask());
         } else {
+            const prevG = push(this.add.graphics().setDepth(4));
             prevG.fillGradientStyle(0x1a9fd4, 0x1a9fd4, 0x0a5e96, 0x0a5e96, 1);
-            prevG.fillRoundedRect(PREVIEW_X, PREVIEW_Y, PREVIEW_W, PREVIEW_H, r);
+            prevG.fillRoundedRect(PREVIEW_X + innerPad, PREVIEW_Y + innerPad, PREVIEW_W - innerPad * 2, PREVIEW_H - innerPad * 2, innerR);
         }
 
-        // Gloss tam giác góc trên phải
-        prevG.fillStyle(0xffffff, 0.28);
-        prevG.fillTriangle(
-            PREVIEW_X + PREVIEW_W * 0.45, PREVIEW_Y,
-            PREVIEW_X + PREVIEW_W,        PREVIEW_Y,
-            PREVIEW_X + PREVIEW_W,        PREVIEW_Y + PREVIEW_H * 0.55
-        );
-
-        // Viền trong trắng mỏng
-        prevG.lineStyle(1.5, 0xffffff, 0.55);
-        prevG.strokeRoundedRect(PREVIEW_X + 2, PREVIEW_Y + 2, PREVIEW_W - 4, PREVIEW_H - 4, r - 2);
+        // Khung viền sọc chéo trắng–xanh 3D dạng ống bóng (đè lên mép sân khấu + đổ bóng lõm vào trong)
+        drawCandyStripedFrame(this, {
+            left: PREVIEW_X,
+            top: PREVIEW_Y,
+            width: PREVIEW_W,
+            height: PREVIEW_H,
+            radius: r,
+            borderWidth: bw,
+            depth: 9,
+            push,
+        });
 
         // ── Luôn hiển thị phông nền đang dùng (hoặc đang chọn) ──────
         const activeBgId = Number(this.playerData?.user?.active_bg_id || this.playerData?.active_bg_id);
@@ -396,12 +387,12 @@ export default class BagScene extends Phaser.Scene {
         const bgKey = `bg_${previewBgId}`;
         if (previewBgId && this.textures.exists(bgKey)) {
             const bgSprite = push(this.add.sprite(leftCX, PREVIEW_Y + PREVIEW_H / 2, bgKey));
-            const wRatio = (PREVIEW_W - 6) / bgSprite.width;
-            const hRatio = (PREVIEW_H - 6) / bgSprite.height;
+            const wRatio = (PREVIEW_W - innerPad * 2) / bgSprite.width;
+            const hRatio = (PREVIEW_H - innerPad * 2) / bgSprite.height;
             bgSprite.setScale(Math.max(wRatio, hRatio)).setDepth(5);
 
             const maskShape = push(this.make.graphics());
-            maskShape.fillRoundedRect(PREVIEW_X + 3, PREVIEW_Y + 3, PREVIEW_W - 6, PREVIEW_H - 6, 12);
+            maskShape.fillRoundedRect(PREVIEW_X + innerPad, PREVIEW_Y + innerPad, PREVIEW_W - innerPad * 2, PREVIEW_H - innerPad * 2, innerR);
             bgSprite.setMask(maskShape.createGeometryMask());
         }
 
@@ -409,10 +400,10 @@ export default class BagScene extends Phaser.Scene {
         const currentChar = this.getCurrentCharacter();
         if (currentChar) {
             const charName = currentChar.name;
-            // Tab "skin": dùng skin đang preview; tab "character": luôn skin 1
+            // Dùng đúng trang phục đang trang bị của nhân vật ở cả tab Nhân vật & tab Trang phục
             const skinNum  = (this.activeTab === "skin")
                 ? (this.selectedSkinNum || currentChar.active_skin_number || 1)
-                : 1;
+                : (currentChar.active_skin_number || this.selectedSkinNum || 1);
             const animKey  = `bag_${charName}_${skinNum}_idle`;
             const frame0   = `bag_${charName}_${skinNum}_idle_000`;
 
@@ -532,88 +523,127 @@ export default class BagScene extends Phaser.Scene {
         const trayY    = infoY - 2;
         const trayH    = Math.max(80, infoBot - trayY);
         const trayW    = LEFT_W - 32;
-        const innerW   = trayW - 24;
+        const innerW   = trayW - 12;
 
-        // Khay lõm 3D tự dãn chạm sát mép dưới đường chỉ khâu
-        drawRecessedInfoTray(this, push, leftCX, trayY, trayW, trayH, 13);
+        // Mẫu 4 tối giản: đặt nội dung trực tiếp lên nền giấy kem (không lồng khay lõm)
 
         if (this.activeTab === "background") {
             const currentBg = this.myBackgrounds.find(b => Number(b.background_id || b.id) === Number(this.selectedBgId));
             const isCurrentActive = currentBg && Number(currentBg.background_id || currentBg.id) === activeBgId;
             const displayName = currentBg?.name || `Phông nền ${this.selectedBgId || ""}`;
 
-            const blockH   = 56;
-            const blockTop = trayY + (trayH - blockH) / 2;
+            const blockH   = 76;
+            const blockTop = Math.round(trayY + (trayH - blockH) / 2);
 
-            push(this.add.text(leftCX, blockTop, displayName, {
-                fontFamily: "Signika", fontSize: "20px", color: "#5c3300", fontStyle: "bold",
-                stroke: "#f5dfa0", strokeThickness: 2,
-            }).setOrigin(0.5, 0).setDepth(5));
+            const bgTitleBadge = createJellyBadge(this, {
+                text: displayName,
+                palette: "amber",
+                height: 30,
+                fontSize: 14,
+                radius: 10,
+                padX: 16,
+                maxWidth: innerW - 8,
+                x: leftCX,
+                y: blockTop + 16,
+                originX: 0.5,
+                originY: 0.5,
+                depth: 6,
+            });
+            push(bgTitleBadge.img);
 
             const dg = push(this.add.graphics().setDepth(5));
-            dg.lineStyle(1.5, 0xa67f3d, 0.55);
-            dg.lineBetween(leftCX - innerW / 2 + 12, blockTop + 34, leftCX + innerW / 2 - 12, blockTop + 34);
+            dg.lineStyle(1.2, 0xa67f3d, 0.42);
+            dg.lineBetween(leftCX - innerW / 2 + 12, blockTop + 40, leftCX + innerW / 2 - 12, blockTop + 40);
 
-            push(this.add.text(leftCX, blockTop + 42, isCurrentActive ? "✦ Đang sử dụng" : "✦ Đã sở hữu", {
-                fontFamily: "Signika", fontSize: "13px", fontStyle: "bold",
-                color: isCurrentActive ? "#1c5c2d" : "#6b4412",
-            }).setOrigin(0.5, 0).setDepth(5));
+            const bgStateBadge = createJellyBadge(this, {
+                text: isCurrentActive ? "Đang sử dụng" : "Đã sở hữu",
+                palette: isCurrentActive ? "blue" : "green",
+                height: 26,
+                fontSize: 12.5,
+                radius: 8.5,
+                padX: 14,
+                x: leftCX,
+                y: blockTop + 62,
+                originX: 0.5,
+                originY: 0.5,
+                depth: 6,
+            });
+            push(bgStateBadge.img);
 
         } else {
-            const displayName = currentChar?.name || "Chưa chọn";
+            const displayName = currentChar ? getCharacterDisplayName(currentChar.name) : "Chưa chọn";
             const desc = currentChar?.description || currentChar?.desc || null;
             const skill = findCharSkill(this._charSkills, currentChar?.character_id || currentChar?.id, currentChar?.name);
             const isCurrentActive = currentChar && Number(currentChar.is_active_character) === 1;
             const hasBtn = !isCurrentActive;
 
-            // Đo tổng chiều cao nội dung để căn giữa dọc (justify-content: center; gap: 8px)
-            const gap = 8;
-            const nameH = 22;
-            const divH = 1;
-            const pillH = 22;
-            const skillH = skill ? measureCharSkillBox(this, innerW, skill) : (desc ? 38 : 0);
-            const btnH = hasBtn ? 38 : 0;
-
-            let totalH = nameH + gap + divH + gap + pillH;
-            if (skillH > 0) totalH += gap + skillH;
-            if (hasBtn) totalH += gap + btnH;
-
-            let cy = Math.max(trayY + 10, trayY + (trayH - totalH) / 2);
-
-            push(this.add.text(leftCX, cy, displayName, {
-                fontFamily: "Signika", fontSize: "19px", color: "#5a3708", fontStyle: "bold",
-            }).setOrigin(0.5, 0).setDepth(5));
-            cy += nameH + gap;
-
-            const dg = push(this.add.graphics().setDepth(5));
-            dg.lineStyle(1.2, 0x8b5e1a, 0.45);
-            dg.lineBetween(leftCX - innerW / 2 + 12, cy, leftCX + innerW / 2 - 12, cy);
-            cy += divH + gap;
-
             const activeSkinNum = this.selectedSkinNum || currentChar?.active_skin_number || 1;
-            const skinLabelMap  = { 1: "Sơ cấp", 2: "Trung cấp", 3: "Cao cấp" };
+            const skinBadgeText = getCharacterSkinName(currentChar?.name, activeSkinNum);
 
-            // Thanh chỉ số/mô tả con dạng rãnh viên thuốc lõm
-            const skinTxt = push(this.add.text(leftCX, cy + pillH / 2, `✦  Trang phục: ${skinLabelMap[activeSkinNum] || `Skin ${activeSkinNum}`}`, {
-                fontFamily: "Signika", fontSize: "12.5px", color: "#52320c", fontStyle: "bold",
-            }).setOrigin(0.5, 0.5).setDepth(6));
-            const pillW = Math.min(innerW, Math.max(150, skinTxt.width + 26));
-            const pillX = leftCX - pillW / 2;
-            const pillY = cy;
-            const pillG = push(this.add.graphics().setDepth(5));
-            pillG.fillStyle(0xffffff, 0.45);
-            pillG.fillRoundedRect(pillX, pillY + 1, pillW, pillH, pillH / 2);
-            pillG.fillStyle(0xd4b06a, 1);
-            pillG.fillRoundedRect(pillX, pillY, pillW, pillH, pillH / 2);
-            pillG.fillStyle(0x644114, 0.22);
-            pillG.fillRoundedRect(pillX + 2, pillY + 1, pillW - 4, 4, pillH / 2);
-            pillG.lineStyle(1, 0xa67f3d, 0.8);
-            pillG.strokeRoundedRect(pillX, pillY, pillW, pillH, pillH / 2);
-            cy += pillH;
+            // Mẫu 4: Tên trái + Nhãn phải, kỹ năng phẳng sắc nét đặt thẳng trên nền kem
+            const skillOpts = { flat: true, fontSize: 12, padX: 4, lineSpacing: 2.2 };
+            const headerH = 26;
+            const divH    = 1;
+            const skillH  = skill ? measureCharSkillBox(this, innerW, skill, skillOpts) : (desc ? 38 : 0);
+            const btnH    = hasBtn ? 38 : 0;
+            const gap     = hasBtn ? 10 : 12;
+
+            let totalH = headerH + 8 + divH;
+            if (skillH > 0) totalH += gap + skillH;
+            if (hasBtn)     totalH += gap + btnH;
+
+            let cy = Math.max(trayY + 8, Math.round(trayY + (trayH - totalH) / 2));
+
+            // 1) Hàng tiêu đề Mẫu A: Cả Tên nhân vật (3D Jelly hổ phách) + Nhãn Trang phục (3D Jelly theo bậc)
+            const rowCY = cy + headerH / 2;
+            const rowLeft = Math.round(leftCX - innerW / 2);
+            const rowRight = Math.round(leftCX + innerW / 2);
+            const skinPal = activeSkinNum === 3 ? "gold" : activeSkinNum === 2 ? "purple" : "green";
+
+            const maxRightW = Math.round(innerW * 0.48);
+            const skinBadge = createJellyBadge(this, {
+                text: skinBadgeText,
+                palette: skinPal,
+                height: 25,
+                fontSize: 11.5,
+                radius: 8.5,
+                padX: 10,
+                maxWidth: maxRightW,
+                x: rowRight,
+                y: rowCY,
+                originX: 1,
+                originY: 0.5,
+                depth: 6,
+            });
+            push(skinBadge.img);
+
+            const maxLeftW = Math.max(76, innerW - skinBadge.width - 4);
+            const nameBadge = createJellyBadge(this, {
+                text: displayName,
+                palette: "amber",
+                height: 26,
+                fontSize: 12,
+                radius: 9,
+                padX: 10,
+                maxWidth: maxLeftW,
+                x: rowLeft,
+                y: rowCY,
+                originX: 0,
+                originY: 0.5,
+                depth: 6,
+            });
+            push(nameBadge.img);
+            cy += headerH + 8;
+
+            // Đường phân cách mảnh dịu
+            const dg = push(this.add.graphics().setDepth(5));
+            dg.lineStyle(1, 0x9a783e, 0.36);
+            dg.lineBetween(leftCX - innerW / 2 + 8, cy, leftCX + innerW / 2 - 8, cy);
+            cy += divH;
 
             if (skill) {
                 cy += gap;
-                const boxH = renderCharSkillBox(this, push, leftCX, cy, innerW, skill, { inTray: true });
+                const boxH = renderCharSkillBox(this, push, leftCX, cy, innerW, skill, skillOpts);
                 cy += boxH;
             } else if (desc) {
                 cy += gap;
@@ -626,7 +656,7 @@ export default class BagScene extends Phaser.Scene {
 
             if (hasBtn) {
                 cy += gap;
-                const btnY = Math.min(infoBot - btnH / 2 - 8, cy + btnH / 2);
+                const btnY = Math.min(infoBot - btnH / 2 - 10, Math.round(cy + btnH / 2));
                 this._buildActionBtn(leftCX, btnY, 196, btnH,
                     "Trang Bị", 0xd4a030, 0x8a5e10,
                     async () => {
@@ -642,7 +672,6 @@ export default class BagScene extends Phaser.Scene {
                                     this.playerData.user.active_character_id = this.selectedCharId;
                                     setPlayerData(this, this.playerData);
                                 }
-                                this.showToast("Đã trang bị nhân vật!");
                                 this.buildLeftPanel();
                                 this.renderRightPanel();
                             } catch (e) {
@@ -668,11 +697,10 @@ export default class BagScene extends Phaser.Scene {
 
         const tabs   = ["NHÂN VẬT", "TRANG PHỤC", "PHÔNG NỀN"];
         const ids    = ["character", "skin", "background"];
-        const gap    = 7;
-        const tabW   = 166;
-        const tabH   = 48;
-        const totalTabsWidth = tabs.length * tabW + (tabs.length - 1) * gap;
-        const startX = rightCX - totalTabsWidth / 2;
+        const gap    = 6;
+        const tabW   = 162;
+        const tabH   = 46;
+        const startX = rightCX - RIGHT_W / 2 + 26;
         const tabY   = PANEL_Y - tabH;
 
         // Khởi tạo ảnh tab và text
@@ -760,13 +788,16 @@ export default class BagScene extends Phaser.Scene {
             items = this.myCharacters.map(c => {
                 // Tab nhân vật luôn dùng skin 1 để hiển thị
                 const isActive = Number(c.is_active_character) === 1;
+                const activeSkinNum = Number(c.active_skin_number || 1);
+                const activeKey = `bag_${c.name}_${activeSkinNum}_idle_000`;
+                const fallbackKey = `bag_${c.name}_1_idle_000`;
                 return {
                     id: c.character_id,
                     type: "character",
-                    imgKey: `bag_${c.name}_1_idle_000`,
-                    label: c.name || `Nhân vật ${c.character_id}`,
+                    imgKey: this.textures.exists(activeKey) ? activeKey : fallbackKey,
+                    label: getCharacterDisplayName(c.name) || `Nhân vật ${c.character_id}`,
                     isActive,
-                    skinNum: 1,
+                    skinNum: activeSkinNum,
                     charName: c.name
                 };
             });
@@ -779,21 +810,22 @@ export default class BagScene extends Phaser.Scene {
 
             if (this.mySkins.length > 0) {
                 // Luôn đảm bảo skin lv1 (default) có trong danh sách
+                const activeSkinNum = Number(currentChar?.active_skin_number || this.selectedSkinNum || 1);
                 const hasSkin1 = this.mySkins.some(s => Number(s.skin_number) === 1);
                 const skinList = hasSkin1 ? this.mySkins : [
-                    { skin_id: null, skin_number: 1, is_active: 0 },
+                    { skin_id: null, skin_number: 1, is_active: activeSkinNum === 1 ? 1 : 0 },
                     ...this.mySkins
                 ];
 
                 items = skinList.map(s => {
-                    const skinNum = s.skin_number || 1;
-                    const isActive = Number(s.is_active) === 1;
+                    const skinNum = Number(s.skin_number || 1);
+                    const isActive = skinNum === activeSkinNum;
                     const frameKey = `bag_${charName}_${skinNum}_idle_000`;
                     return {
                         id: s.skin_id || skinNum,
                         type: "skin",
                         imgKey: this.textures.exists(frameKey) ? frameKey : null,
-                        label: this._getSkinLabel(skinNum),
+                        label: this._getSkinLabel(skinNum, charName),
                         isActive,
                         skinNum,
                         skinId: s.skin_id,
@@ -810,7 +842,7 @@ export default class BagScene extends Phaser.Scene {
                         id: s,
                         type: "skin",
                         imgKey: hasTexture ? frameKey : null,
-                        label: this._getSkinLabel(s),
+                        label: this._getSkinLabel(s, charName),
                         isActive: s === (this.selectedSkinNum || 1),
                         skinNum: s,
                         skinId: null,
@@ -919,17 +951,15 @@ export default class BagScene extends Phaser.Scene {
 
         // ── Ảnh nền card theo cấp độ (S+ Vàng, S Tím, A Xanh dương, B Xanh lá) ──
         const rarityTier = getItemRarityTier(item);
-        const cardTexKey = ensureRarityCardTexture(this, rarityTier, w, h);
+        const cardTexKey = ensureRarityCardTexture(this, rarityTier, w, h, { drawBadge: false });
         const cardBg = this.add.image(w / 2, h / 2, cardTexKey)
             .setDisplaySize(w, h);
         if (isLocked) cardBg.setAlpha(0.55);
+        const rarityBadgeObj = createRarityBadgeImage(this, rarityTier, w, h);
+        if (rarityBadgeObj && isLocked) rarityBadgeObj.setAlpha(0.55);
 
-        // ── Hiệu ứng selected: làm tối card ─────────────────────
-        const selGlow = this.add.graphics();
-        if (isSelected) {
-            // selGlow.fillStyle(0x000000, 0.22);
-            // selGlow.fillRoundedRect(0, 0, w, h, 16);
-        }
+        // ── Hiệu ứng selected Mẫu 3: Viền kép trắng–xanh mờ + 2 sao lóe ──
+        const selGlowObjs = isSelected ? createCardSelectionGlow(this, { w, h, r: 18 }) : [];
 
         // ── Tên trên header cam ───────────────────────────────────
         const rawLabel = (item.label || "").replace(/_/g, " ");
@@ -946,13 +976,17 @@ export default class BagScene extends Phaser.Scene {
             align: "center",
         }).setOrigin(0.5);
 
-        // ── Badge "Đã dùng" — ribbon ảnh góc trên trái ──────────
+        // ── Badge "Đã dùng" / "Sở hữu" — ribbon kính mờ vẽ bằng Canvas 2D ôm khít mép góc trên trái ──
         let badgeObj = null;
-        if (isActive) {
-            const size = w * 0.6;
-            const ribbon = this.add.image(-3.5, -3.5, "use_badge")
-                .setOrigin(0, 0)
-                .setDisplaySize(size, size);
+        {
+            const size = Math.round(w * 0.56);
+            const ribbon = createGlassCornerRibbon(this, {
+                variant: isActive ? "used" : "owned",
+                size,
+                cornerRadius: 11,
+                x: 0,
+                y: 0,
+            });
             badgeObj = this.add.container(0, 0, [ribbon]);
         }
 
@@ -989,10 +1023,12 @@ export default class BagScene extends Phaser.Scene {
             ).setOrigin(0.5);
         }
 
-        const children = [cardBg, selGlow, nameTxt];
-        if (imgObj)    children.push(imgObj);
-        if (lockBadge) children.push(lockBadge);
-        if (badgeObj)  children.push(badgeObj);  // ribbon luôn trên cùng
+        const children = [cardBg, nameTxt];
+        if (imgObj)         children.push(imgObj);
+        if (rarityBadgeObj) children.push(rarityBadgeObj);
+        if (lockBadge)      children.push(lockBadge);
+        if (selGlowObjs.length) children.push(...selGlowObjs);
+        if (badgeObj)       children.push(badgeObj);  // ribbon luôn trên cùng
         container.add(children);
 
         // ── Interactive ───────────────────────────────────────────
@@ -1099,7 +1135,6 @@ export default class BagScene extends Phaser.Scene {
                             this.playerData.active_bg_id = item.id;
                             setPlayerData(this, this.playerData);
                         }
-                        this.showToast("✅ Đã trang bị phông nền!");
                         playUseSound(this);
                     } catch (e) { console.warn("Save background failed", e); }
                 }
@@ -1134,7 +1169,6 @@ export default class BagScene extends Phaser.Scene {
                         this.playerData.user.active_character_id = item.id;
                         setPlayerData(this, this.playerData);
                     }
-                    this.showToast("✅ Đã trang bị nhân vật!");
                     playUseSound(this);
                 } catch (e) { console.warn("Save character failed", e); }
             }
@@ -1176,7 +1210,6 @@ export default class BagScene extends Phaser.Scene {
                         if (ac) { ac.active_skin_number = item.skinNum; ac.active_skin_id = item.skinId; }
                         setPlayerData(this, this.playerData);
                     }
-                    this.showToast("✅ Đã đổi trang phục!");
                     playUseSound(this);
                 } catch (e) { console.warn("Save skin failed", e); }
             }
@@ -1326,8 +1359,7 @@ export default class BagScene extends Phaser.Scene {
         }
     }
 
-    _getSkinLabel(skinNum) {
-        const map = { 1: "Sơ cấp", 2: "Trung cấp", 3: "Cao cấp" };
-        return map[skinNum] || `Skin ${skinNum}`;
+    _getSkinLabel(skinNum, charName = "") {
+        return getCharacterSkinName(charName, skinNum);
     }
 }

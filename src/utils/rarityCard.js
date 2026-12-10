@@ -1,8 +1,32 @@
 /**
- * Rarity Card Generator (S+ Vàng, S Tím, A Xanh dương, B Xanh lá)
- * Vẽ thẻ vật phẩm bằng CanvasTexture 2x sắc nét có hiệu ứng gradient + vệt sáng chéo theo cấp độ giá tiền.
- * Không làm thay đổi nền kem vàng phía dưới của Cửa Hàng / Túi Đồ.
+ * Rarity Card Generator (8 bậc vật phẩm hàng trên: S+, S, A, B, C, D, E, F)
+ * Dùng trực tiếp ảnh huy hiệu cắt theo tọa độ X/Y từ assets/ui/shared/item.png (256x171).
+ * 2 huy hiệu hàng dưới (SS, VIP) được lưu sẵn tọa độ cho tính năng VIP sau này.
  */
+
+export const RARITY_BADGE_SHEET_KEY = "rarity_badge_sheet";
+export const RARITY_BADGE_SHEET_PATH = "assets/ui/shared/item.png";
+
+// Tọa độ X, Y, W, H đo chính xác từng huy hiệu trong assets/ui/shared/item.png (256x171)
+export const RARITY_BADGE_FRAMES = {
+  // 8 huy hiệu hàng trên dành cho đồ / nhân vật / trang phục / phông nền / avatar
+  "S+": { x: 6,   y: 10,  w: 61, h: 41 },
+  "A":  { x: 68,  y: 10,  w: 60, h: 42 },
+  "B":  { x: 129, y: 10,  w: 60, h: 42 },
+  "S":  { x: 190, y: 10,  w: 60, h: 42 },
+  "C":  { x: 6,   y: 60,  w: 61, h: 42 },
+  "D":  { x: 68,  y: 60,  w: 60, h: 42 },
+  "E":  { x: 130, y: 60,  w: 59, h: 42 },
+  "F":  { x: 191, y: 61,  w: 59, h: 41 },
+  // 2 huy hiệu hàng dưới dành cho tính năng VIP sau này
+  "SS":  { x: 6,  y: 114, w: 68, h: 44 },
+  "VIP": { x: 75, y: 104, w: 72, h: 56 },
+};
+
+export function preloadRarityBadges(scene) {
+  if (!scene?.load || scene.textures?.exists(RARITY_BADGE_SHEET_KEY)) return;
+  scene.load.image(RARITY_BADGE_SHEET_KEY, RARITY_BADGE_SHEET_PATH);
+}
 
 export const RARITY_THEMES = {
   "S+": {
@@ -97,6 +121,98 @@ export const RARITY_THEMES = {
     txtBot:    "#a3e635",
     txtStroke: "#1a2e05",
   },
+  "C": {
+    label: "C",
+    hdrTop: "#e2e8f0",
+    hdrMid: "#94a3b8",
+    hdrBot: "#64748b",
+    hdrLine: "#475569",
+    bodyTop: "#f8fafc",
+    bodyBot: "#dde5ee",
+    beamStart: "rgba(148, 163, 184, 0.28)",
+    beamEnd:   "rgba(203, 213, 225, 0.04)",
+    glowCenter:"rgba(148, 163, 184, 0.22)",
+    baseShade: "rgba(100, 116, 139, 0.18)",
+    border:    "#64748b",
+    badgeTop:  "#f1f5f9",
+    badgeMid:  "#94a3b8",
+    badgeBot:  "#475569",
+    badgeLip:  "#1e293b",
+    badgeRim:  "#ffffff",
+    txtTop:    "#ffffff",
+    txtMid:    "#e2e8f0",
+    txtBot:    "#cbd5e1",
+    txtStroke: "#1e293b",
+  },
+  "D": {
+    label: "D",
+    hdrTop: "#60a5fa",
+    hdrMid: "#2563eb",
+    hdrBot: "#1d4ed8",
+    hdrLine: "#1e40af",
+    bodyTop: "#f4f8ff",
+    bodyBot: "#d4e4ff",
+    beamStart: "rgba(37, 99, 235, 0.28)",
+    beamEnd:   "rgba(96, 165, 250, 0.04)",
+    glowCenter:"rgba(59, 130, 246, 0.22)",
+    baseShade: "rgba(29, 78, 216, 0.18)",
+    border:    "#2563eb",
+    badgeTop:  "#93c5fd",
+    badgeMid:  "#2563eb",
+    badgeBot:  "#1e3a8a",
+    badgeLip:  "#172554",
+    badgeRim:  "#dbeafe",
+    txtTop:    "#ffffff",
+    txtMid:    "#bfdbfe",
+    txtBot:    "#60a5fa",
+    txtStroke: "#172554",
+  },
+  "E": {
+    label: "E",
+    hdrTop: "#5eead4",
+    hdrMid: "#14b8a6",
+    hdrBot: "#0f766e",
+    hdrLine: "#115e59",
+    bodyTop: "#f2fffd",
+    bodyBot: "#ccf5ee",
+    beamStart: "rgba(20, 184, 166, 0.28)",
+    beamEnd:   "rgba(94, 234, 212, 0.04)",
+    glowCenter:"rgba(45, 212, 191, 0.22)",
+    baseShade: "rgba(15, 118, 110, 0.18)",
+    border:    "#0d9488",
+    badgeTop:  "#99f6e4",
+    badgeMid:  "#14b8a6",
+    badgeBot:  "#115e59",
+    badgeLip:  "#042f2e",
+    badgeRim:  "#ccfbf1",
+    txtTop:    "#ffffff",
+    txtMid:    "#99f6e4",
+    txtBot:    "#2dd4bf",
+    txtStroke: "#042f2e",
+  },
+  "F": {
+    label: "F",
+    hdrTop: "#fdba74",
+    hdrMid: "#ea580c",
+    hdrBot: "#9a3412",
+    hdrLine: "#7c2d12",
+    bodyTop: "#fff8f2",
+    bodyBot: "#f5dec8",
+    beamStart: "rgba(234, 88, 12, 0.26)",
+    beamEnd:   "rgba(251, 146, 60, 0.04)",
+    glowCenter:"rgba(249, 115, 22, 0.20)",
+    baseShade: "rgba(154, 52, 18, 0.18)",
+    border:    "#b45309",
+    badgeTop:  "#fed7aa",
+    badgeMid:  "#c2410c",
+    badgeBot:  "#7c2d12",
+    badgeLip:  "#431407",
+    badgeRim:  "#ffedd5",
+    txtTop:    "#ffffff",
+    txtMid:    "#fed7aa",
+    txtBot:    "#fb923c",
+    txtStroke: "#431407",
+  },
 };
 
 /**
@@ -157,12 +273,14 @@ function roundRectPath(ctx, x, y, w, h, r) {
 /**
  * Tạo (hoặc lấy từ cache) CanvasTexture thẻ vật phẩm theo tier & kích thước.
  */
-export function ensureRarityCardTexture(scene, tier, w, h) {
+export function ensureRarityCardTexture(scene, tier, w, h, opts = {}) {
   const safeTier = RARITY_THEMES[tier] ? tier : "B";
   const theme = RARITY_THEMES[safeTier];
   const iw = Math.max(60, Math.round(w));
   const ih = Math.max(60, Math.round(h));
-  const key = `rarity_card_${safeTier}_${iw}x${ih}`;
+  const drawBadge = opts.drawBadge !== false;
+  const hasSheet = !!(scene.textures?.exists(RARITY_BADGE_SHEET_KEY) && RARITY_BADGE_FRAMES[safeTier]);
+  const key = `rarity_card_${safeTier}_${iw}x${ih}${drawBadge ? (hasSheet ? "_sp" : "_vc") : "_nb"}`;
   if (scene.textures.exists(key)) return key;
 
   const DPR = 2;
@@ -264,79 +382,97 @@ export function ensureRarityCardTexture(scene, tier, w, h) {
   ctx.fillStyle = theme.hdrLine;
   ctx.fillRect(x, y + hdrH - 1.5, bw, 1.5);
 
-  // 2f. Huy hiệu cấp độ nổi 3D (S+, S, A, B) góc trên phải phần body — font kiểu in nghiêng + chữ gradient kim loại
-  const pillW = safeTier.length > 1 ? 34 : 26;
-  const pillH = 20;
-  const px = x + bw - pillW - 5;
-  const py = y + hdrH + 5;
-  const pr = 7;
+  // 2f. Huy hiệu cấp độ góc trên phải phần body (nếu drawBadge = true)
+  if (drawBadge) {
+    const badgeFrame = RARITY_BADGE_FRAMES[safeTier];
+    const badgeSheetImg = hasSheet
+      ? scene.textures.get(RARITY_BADGE_SHEET_KEY).getSourceImage()
+      : null;
 
-  // Bóng đổ mềm dưới huy hiệu 3D
-  ctx.save();
-  ctx.shadowColor = "rgba(0, 0, 0, 0.38)";
-  ctx.shadowBlur = 4;
-  ctx.shadowOffsetY = 2.5;
-  roundRectPath(ctx, px, py + 2, pillW, pillH, pr);
-  ctx.fillStyle = theme.badgeLip;
-  ctx.fill();
-  ctx.restore();
+    if (badgeSheetImg && badgeFrame) {
+      const badgeH = 25;
+      const badgeW = Math.round(badgeH * (badgeFrame.w / badgeFrame.h));
+      const px = x + bw - badgeW - 4;
+      const py = y + hdrH + 4;
+      ctx.save();
+      ctx.imageSmoothingEnabled = true;
+      ctx.imageSmoothingQuality = "high";
+      ctx.shadowColor = "rgba(0, 0, 0, 0.32)";
+      ctx.shadowBlur = 3;
+      ctx.shadowOffsetY = 1.5;
+      ctx.drawImage(
+        badgeSheetImg,
+        badgeFrame.x, badgeFrame.y, badgeFrame.w, badgeFrame.h,
+        px, py, badgeW, badgeH
+      );
+      ctx.restore();
+    } else {
+      // Fallback vector nếu sprite sheet chưa được nạp
+      const pillW = safeTier.length > 1 ? 34 : 26;
+      const pillH = 20;
+      const px = x + bw - pillW - 5;
+      const py = y + hdrH + 5;
+      const pr = 7;
 
-  // Phần đế dày 3D (extrusion) phía dưới
-  roundRectPath(ctx, px, py + 2, pillW, pillH, pr);
-  ctx.fillStyle = theme.badgeLip;
-  ctx.fill();
+      ctx.save();
+      ctx.shadowColor = "rgba(0, 0, 0, 0.38)";
+      ctx.shadowBlur = 4;
+      ctx.shadowOffsetY = 2.5;
+      roundRectPath(ctx, px, py + 2, pillW, pillH, pr);
+      ctx.fillStyle = theme.badgeLip;
+      ctx.fill();
+      ctx.restore();
 
-  // Mặt trên huy hiệu với gradient bóng kim loại
-  const badgeGrad = ctx.createLinearGradient(px, py, px, py + pillH);
-  badgeGrad.addColorStop(0, theme.badgeTop);
-  badgeGrad.addColorStop(0.52, theme.badgeMid);
-  badgeGrad.addColorStop(1, theme.badgeBot);
-  roundRectPath(ctx, px, py, pillW, pillH, pr);
-  ctx.fillStyle = badgeGrad;
-  ctx.fill();
+      roundRectPath(ctx, px, py + 2, pillW, pillH, pr);
+      ctx.fillStyle = theme.badgeLip;
+      ctx.fill();
 
-  // Vệt sáng bóng kính nửa trên huy hiệu
-  ctx.save();
-  roundRectPath(ctx, px, py, pillW, pillH, pr);
-  ctx.clip();
-  const bGloss = ctx.createLinearGradient(px, py, px, py + pillH * 0.52);
-  bGloss.addColorStop(0, "rgba(255,255,255,0.62)");
-  bGloss.addColorStop(1, "rgba(255,255,255,0.05)");
-  ctx.fillStyle = bGloss;
-  ctx.fillRect(px + 1.5, py + 1, pillW - 3, pillH * 0.48);
-  ctx.restore();
+      const badgeGrad = ctx.createLinearGradient(px, py, px, py + pillH);
+      badgeGrad.addColorStop(0, theme.badgeTop);
+      badgeGrad.addColorStop(0.52, theme.badgeMid);
+      badgeGrad.addColorStop(1, theme.badgeBot);
+      roundRectPath(ctx, px, py, pillW, pillH, pr);
+      ctx.fillStyle = badgeGrad;
+      ctx.fill();
 
-  // Viền sáng nổi 3D
-  roundRectPath(ctx, px, py, pillW, pillH, pr);
-  ctx.lineWidth = 1.3;
-  ctx.strokeStyle = theme.badgeRim;
-  ctx.stroke();
+      ctx.save();
+      roundRectPath(ctx, px, py, pillW, pillH, pr);
+      ctx.clip();
+      const bGloss = ctx.createLinearGradient(px, py, px, py + pillH * 0.52);
+      bGloss.addColorStop(0, "rgba(255,255,255,0.62)");
+      bGloss.addColorStop(1, "rgba(255,255,255,0.05)");
+      ctx.fillStyle = bGloss;
+      ctx.fillRect(px + 1.5, py + 1, pillW - 3, pillH * 0.48);
+      ctx.restore();
 
-  // Chữ hạng (S+, S, A, B): font display in nghiêng đậm + đổ khối 3D + màu gradient
-  const tcx = px + pillW / 2 - 0.5;
-  const tcy = py + pillH / 2 + 0.5;
-  ctx.font = `italic 900 ${safeTier.length > 1 ? 12.5 : 13.5}px "Arial Black", Impact, Signika, sans-serif`;
-  ctx.textAlign = "center";
-  ctx.textBaseline = "middle";
-  ctx.lineJoin = "round";
+      roundRectPath(ctx, px, py, pillW, pillH, pr);
+      ctx.lineWidth = 1.3;
+      ctx.strokeStyle = theme.badgeRim;
+      ctx.stroke();
 
-  // Lớp bóng đổ 3D lệch xuống dưới
-  ctx.lineWidth = 3.2;
-  ctx.strokeStyle = theme.txtStroke;
-  ctx.strokeText(theme.label, tcx + 0.6, tcy + 1.3);
+      const tcx = px + pillW / 2 - 0.5;
+      const tcy = py + pillH / 2 + 0.5;
+      ctx.font = `italic 900 ${safeTier.length > 1 ? 12.5 : 13.5}px "Arial Black", Impact, Signika, sans-serif`;
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.lineJoin = "round";
 
-  // Lớp viền đậm quanh chữ
-  ctx.lineWidth = 2.6;
-  ctx.strokeStyle = theme.txtStroke;
-  ctx.strokeText(theme.label, tcx, tcy);
+      ctx.lineWidth = 3.2;
+      ctx.strokeStyle = theme.txtStroke;
+      ctx.strokeText(theme.label, tcx + 0.6, tcy + 1.3);
 
-  // Lớp chữ fill gradient ánh kim
-  const txtGrad = ctx.createLinearGradient(tcx, py + 3, tcx, py + pillH - 3);
-  txtGrad.addColorStop(0, theme.txtTop);
-  txtGrad.addColorStop(0.55, theme.txtMid);
-  txtGrad.addColorStop(1, theme.txtBot);
-  ctx.fillStyle = txtGrad;
-  ctx.fillText(theme.label, tcx, tcy);
+      ctx.lineWidth = 2.6;
+      ctx.strokeStyle = theme.txtStroke;
+      ctx.strokeText(theme.label, tcx, tcy);
+
+      const txtGrad = ctx.createLinearGradient(tcx, py + 3, tcx, py + pillH - 3);
+      txtGrad.addColorStop(0, theme.txtTop);
+      txtGrad.addColorStop(0.55, theme.txtMid);
+      txtGrad.addColorStop(1, theme.txtBot);
+      ctx.fillStyle = txtGrad;
+      ctx.fillText(theme.label, tcx, tcy);
+    }
+  }
 
   ctx.restore();
 
@@ -355,4 +491,53 @@ export function ensureRarityCardTexture(scene, tier, w, h) {
   ctx.restore();
   cTex.refresh();
   return key;
+}
+
+/**
+ * Cắt riêng 1 huy hiệu từ assets/ui/shared/item.png thành CanvasTexture có bóng đổ nhẹ
+ * và đặt ở góc trên phải phần body card (nằm TRÊN ảnh nhân vật / phông nền / avatar).
+ */
+export function createRarityBadgeImage(scene, tier, cardW, cardH, opts = {}) {
+  const safeTier = RARITY_BADGE_FRAMES[tier] ? tier : "B";
+  const frame = RARITY_BADGE_FRAMES[safeTier];
+  if (!scene.textures?.exists(RARITY_BADGE_SHEET_KEY) || !frame) return null;
+
+  const badgeH = opts.badgeH || 25;
+  const badgeW = Math.round(badgeH * (frame.w / frame.h));
+  const shadowPad = 4;
+  const texKey = `rarity_badge_crop_${safeTier}_${badgeW}x${badgeH}`;
+
+  if (!scene.textures.exists(texKey)) {
+    const DPR = 2;
+    const cw = (badgeW + shadowPad * 2) * DPR;
+    const ch = (badgeH + shadowPad * 2) * DPR;
+    const cTex = scene.textures.createCanvas(texKey, cw, ch);
+    const ctx = cTex.getContext();
+    const sheetImg = scene.textures.get(RARITY_BADGE_SHEET_KEY).getSourceImage();
+    ctx.save();
+    ctx.scale(DPR, DPR);
+    ctx.imageSmoothingEnabled = true;
+    ctx.imageSmoothingQuality = "high";
+    ctx.shadowColor = "rgba(0, 0, 0, 0.42)";
+    ctx.shadowBlur = 3.5;
+    ctx.shadowOffsetY = 1.5;
+    ctx.drawImage(
+      sheetImg,
+      frame.x, frame.y, frame.w, frame.h,
+      shadowPad, shadowPad, badgeW, badgeH
+    );
+    ctx.restore();
+    cTex.refresh();
+  }
+
+  const pad = 2;
+  const bw = Math.max(60, Math.round(cardW)) - pad * 2;
+  const bh = Math.max(60, Math.round(cardH)) - pad * 2;
+  const hdrH = Math.round(bh * 0.25);
+  const px = pad + bw - badgeW - 4 - shadowPad;
+  const py = pad + hdrH + 4 - shadowPad;
+
+  return scene.add.image(px, py, texKey)
+    .setOrigin(0, 0)
+    .setDisplaySize(badgeW + shadowPad * 2, badgeH + shadowPad * 2);
 }

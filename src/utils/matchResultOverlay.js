@@ -1,4 +1,6 @@
 import { SERVER_URL } from "../config.js";
+import { getCandyButtonDataURL } from "./candyButton.js";
+import { getCreamLinenDataURL } from "./creamPanel.js";
 
 /**
  * Màn hình kết quả trận đấu chuẩn mẫu CPVM + chọn 1 trong 3 rương quà (Lọ Nâng Thẻ / Ecoin / Chúc may mắn).
@@ -34,13 +36,70 @@ export function showMatchResultOverlay(scene, {
         flex-direction: column;
         align-items: center;
         justify-content: center;
-        background:
-          repeating-conic-gradient(from -10deg at 50% 42%, rgba(92, 184, 255, 0.24) 0deg 14deg, rgba(16, 78, 152, 0.08) 14deg 28deg),
-          radial-gradient(circle at 50% 35%, #2b82d4 0%, #144d94 62%, #0b3062 100%);
+        background: radial-gradient(circle at 50% 38%, #2e8ce0 0%, #1654a2 62%, #0c356c 100%);
         opacity: 0;
-        transition: opacity 260ms ease;
+        transition: opacity 240ms ease;
       }
       .cpvm-res-root.show { opacity: 1; }
+
+      /* Tia nắng xanh tĩnh phía sau bảng (không xoay) */
+      .cpvm-sunburst {
+        position: absolute;
+        left: 50%;
+        top: 42%;
+        width: 170vmax;
+        height: 170vmax;
+        margin-left: -85vmax;
+        margin-top: -85vmax;
+        background: repeating-conic-gradient(from -10deg, rgba(112, 204, 255, 0.26) 0deg 14deg, rgba(16, 82, 160, 0.0) 14deg 28deg);
+        pointer-events: none;
+        z-index: 1;
+      }
+
+      /* Ngôi sao trắng lấp lánh trên nền tia sáng xanh */
+      .cpvm-bg-stars {
+        position: absolute;
+        inset: 0;
+        pointer-events: none;
+        z-index: 2;
+      }
+      .cpvm-star-tw {
+        transform-box: fill-box;
+        transform-origin: center;
+        animation: cpvmStarTwinkle 2.4s ease-in-out infinite;
+      }
+      .cpvm-star-tw:nth-child(2n) { animation-delay: 0.7s; animation-duration: 2.9s; }
+      .cpvm-star-tw:nth-child(3n) { animation-delay: 1.3s; animation-duration: 2.1s; }
+      @keyframes cpvmStarTwinkle {
+        0%, 100% { opacity: 0.42; transform: scale(0.84) rotate(0deg); }
+        50%      { opacity: 1;    transform: scale(1.16) rotate(12deg); }
+      }
+
+      /* Hoạt ảnh xuất hiện sống động cho đống xu, chữ THẮNG, bảng kem và từng hàng */
+      @keyframes cpvmCoinsRise {
+        0%   { opacity: 0; transform: translateX(-50%) translateY(32px) scale(0.88); }
+        100% { opacity: 1; transform: translateX(-50%) translateY(0) scale(1); }
+      }
+      @keyframes cpvmTitleBounce {
+        0%   { opacity: 0; transform: translateY(-28px) scale(0.55); }
+        62%  { opacity: 1; transform: translateY(4px) scale(1.08); }
+        82%  { transform: translateY(-2px) scale(0.98); }
+        100% { opacity: 1; transform: translateY(0) scale(1); }
+      }
+      @keyframes cpvmBoardPop {
+        0%   { opacity: 0; transform: translateY(18px) scale(0.94); }
+        100% { opacity: 1; transform: translateY(0) scale(1); }
+      }
+      @keyframes cpvmRowSlide {
+        0%   { opacity: 0; transform: translateX(-22px); }
+        100% { opacity: 1; transform: translateX(0); }
+      }
+      @keyframes cpvmWinSheen {
+        0%   { transform: translateX(-140%) skewX(-24deg); opacity: 0; }
+        18%  { opacity: 0.55; }
+        45%  { transform: translateX(340%) skewX(-24deg); opacity: 0; }
+        100% { transform: translateX(340%) skewX(-24deg); opacity: 0; }
+      }
 
       /* 2 nút góc trên (Quay về + Cài đặt) đồng bộ với các scene khác — dùng trực tiếp ảnh nút tròn sẵn */
       .cpvm-res-corner-btn {
@@ -84,6 +143,7 @@ export function showMatchResultOverlay(scene, {
         object-fit: contain;
         filter: drop-shadow(0 4px 12px rgba(72, 36, 0, 0.45));
         z-index: 4;
+        animation: cpvmCoinsRise 0.52s cubic-bezier(0.22, 1.25, 0.36, 1) both;
       }
       .cpvm-res-lose-cloud {
         position: absolute;
@@ -93,92 +153,122 @@ export function showMatchResultOverlay(scene, {
         width: 360px;
         height: 102px;
         z-index: 4;
+        animation: cpvmCoinsRise 0.52s ease-out both;
       }
       .cpvm-res-title-svg {
         position: relative;
         z-index: 16;
-        width: 340px;
-        height: 86px;
+        width: 356px;
+        height: 90px;
         overflow: visible;
         margin-bottom: -4px;
+        animation: cpvmTitleBounce 0.62s cubic-bezier(0.22, 1.25, 0.36, 1) 0.08s both;
       }
 
-      /* Khung giấy kem viền chỉ khâu nét đứt */
+      /* Khung giấy kem vân vải lanh 8x8 tái sử dụng 100% từ creamPanel.js (đồng bộ CSKH / Túi Đồ / Cửa Hàng) */
       .cpvm-res-board {
         position: relative;
         z-index: 8;
-        width: min(740px, 86%);
-        background: linear-gradient(180deg, #faf3df 0%, #f1e4c6 100%);
-        border-radius: 18px;
-        padding: 7px;
+        width: min(768px, 88%);
+        background-image:
+          url('${getCreamLinenDataURL()}'),
+          linear-gradient(180deg, #fcf4dc 0%, #f5e6be 58%, #ebd397 100%);
+        background-repeat: repeat, no-repeat;
+        background-size: 8px 8px, 100% 100%;
+        border-radius: 20px;
+        padding: 8.5px;
         border: 3px solid #ffffff;
-        box-shadow: 0 14px 36px rgba(4, 18, 48, 0.55);
+        box-shadow: 0 16px 40px rgba(6, 16, 40, 0.48), 0 0 0 1.8px rgba(154, 106, 26, 0.44), inset 0 1.5px 0 rgba(255, 255, 255, 0.85);
+        animation: cpvmBoardPop 0.36s cubic-bezier(0.22, 1.2, 0.36, 1) 0.05s both;
       }
       .cpvm-res-dashed {
-        border: 2px dashed #b9944e;
-        border-radius: 12px;
-        padding: 28px 14px 12px;
+        border: 1.35px dashed rgba(154, 120, 62, 0.54);
+        border-radius: 13px;
+        padding: 26px 14px 12px;
         display: flex;
         flex-direction: column;
         gap: 9px;
       }
 
-      /* Thanh THẮNG / THUA 3D chia 2 nửa sáng trên - đậm dưới (điểm gãy 50%) */
+      /* Thanh THẮNG / THUA 3D có rãnh viền nổi rõ như ảnh mẫu 1 */
       .cpvm-res-row {
-        height: 58px;
-        border-radius: 10px;
+        height: 62px;
+        border-radius: 11px;
         display: flex;
         align-items: center;
         overflow: hidden;
         position: relative;
+        animation: cpvmRowSlide 0.38s cubic-bezier(0.22, 1.18, 0.36, 1) both;
+      }
+      .cpvm-res-row.win::after {
+        content: "";
+        position: absolute;
+        top: 0;
+        left: 0;
+        width: 34%;
+        height: 100%;
+        background: linear-gradient(90deg, rgba(255,255,255,0) 0%, rgba(255,255,255,0.42) 50%, rgba(255,255,255,0) 100%);
+        pointer-events: none;
+        animation: cpvmWinSheen 3.8s ease-in-out 0.6s infinite;
       }
       .cpvm-res-row.win {
-        background: linear-gradient(180deg, #32d6ff 0%, #1bb8ec 49%, #0c89c2 50%, #0972ab 100%);
-        border: 2.5px solid #ffe04a;
-        box-shadow: inset 0 2px 1px rgba(255, 255, 255, 0.55), 0 3px 9px rgba(10, 74, 128, 0.36);
+        background: linear-gradient(180deg, #32d6ff 0%, #17b3ea 49%, #0a84c2 50%, #066ca8 100%);
+        border: 3px solid #ffc926;
+        box-shadow:
+          0 0 0 1.5px #d48800,
+          inset 0 2px 2px rgba(255, 255, 255, 0.6),
+          inset 0 -2px 3px rgba(0, 48, 96, 0.35),
+          0 3px 9px rgba(10, 64, 118, 0.38);
       }
       .cpvm-res-row.lose {
-        background: linear-gradient(180deg, #dde3ea 0%, #c6cfd9 49%, #adb8c5 50%, #98a5b4 100%);
-        border: 2px solid #edf2f7;
-        box-shadow: inset 0 2px 1px rgba(255, 255, 255, 0.72), 0 2px 5px rgba(0, 0, 0, 0.16);
+        background: linear-gradient(180deg, #e2e6eb 0%, #cdd4dc 49%, #b4bec9 50%, #9faab7 100%);
+        border: 2.5px solid #8a929c;
+        box-shadow:
+          0 0 0 1.5px #ffffff,
+          inset 0 2px 2px rgba(255, 255, 255, 0.85),
+          inset 0 -2px 3px rgba(30, 41, 59, 0.22),
+          0 2px 5px rgba(0, 0, 0, 0.18);
       }
       .cpvm-res-row.empty {
-        background: linear-gradient(180deg, #d7dde5 0%, #c2cbd5 49%, #aab5c2 50%, #96a3b2 100%);
-        border: 2px solid #e7edf4;
-        box-shadow: inset 0 2px 1px rgba(255, 255, 255, 0.62);
+        background: linear-gradient(180deg, #dcdfe4 0%, #c8cfd7 49%, #b0b9c4 50%, #9ba5b1 100%);
+        border: 2.5px solid #8b939d;
+        box-shadow:
+          0 0 0 1.5px rgba(255, 255, 255, 0.88),
+          inset 0 2px 2px rgba(255, 255, 255, 0.78),
+          inset 0 -2px 3px rgba(30, 41, 59, 0.2);
       }
 
-      /* Tem THẮNG / THUA bên trái cũng chia 2 nửa bóng 3D */
+      /* Tem THẮNG / THUA bên trái chia 2 nửa bóng 3D */
       .cpvm-res-tag {
-        width: 112px;
+        width: 114px;
         height: 100%;
         display: flex;
         align-items: center;
         justify-content: center;
-        font-size: 18px;
-        font-weight: 700;
-        letter-spacing: 0.5px;
+        font-size: 18.5px;
+        font-weight: 800;
+        letter-spacing: 0.6px;
         flex-shrink: 0;
       }
       .cpvm-res-tag.win {
-        background: linear-gradient(180deg, #ff3b3b 0%, #e61919 49%, #c40e0e 50%, #a30a0a 100%);
-        color: #fff39e;
+        background: linear-gradient(180deg, #ff3829 0%, #e51510 49%, #c50a08 50%, #a50606 100%);
+        color: #ffea78;
         paint-order: stroke fill;
-        -webkit-text-stroke: 2.5px #5e0505;
-        border-right: 1.5px solid rgba(255, 224, 120, 0.72);
+        -webkit-text-stroke: 2.8px #5c0500;
+        border-right: 1.5px solid rgba(255, 224, 120, 0.75);
       }
       .cpvm-res-tag.lose {
-        background: linear-gradient(180deg, #a7b1bc 0%, #8f9aa7 49%, #7a8592 50%, #6a7582 100%);
+        background: linear-gradient(180deg, #a6afb9 0%, #8e98a5 49%, #788390 50%, #687380 100%);
         color: #f8fafc;
         paint-order: stroke fill;
-        -webkit-text-stroke: 2.5px #334155;
-        border-right: 1.5px solid rgba(255, 255, 255, 0.35);
+        -webkit-text-stroke: 2.6px #334155;
+        border-right: 1.5px solid rgba(255, 255, 255, 0.45);
       }
 
-      /* Avatar hiển thị nguyên khung sticker bo góc của ảnh gốc (transparent, không viền thừa) */
+      /* Avatar hiển thị nguyên khung sticker bo góc của ảnh gốc */
       .cpvm-res-ava {
-        width: 44px;
-        height: 44px;
+        width: 48px;
+        height: 48px;
         margin-left: 14px;
         flex-shrink: 0;
         background: transparent;
@@ -192,15 +282,17 @@ export function showMatchResultOverlay(scene, {
       .cpvm-res-row.lose .cpvm-res-ava { border: none; }
       .cpvm-res-ava img { width: 100%; height: 100%; object-fit: contain; }
 
-      /* Tên người chơi */
+      /* Tên người chơi — thêm padding trên/dưới để không bị cắt dấu tiếng Việt */
       .cpvm-res-name {
         flex: 1;
         margin-left: 14px;
-        font-size: 18px;
+        padding: 5px 2px;
+        font-size: 19px;
+        line-height: 1.28;
         font-weight: 700;
         color: #ffffff;
         paint-order: stroke fill;
-        -webkit-text-stroke: 3.2px #141c26;
+        -webkit-text-stroke: 3.4px #141c26;
         white-space: nowrap;
         overflow: hidden;
         text-overflow: ellipsis;
@@ -208,70 +300,93 @@ export function showMatchResultOverlay(scene, {
         align-items: center;
         gap: 8px;
       }
+      .cpvm-me-badge {
+        font-size: 11px;
+        font-weight: 800;
+        line-height: 1.1;
+        padding: 2.5px 9px;
+        border-radius: 999px;
+        background: linear-gradient(180deg, #ffe770 0%, #ffad1f 55%, #e67300 100%);
+        color: #fffef5;
+        border: 1.2px solid rgba(255, 255, 255, 0.72);
+        paint-order: stroke fill;
+        -webkit-text-stroke: 1.6px #6b2c00;
+        box-shadow: 0 1px 3px rgba(72, 32, 0, 0.32);
+        flex-shrink: 0;
+      }
 
-      /* Vạch ngăn dọc mờ giữa tên người chơi & cụm 3 phần thưởng (và giữa hàng trống) */
+      /* Vạch ngăn dọc mờ giữa tên người chơi & cụm phần thưởng */
       .cpvm-res-vdiv {
         width: 1.5px;
-        height: 36px;
+        height: 38px;
         background: linear-gradient(180deg, rgba(15, 35, 55, 0.08), rgba(15, 35, 55, 0.38), rgba(15, 35, 55, 0.08));
         flex-shrink: 0;
         margin: 0 12px;
       }
       .cpvm-res-row.empty .cpvm-res-vdiv {
         position: absolute;
-        left: 58%;
+        left: 55%;
         top: 50%;
         transform: translateY(-50%);
         margin: 0;
       }
 
-      /* Cụm 2 phần thưởng ngang hàng: Ecoin xanh + Cúp xếp hạng */
+      /* Cụm 2 phần thưởng ngang hàng: Ecoin xanh + Cúp xếp hạng (lớn nổi bật) */
       .cpvm-res-stats {
-        width: 224px;
+        width: 286px;
         display: grid;
-        grid-template-columns: 1.35fr 0.9fr;
+        grid-template-columns: 1.38fr 0.96fr;
         align-items: center;
-        gap: 10px;
-        padding-right: 14px;
+        gap: 14px;
+        padding-right: 16px;
         flex-shrink: 0;
       }
       .cpvm-stat-cell {
         display: flex;
         align-items: center;
         justify-content: flex-end;
-        gap: 5px;
+        gap: 8px;
       }
       .cpvm-stat-num {
-        font-size: 16.5px;
-        font-weight: 700;
+        font-size: 21px;
+        font-weight: 800;
         color: #ffffff;
         paint-order: stroke fill;
-        -webkit-text-stroke: 3.4px #141c26;
-        letter-spacing: 0.2px;
+        -webkit-text-stroke: 4px #141c26;
+        letter-spacing: 0.3px;
       }
 
-      /* Khu vực QUÀ TẶNG đặt trực tiếp trên nền kem (KHÔNG khung hộp nâu bao quanh) */
+      /* Khu vực QUÀ TẶNG trong khung cát vàng lõm chuẩn ảnh mẫu 1 (chữ QUÀ TẶNG đè nhẹ lên mép trên) */
       .cpvm-gift-area {
+        position: relative;
+        margin-top: 12px;
+        background: linear-gradient(180deg, #e7ca96 0%, #dbba80 100%);
+        border: 1.5px solid rgba(168, 124, 58, 0.45);
+        border-radius: 12px;
+        box-shadow: inset 0 2px 5px rgba(110, 70, 20, 0.18), 0 1px 0 rgba(255, 255, 255, 0.75);
         display: flex;
         align-items: center;
         justify-content: space-between;
         gap: 14px;
-        padding: 4px 6px 2px;
-        min-height: 88px;
+        padding: 12px 16px 10px 20px;
+        min-height: 76px;
       }
       .cpvm-gift-heading {
+        position: absolute;
+        top: -15px;
+        left: 14px;
         font-size: 20px;
-        font-weight: 700;
+        font-weight: 800;
         color: #ffe34d;
         paint-order: stroke fill;
-        -webkit-text-stroke: 4px #6b3800;
-        text-shadow: 0 2px 3px rgba(72, 36, 0, 0.45);
-        line-height: 1.15;
+        -webkit-text-stroke: 4.2px #6b3800;
+        text-shadow: 0 2px 3px rgba(72, 36, 0, 0.48);
+        line-height: 1.1;
       }
       .cpvm-gift-sub {
-        font-size: 15px;
+        font-size: 15.5px;
         font-weight: 700;
-        color: #523009;
+        color: #4f2c07;
         margin-top: 4px;
       }
       .cpvm-gift-chests {
@@ -279,6 +394,7 @@ export function showMatchResultOverlay(scene, {
         align-items: center;
         gap: 14px;
         flex-shrink: 0;
+        margin: -14px 0 -8px;
       }
 
       .cpvm-chest-btn {
@@ -338,40 +454,135 @@ export function showMatchResultOverlay(scene, {
       }
 
       .cpvm-continue-btn {
-        margin-top: 12px;
-        padding: 9px 34px;
-        border-radius: 999px;
-        border: 2.5px solid #fff5c2;
-        background: linear-gradient(180deg, #4ade80 0%, #22c55e 49%, #16a34a 50%, #15803d 100%);
-        color: #ffffff;
-        font-family: 'Signika', sans-serif;
-        font-size: 17px;
-        font-weight: 700;
-        paint-order: stroke fill;
-        -webkit-text-stroke: 2.5px #0c4a20;
-        box-shadow: 0 5px 14px rgba(0, 0, 0, 0.42), inset 0 2px 2px rgba(255, 255, 255, 0.5);
+        margin-top: 6px;
+        padding: 0;
+        border: none;
+        background: transparent;
+        line-height: 0;
         cursor: pointer;
         z-index: 20;
-        transition: transform 0.14s ease, filter 0.14s ease;
+        transition: transform 0.12s ease, filter 0.12s ease;
       }
-      .cpvm-continue-btn:hover { transform: scale(1.05); filter: brightness(1.07); }
+      .cpvm-continue-btn:hover { transform: translateY(-1.5px) scale(1.03); filter: brightness(1.07); }
       .cpvm-continue-btn:active { transform: scale(0.96); }
+
+      /* Popup nhận quà sau khi mở rương (chuẩn mẫu CPVM: dải sáng cyan + thẻ quà xanh dương + nút Nhận cam 3D) */
+      .cpvm-gift-modal {
+        position: absolute;
+        inset: 0;
+        z-index: 45;
+        background: rgba(3, 12, 28, 0.72);
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        gap: 22px;
+        opacity: 0;
+        transition: opacity 220ms ease;
+      }
+      .cpvm-gift-modal.show { opacity: 1; }
+      .cpvm-gift-timer {
+        position: absolute;
+        top: 16px;
+        left: 20px;
+        font-size: 13px;
+        font-weight: 700;
+        color: rgba(226, 238, 255, 0.86);
+        text-shadow: 0 1px 3px rgba(0, 0, 0, 0.8);
+      }
+      .cpvm-gift-banner {
+        position: relative;
+        width: 100%;
+        padding: 13px 20px;
+        text-align: center;
+        background: linear-gradient(90deg, rgba(4, 18, 42, 0) 0%, rgba(4, 22, 52, 0.78) 20%, rgba(4, 22, 52, 0.78) 80%, rgba(4, 18, 42, 0) 100%);
+      }
+      .cpvm-gift-banner::before,
+      .cpvm-gift-banner::after {
+        content: "";
+        position: absolute;
+        left: 0;
+        right: 0;
+        height: 2px;
+        background: linear-gradient(90deg, transparent 0%, rgba(56, 189, 248, 0.75) 22%, rgba(224, 242, 254, 1) 50%, rgba(56, 189, 248, 0.75) 78%, transparent 100%);
+        box-shadow: 0 0 10px rgba(56, 189, 248, 0.85);
+      }
+      .cpvm-gift-banner::before { top: 0; }
+      .cpvm-gift-banner::after  { bottom: 0; }
+      .cpvm-gift-banner-txt {
+        font-size: 22px;
+        font-weight: 900;
+        color: #fff8dc;
+        letter-spacing: 0.3px;
+        text-shadow: 0 2px 6px rgba(0, 0, 0, 0.85), 0 0 12px rgba(56, 189, 248, 0.35);
+      }
+      .cpvm-gift-cards-row {
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        gap: 20px;
+        flex-wrap: wrap;
+      }
+      .cpvm-gift-card {
+        width: 142px;
+        height: 178px;
+        border-radius: 10px;
+        background: linear-gradient(180deg, #0b5ca3 0%, #1078cc 52%, #063d73 100%);
+        border: 2px solid #e6d5a3;
+        box-shadow: 0 10px 26px rgba(0, 0, 0, 0.56), inset 0 1px 0 rgba(255, 255, 255, 0.38);
+        overflow: hidden;
+        display: flex;
+        flex-direction: column;
+        animation: cpvmRewardPop 0.36s cubic-bezier(0.22, 1.28, 0.36, 1) both;
+      }
+      .cpvm-gift-card:nth-child(2) { animation-delay: 0.08s; }
+      .cpvm-gift-card-head {
+        padding: 7px 8px;
+        text-align: center;
+        font-size: 14px;
+        font-weight: 900;
+        color: #ffffff;
+        background: rgba(4, 34, 72, 0.56);
+        border-bottom: 1px solid rgba(186, 230, 253, 0.25);
+        text-shadow: 0 1px 3px rgba(0, 0, 0, 0.75);
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }
+      .cpvm-gift-card-body {
+        flex: 1;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        position: relative;
+        padding: 8px;
+      }
+      .cpvm-gift-card-qty {
+        margin-top: 4px;
+        font-size: 16px;
+        font-weight: 900;
+        color: #ffffff;
+        text-shadow: 0 2px 3px rgba(0, 0, 0, 0.85), -1px -1px 0 #0a1f3d, 1px -1px 0 #0a1f3d, -1px 1px 0 #0a1f3d, 1px 1px 0 #0a1f3d;
+      }
+      .cpvm-gift-claim-btn {
+        padding: 0;
+        border: none;
+        background: transparent;
+        line-height: 0;
+        cursor: pointer;
+        transition: transform 0.12s ease, filter 0.12s ease;
+      }
+      .cpvm-gift-claim-btn:hover { transform: translateY(-1.5px) scale(1.04); filter: brightness(1.07); }
+      .cpvm-gift-claim-btn:active { transform: scale(0.96); }
     `;
     document.head.appendChild(style);
   }
 
-  // Icon Ecoin xanh chuẩn của game + Huy hiệu Cúp xếp hạng + Lọ Nâng Thẻ
-  const ECOIN_IMG = `<img src="assets/ui/shared/coin.png" style="width:26px;height:26px;object-fit:contain;flex-shrink:0;filter:drop-shadow(0 1.5px 2px rgba(0,0,0,0.45));" alt="Ecoin" />`;
-  const ECOIN_IMG_LG = `<img src="assets/ui/shared/coin.png" style="width:32px;height:32px;object-fit:contain;filter:drop-shadow(0 2px 3px rgba(0,0,0,0.4));" alt="Ecoin" />`;
-
-  const SVG_TROPHY_BADGE = `
-    <svg width="28" height="28" viewBox="0 0 32 32" style="flex-shrink:0;filter:drop-shadow(0 1.5px 2px rgba(0,0,0,0.45));">
-      <circle cx="16" cy="16" r="14" fill="#0d4a63" stroke="#ffd84d" stroke-width="2.2"/>
-      <path d="M11 9 H21 V14 C21 17.5 18.8 19.5 16 19.5 C13.2 19.5 11 17.5 11 14 Z" fill="#ffe24d" stroke="#7a4200" stroke-width="1.2"/>
-      <path d="M11 11 H8.5 C8.5 14 9.5 15.5 11.2 15.5 M21 11 H23.5 C23.5 14 22.5 15.5 20.8 15.5" fill="none" stroke="#ffd84d" stroke-width="1.6"/>
-      <rect x="14.5" y="19.5" width="3" height="3.5" fill="#f5a618"/>
-      <rect x="11.5" y="23" width="9" height="2.6" rx="1.2" fill="#ffe24d" stroke="#7a4200" stroke-width="0.9"/>
-    </svg>`;
+  // Icon Ecoin xanh chuẩn của game + Ảnh Cúp xếp hạng (assets/ui/shared/cup.png) — lớn rõ nét nổi bật
+  const ECOIN_IMG = `<img src="assets/ui/shared/coin.png" style="width:37px;height:37px;object-fit:contain;flex-shrink:0;filter:drop-shadow(0 2px 3px rgba(0,0,0,0.45));" alt="Ecoin" />`;
+  const ECOIN_IMG_LG = `<img src="assets/ui/shared/coin.png" style="width:36px;height:36px;object-fit:contain;filter:drop-shadow(0 2px 3px rgba(0,0,0,0.4));" alt="Ecoin" />`;
+  const CUP_IMG = `<img src="assets/ui/shared/cup.png" style="width:40px;height:40px;object-fit:contain;flex-shrink:0;filter:drop-shadow(0 2px 3.5px rgba(0,0,0,0.48));" alt="Cúp" />`;
 
   const SVG_POTION = `
     <svg width="34" height="34" viewBox="0 0 36 36" style="filter:drop-shadow(0 2px 4px rgba(107,33,168,0.45));">
@@ -442,7 +653,7 @@ export function showMatchResultOverlay(scene, {
     settingsPopover.style.cssText = "position:absolute;top:74px;right:18px;z-index:30;background:rgba(12,34,68,0.88);backdrop-filter:blur(10px);border:1.5px solid rgba(186,230,253,0.65);border-radius:12px;padding:10px 14px;color:#fff;font-size:13px;font-weight:700;display:flex;flex-direction:column;gap:8px;min-width:155px;box-shadow:0 8px 20px rgba(0,0,0,0.45);";
     const musicOn = localStorage.getItem("musicEnabled") !== "false";
     const sfxOn   = localStorage.getItem("soundEnabled") !== "false";
-    settingsPopover.innerHTML = `<label style="display:flex;align-items:center;justify-content:space-between;cursor:pointer;gap:10px;"><span>🎵 Nhạc nền</span><input type="checkbox" id="cpvm-res-music" ${musicOn ? "checked" : ""} /></label><label style="display:flex;align-items:center;justify-content:space-between;cursor:pointer;gap:10px;"><span>🔊 Hiệu ứng</span><input type="checkbox" id="cpvm-res-sfx" ${sfxOn ? "checked" : ""} /></label>`;
+    settingsPopover.innerHTML = `<label style="display:flex;align-items:center;justify-content:space-between;cursor:pointer;gap:10px;"><span>Nhạc nền</span><input type="checkbox" id="cpvm-res-music" ${musicOn ? "checked" : ""} /></label><label style="display:flex;align-items:center;justify-content:space-between;cursor:pointer;gap:10px;"><span>Hiệu ứng</span><input type="checkbox" id="cpvm-res-sfx" ${sfxOn ? "checked" : ""} /></label>`;
     root.appendChild(settingsPopover);
     settingsPopover.querySelector("#cpvm-res-music").onchange = (e) => {
       localStorage.setItem("musicEnabled", e.target.checked ? "true" : "false");
@@ -453,6 +664,29 @@ export function showMatchResultOverlay(scene, {
     };
   };
 
+  // Nền tia nắng xoay chậm + các ngôi sao trắng lấp lánh giống ảnh mẫu 1
+  const sunburst = document.createElement("div");
+  sunburst.className = "cpvm-sunburst";
+  root.appendChild(sunburst);
+
+  const starsBg = document.createElement("div");
+  starsBg.className = "cpvm-bg-stars";
+  starsBg.innerHTML = `
+    <svg width="100%" height="100%" viewBox="0 0 1128 636" preserveAspectRatio="none">
+      <g fill="#ffffff">
+        <polygon class="cpvm-star-tw" points="150,24 154,34 165,35 157,42 159,53 150,47 141,53 143,42 135,35 146,34"/>
+        <polygon class="cpvm-star-tw" points="996,492 1001,504 1014,505 1004,513 1007,526 996,519 985,526 988,513 978,505 991,504"/>
+        <polygon class="cpvm-star-tw" points="104,458 107,466 116,467 109,473 111,481 104,477 97,481 99,473 92,467 101,466"/>
+        <polygon class="cpvm-star-tw" points="1032,126 1035,134 1044,135 1037,140 1039,149 1032,144 1025,149 1027,140 1020,135 1029,134"/>
+        <circle class="cpvm-star-tw" cx="96" cy="148" r="3"/>
+        <circle class="cpvm-star-tw" cx="118" cy="296" r="2.2"/>
+        <circle class="cpvm-star-tw" cx="72" cy="542" r="3.4"/>
+        <circle class="cpvm-star-tw" cx="1064" cy="340" r="2.4"/>
+        <circle class="cpvm-star-tw" cx="940" cy="58" r="2.6"/>
+        <circle class="cpvm-star-tw" cx="242" cy="596" r="2.6"/>
+      </g>
+    </svg>`;
+  root.appendChild(starsBg);
   root.appendChild(backBtn);
   root.appendChild(settingBtn);
 
@@ -502,10 +736,10 @@ export function showMatchResultOverlay(scene, {
           <feDropShadow dx="0" dy="5" stdDeviation="3" flood-color="#000000" flood-opacity="0.52"/>
         </filter>
       </defs>
-      <g filter="url(#cpvmTitleShadow)" font-family="Signika, 'Segoe UI', sans-serif" font-weight="700" font-size="60" letter-spacing="2" text-anchor="middle">
-        <text x="170" y="66" fill="none" stroke="${outerStroke}" stroke-width="11" stroke-linejoin="round" stroke-linecap="round">${titleLabel}</text>
-        <text x="170" y="66" fill="none" stroke="${innerStroke}" stroke-width="4.5" stroke-linejoin="round" stroke-linecap="round">${titleLabel}</text>
-        <text x="170" y="66" fill="url(#cpvmTitleGrad)">${titleLabel}</text>
+      <g filter="url(#cpvmTitleShadow)" font-family="Signika, 'Segoe UI', sans-serif" font-weight="800" font-size="66" letter-spacing="2" text-anchor="middle">
+        <text x="170" y="68" fill="none" stroke="${outerStroke}" stroke-width="12" stroke-linejoin="round" stroke-linecap="round">${titleLabel}</text>
+        <text x="170" y="68" fill="none" stroke="${innerStroke}" stroke-width="4.8" stroke-linejoin="round" stroke-linecap="round">${titleLabel}</text>
+        <text x="170" y="68" fill="url(#cpvmTitleGrad)">${titleLabel}</text>
       </g>
     </svg>
   `;
@@ -517,9 +751,17 @@ export function showMatchResultOverlay(scene, {
   const dashed = document.createElement("div");
   dashed.className = "cpvm-res-dashed";
 
-  // 4 hàng kết quả
-  rowsData.forEach((row) => {
+  // 4 hàng kết quả với hiệu ứng trượt xuất hiện tuần tự & chạy số mượt mà
+  const countUpTargets = [];
+  const fmtCompactCoin = (val) => {
+    const abs = Math.abs(Math.round(val));
+    if (abs >= 1000) return `${(abs / 1000).toFixed(abs % 1000 === 0 ? 0 : 1)}K`;
+    return abs.toLocaleString("vi-VN");
+  };
+
+  rowsData.forEach((row, rowIdx) => {
     const rEl = document.createElement("div");
+    rEl.style.animationDelay = `${0.12 + rowIdx * 0.08}s`;
     if (!row) {
       rEl.className = "cpvm-res-row empty";
       rEl.innerHTML = `
@@ -532,8 +774,9 @@ export function showMatchResultOverlay(scene, {
 
     const isWinRow = !!row.is_winner;
     const isMeRow = myUserId && Number(row.user_id) === Number(myUserId);
-    const sign = row.ecoin_delta >= 0 ? "+" : "-";
-    const ecoinTxt = `${sign}${Math.abs(Number(row.ecoin_delta || 0)).toLocaleString("vi-VN")}`;
+    const ecoinVal = Number(row.ecoin_delta || 0);
+    const sign = ecoinVal >= 0 ? "+" : "-";
+    const cupVal = Number(row.exp_gained ?? row.cups ?? (isWinRow ? 35 : 10));
     const avId = ((Math.max(1, Math.floor(Number(row.active_avatar_id) || 1)) - 1) % 35) + 1;
     const avFile = `assets/resources/Avatar/PNG/avatar_${String(avId).padStart(2, "0")}.png`;
 
@@ -541,20 +784,53 @@ export function showMatchResultOverlay(scene, {
     rEl.innerHTML = `
       <div class="cpvm-res-tag ${isWinRow ? "win" : "lose"}">${isWinRow ? "THẮNG" : "THUA"}</div>
       <div class="cpvm-res-ava">
-        <img src="${avFile}" onerror="this.style.display='none';this.parentNode.textContent='🧑';" alt="" />
+        <img src="${avFile}" onerror="this.style.display='none';" alt="" />
       </div>
       <div class="cpvm-res-name">
         <span>${String(row.name || "").replace(/</g, "&lt;")}</span>
-        ${isMeRow ? `<span style="font-size:11px;padding:1px 7px;border-radius:99px;background:#fde047;color:#451a03;-webkit-text-stroke:0;">BẠN</span>` : ""}
+        ${isMeRow ? `<span class="cpvm-me-badge">BẠN</span>` : ""}
       </div>
       <div class="cpvm-res-vdiv"></div>
       <div class="cpvm-res-stats">
-        <div class="cpvm-stat-cell"><span class="cpvm-stat-num">${ecoinTxt}</span>${ECOIN_IMG}</div>
-        <div class="cpvm-stat-cell"><span class="cpvm-stat-num">${isWinRow ? `+${Number(row.cups || 20)}` : `${Number(row.cups || 0)}`}</span>${SVG_TROPHY_BADGE}</div>
+        <div class="cpvm-stat-cell"><span class="cpvm-stat-num cpvm-cu-coin">${sign}${fmtCompactCoin(ecoinVal)}</span>${ECOIN_IMG}</div>
+        <div class="cpvm-stat-cell"><span class="cpvm-stat-num cpvm-cu-cup">+${cupVal}</span>${CUP_IMG}</div>
       </div>
     `;
     dashed.appendChild(rEl);
+    countUpTargets.push({
+      coinEl: rEl.querySelector(".cpvm-cu-coin"),
+      cupEl:  rEl.querySelector(".cpvm-cu-cup"),
+      sign,
+      ecoinAbs: Math.abs(ecoinVal),
+      cupVal,
+      isWinRow,
+    });
   });
+
+  // Hiệu ứng chạy số (count-up) mượt trong 650ms ngay sau khi bảng xuất hiện
+  if (countUpTargets.length > 0) {
+    const cuStart = performance.now() + 260;
+    const cuDur = 650;
+    const tickCountUp = (now) => {
+      if (!document.getElementById("cpvm-match-result-root")) return;
+      const p = Math.max(0, Math.min(1, (now - cuStart) / cuDur));
+      const ease = 1 - Math.pow(1 - p, 3);
+      countUpTargets.forEach((it) => {
+        if (it.coinEl) it.coinEl.textContent = `${it.sign}${fmtCompactCoin(it.ecoinAbs * ease)}`;
+        if (it.cupEl) {
+          const curCup = Math.round(it.cupVal * ease);
+          it.cupEl.textContent = `+${curCup}`;
+        }
+      });
+      if (p < 1) requestAnimationFrame(tickCountUp);
+    };
+    requestAnimationFrame(tickCountUp);
+  }
+
+  const mySummary = Array.isArray(data.players_summary)
+    ? data.players_summary.find((p) => Number(p.user_id) === Number(myUserId))
+    : null;
+  const maxChestPicks = Math.max(1, Math.min(2, Number(mySummary?.chest_picks || 1)));
 
   // Khu vực QUÀ TẶNG trực tiếp trên nền kem (KHÔNG khung hộp nâu)
   const giftArea = document.createElement("div");
@@ -563,28 +839,124 @@ export function showMatchResultOverlay(scene, {
   const giftLeft = document.createElement("div");
   giftLeft.innerHTML = `
     <div class="cpvm-gift-heading">QUÀ TẶNG</div>
-    <div id="cpvm-gift-sub" class="cpvm-gift-sub">Chọn một hộp quà trong ba hộp quà</div>
+    <div id="cpvm-gift-sub" class="cpvm-gift-sub">${maxChestPicks > 1 ? `Chọn ${maxChestPicks} hộp quà trong ba hộp quà (Ưu ái ${mySummary?.vip_tier || "VIP"})` : "Chọn một hộp quà trong ba hộp quà"}</div>
   `;
 
   const chestsWrap = document.createElement("div");
   chestsWrap.className = "cpvm-gift-chests";
 
-  let picked = false;
+  let finishedPicking = false;
   let claiming = false;
+  const pickedIndices = [];
+  const pickedRewards = [];
+
+  const SVG_CLOVER = `
+    <svg width="32" height="32" viewBox="0 0 36 36" style="filter:drop-shadow(0 2px 3px rgba(21,128,61,0.4));">
+      <path d="M18 19 C18 24 19 29 22 32" fill="none" stroke="#15803d" stroke-width="2.6" stroke-linecap="round"/>
+      <circle cx="13.5" cy="13.5" r="5.5" fill="#4ade80" stroke="#15803d" stroke-width="1.6"/>
+      <circle cx="22.5" cy="13.5" r="5.5" fill="#22c55e" stroke="#15803d" stroke-width="1.6"/>
+      <circle cx="13.5" cy="21.5" r="5.5" fill="#22c55e" stroke="#15803d" stroke-width="1.6"/>
+      <circle cx="22.5" cy="21.5" r="5.5" fill="#16a34a" stroke="#15803d" stroke-width="1.6"/>
+      <circle cx="18" cy="17.5" r="2.2" fill="#bbf7d0"/>
+    </svg>`;
 
   const renderRewardIcon = (rw) => {
     if (rw.type === "potion") return SVG_POTION;
     if (rw.type === "ecoin")  return ECOIN_IMG_LG;
-    return `<span style="font-size:26px;line-height:1;">🍀</span>`;
+    return SVG_CLOVER;
   };
 
-  const revealAllChests = (pickedIdx, allChests, pickedReward) => {
-    picked = true;
+  let giftModalTimer = null;
+
+  const showGiftRewardPopup = (rewardsList) => {
+    const validRewards = (Array.isArray(rewardsList) ? rewardsList : []).filter(Boolean);
+    if (!validRewards.length) return;
+    if (giftModalTimer) { clearInterval(giftModalTimer); giftModalTimer = null; }
+    root.querySelector(".cpvm-gift-modal")?.remove();
+
+    const hasRealPrize = validRewards.some((r) => r.type !== "luck");
+    const bannerTitle = hasRealPrize ? "Chúc mừng bạn đã nhận được quà" : "Chúc bạn may mắn lần sau!";
+
+    const renderModalCard = (rw) => {
+      let title = "Phần thưởng";
+      let iconHtml = "";
+      let qtyText = "";
+      if (rw.type === "ecoin") {
+        title = "Ecoin";
+        iconHtml = `<img src="assets/ui/shared/coin.png" style="width:68px;height:68px;object-fit:contain;filter:drop-shadow(0 4px 10px rgba(0,0,0,0.45));" alt="Ecoin" />`;
+        qtyText = `+${Number(rw.amount || 0).toLocaleString("vi-VN")}`;
+      } else if (rw.type === "potion") {
+        title = "Sách Cổ May Mắn";
+        iconHtml = `<img src="assets/resources/Book/15.png" style="width:72px;height:72px;object-fit:contain;filter:drop-shadow(0 4px 10px rgba(80,20,120,0.55));" alt="Sách Cổ" />`;
+        qtyText = `${Number(rw.amount || 1)}`;
+      } else {
+        title = "May Mắn";
+        iconHtml = `<svg width="64" height="64" viewBox="0 0 36 36" style="filter:drop-shadow(0 4px 8px rgba(21,128,61,0.45));"><circle cx="13" cy="14" r="6" fill="#4ade80" stroke="#166534" stroke-width="1.4"/><circle cx="23" cy="14" r="6" fill="#4ade80" stroke="#166534" stroke-width="1.4"/><circle cx="18" cy="22" r="6" fill="#22c55e" stroke="#166534" stroke-width="1.4"/><path d="M18 24 Q19 30 22 33" fill="none" stroke="#15803d" stroke-width="2.4" stroke-linecap="round"/><circle cx="18" cy="17.5" r="2.2" fill="#bbf7d0"/></svg>`;
+        qtyText = "Lần sau nhé!";
+      }
+      return `
+        <div class="cpvm-gift-card">
+          <div class="cpvm-gift-card-head">${title}</div>
+          <div class="cpvm-gift-card-body">
+            ${iconHtml}
+            <div class="cpvm-gift-card-qty">${qtyText}</div>
+          </div>
+        </div>
+      `;
+    };
+
+    const modal = document.createElement("div");
+    modal.className = "cpvm-gift-modal";
+    let remainSec = 12;
+
+    let claimBtnInner = `<span style="display:inline-flex;align-items:center;justify-content:center;width:156px;height:42px;border-radius:999px;background:linear-gradient(180deg,#fbbf24 0%,#f59e0b 55%,#d97706 100%);border:2px solid #fff8e1;color:#fff;font-size:17px;font-weight:900;box-shadow:0 3px 0 #92400e;">Nhận</span>`;
+    if (scene?.textures) {
+      const candyClaim = getCandyButtonDataURL(scene, {
+        w: 158, h: 42, label: "Nhận", variant: "orange", fontSize: 17,
+      });
+      claimBtnInner = `<img src="${candyClaim.url}" width="${candyClaim.displayW}" height="${candyClaim.displayH}" style="display:block;pointer-events:none;" alt="Nhận" />`;
+    }
+
+    modal.innerHTML = `
+      <div class="cpvm-gift-timer" id="cpvmGiftTimer">Tự động đóng sau: ${remainSec}</div>
+      <div class="cpvm-gift-banner">
+        <div class="cpvm-gift-banner-txt">${bannerTitle}</div>
+      </div>
+      <div class="cpvm-gift-cards-row">
+        ${validRewards.map(renderModalCard).join("")}
+      </div>
+      <button type="button" class="cpvm-gift-claim-btn" id="cpvmGiftClaimBtn">${claimBtnInner}</button>
+    `;
+
+    const dismissModal = () => {
+      if (giftModalTimer) { clearInterval(giftModalTimer); giftModalTimer = null; }
+      modal.classList.remove("show");
+      setTimeout(() => { try { modal.remove(); } catch {} }, 180);
+    };
+
+    modal.querySelector("#cpvmGiftClaimBtn")?.addEventListener("click", dismissModal);
+    root.appendChild(modal);
+    requestAnimationFrame(() => modal.classList.add("show"));
+
+    const timerEl = modal.querySelector("#cpvmGiftTimer");
+    giftModalTimer = setInterval(() => {
+      remainSec -= 1;
+      if (remainSec <= 0) {
+        dismissModal();
+      } else if (timerEl) {
+        timerEl.textContent = `Tự động đóng sau: ${remainSec}`;
+      }
+    }, 1000);
+  };
+
+  const revealAllChests = (pickedList, allChests, rewardsList) => {
+    finishedPicking = true;
     const subEl = giftLeft.querySelector("#cpvm-gift-sub");
     if (subEl) {
-      subEl.innerHTML = pickedReward.type === "luck"
-        ? `<span style="color:#64748b;">🍀 Chúc bạn may mắn lần sau!</span>`
-        : `<span style="color:#15803d;">🎉 Bạn nhận được: <b>${pickedReward.label}</b></span>`;
+      const wonLabels = rewardsList.filter((r) => r && r.type !== "luck").map((r) => r.label);
+      subEl.innerHTML = wonLabels.length === 0
+        ? `<span style="color:#64748b;">Chúc bạn may mắn lần sau!</span>`
+        : `<span style="color:#15803d;">Bạn nhận được: <b>${wonLabels.join(" + ")}</b></span>`;
     }
 
     chestsWrap.innerHTML = "";
@@ -592,7 +964,7 @@ export function showMatchResultOverlay(scene, {
       const slot = document.createElement("div");
       slot.className = "cpvm-chest-btn";
       slot.style.cursor = "default";
-      const isMePick = idx === pickedIdx;
+      const isMePick = pickedList.includes(idx);
       const color = rw.type === "potion" ? "#6b21a8" : rw.type === "ecoin" ? "#b45309" : "#475569";
       slot.innerHTML = `
         <div class="cpvm-reward-box ${isMePick ? "picked" : "unpicked"}">
@@ -604,6 +976,7 @@ export function showMatchResultOverlay(scene, {
     });
 
     continueBtn.style.display = "inline-flex";
+    showGiftRewardPopup(rewardsList);
   };
 
   const fallbackLocalChests = (chestIdx) => {
@@ -631,7 +1004,7 @@ export function showMatchResultOverlay(scene, {
     btn.title = "Bấm để mở rương quà";
     btn.innerHTML = `<img src="assets/ui/shared/treasure_chest.png" style="width:84px;height:74px;object-fit:contain;filter:drop-shadow(0 4px 6px rgba(80,35,0,0.38));" alt="Rương quà" />`;
     btn.onclick = async () => {
-      if (picked || claiming) return;
+      if (finishedPicking || claiming || pickedIndices.includes(idx)) return;
       claiming = true;
       btn.style.transform = "scale(1.14)";
 
@@ -648,9 +1021,8 @@ export function showMatchResultOverlay(scene, {
             }),
           });
           const json = await resp.json();
-          if (json?.success && Array.isArray(json.all_chests)) {
+          if (json?.success && json.reward) {
             result = json;
-            // Đồng bộ lại Ecoin vào localStorage nếu nhận được Ecoin
             if (json.ecoin_after != null) {
               try {
                 const pd = JSON.parse(localStorage.getItem("playerData") || "null");
@@ -667,7 +1039,35 @@ export function showMatchResultOverlay(scene, {
       }
 
       if (!result) result = fallbackLocalChests(idx);
-      revealAllChests(result.picked_index, result.all_chests, result.reward);
+      pickedIndices.push(idx);
+      pickedRewards.push(result.reward);
+
+      const picksRemaining = Number(result.picks_remaining ?? 0);
+      if (picksRemaining > 0 && !Array.isArray(result.all_chests)) {
+        // Mở riêng rương vừa chọn, cho phép chọn thêm 1 rương nữa (SS / VIP)
+        const rw = result.reward;
+        const color = rw.type === "potion" ? "#6b21a8" : rw.type === "ecoin" ? "#b45309" : "#475569";
+        btn.className = "cpvm-chest-btn";
+        btn.style.transform = "";
+        btn.style.cursor = "default";
+        btn.innerHTML = `
+          <div class="cpvm-reward-box picked">
+            ${renderRewardIcon(rw)}
+            <div style="font-size:11px;font-weight:700;color:${color};margin-top:3px;line-height:1.15;">${rw.label}</div>
+          </div>
+        `;
+        const subEl = giftLeft.querySelector("#cpvm-gift-sub");
+        if (subEl) {
+          subEl.innerHTML = `<span style="color:#15803d;">Đã mở: <b>${rw.label}</b> — Chọn thêm <b>${picksRemaining}</b> rương nữa!</span>`;
+        }
+        claiming = false;
+      } else {
+        revealAllChests(
+          Array.isArray(result.picked_indices) ? result.picked_indices : pickedIndices,
+          result.all_chests || [],
+          pickedRewards
+        );
+      }
     };
     chestsWrap.appendChild(btn);
   });
@@ -678,10 +1078,18 @@ export function showMatchResultOverlay(scene, {
   board.appendChild(dashed);
   root.appendChild(board);
 
-  // Nút Tiếp tục (hiện rõ sau khi đã chọn rương quà)
+  // Nút Tiếp tục dùng Candy Pill 3D đồng bộ 100% các nút trong game (hiện sau khi chọn rương)
   const continueBtn = document.createElement("button");
+  continueBtn.type = "button";
   continueBtn.className = "cpvm-continue-btn";
-  continueBtn.textContent = "Tiếp Tục";
+  if (scene?.textures) {
+    const candyImg = getCandyButtonDataURL(scene, {
+      w: 168, h: 42, label: "Tiếp tục", variant: "green", fontSize: 17,
+    });
+    continueBtn.innerHTML = `<img src="${candyImg.url}" width="${candyImg.displayW}" height="${candyImg.displayH}" style="display:block;pointer-events:none;" alt="Tiếp tục" />`;
+  } else {
+    continueBtn.textContent = "TIẾP TỤC";
+  }
   continueBtn.style.display = "none";
   continueBtn.onclick = () => {
     closeMatchResultOverlay();

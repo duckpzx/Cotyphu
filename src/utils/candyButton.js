@@ -382,3 +382,18 @@ export function createCandyPillButton(scene, {
 
   return { img, zone, objects: [img, zone] };
 }
+
+/**
+ * Trả về dataURL ảnh nút Candy Pill (đã có chữ) để dùng cho nút DOM — giống hệt nút Phaser.
+ * Kích thước hiển thị CSS = (w + 24) x (h + 24) (đã gồm padding đổ bóng 12px mỗi cạnh).
+ */
+export function getCandyButtonDataURL(scene, { w, h, label = "", variant = "orange", fontSize = null, hovered = false } = {}) {
+  const bw = Math.round(w);
+  const bh = Math.round(h);
+  const cleanTxt = cleanButtonLabel(label);
+  const fsTag = fontSize ? Math.round(fontSize) : "auto";
+  const key = `candy_btn_${variant}_${bw}x${bh}_${fsTag}_${cleanTxt}_${hovered ? "h" : "n"}`;
+  renderCandyButtonTexture(scene, key, bw, bh, cleanTxt, variant, hovered, fontSize);
+  const src = scene.textures.get(key).getSourceImage();
+  return { url: src.toDataURL("image/png"), displayW: bw + 24, displayH: bh + 24 };
+}

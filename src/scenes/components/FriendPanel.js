@@ -419,6 +419,7 @@ export default class FriendPanel {
           } else if (e.key.length === 1) {
             this._searchQuery = (this._searchQuery || "") + e.key;
             this._searchTxt.setText(this._searchQuery);
+            this._searchPh.setVisible(!this._searchQuery);
             this._rebuildList();
           }
         };
@@ -939,7 +940,7 @@ export default class FriendPanel {
     push(btn.zone);
   }
 
-  /** Row kết quả tìm kiếm: tên + nút Kết Bạn */
+  /** Row kết quả tìm kiếm: avatar + tên (bấm xem hồ sơ) + nút Kết Bạn Candy Pill 3D */
   _buildSearchRow(L, rowY, W, H, user, D) {
     const midY = rowY + H / 2;
     const push = o => { this._listObjs.push(o); return o; };
@@ -967,10 +968,53 @@ export default class FriendPanel {
       fontFamily: "Signika", fontSize: "12px", color: "#6b4816", fontStyle: "bold"
     }).setOrigin(0, 0.5).setDepth(D + 2));
 
-    this._buildTextBtn(L + W - 14 - 90, midY, 90, 30, "Kết Bạn", 0x1a6abf, D, () => {
-      this.socket?.emit("friend:request", { to_id: user.id });
-      this.scene._showToast?.(`Đã gửi lời mời tới ${user.name}!`);
-    });
+    // ── Click avatar / tên → mở PlayerProfilePanel ───────────────
+    const btnW = 104, btnH = 34;
+    const btnCX = L + W - 14 - btnW / 2;
+    const clickW = Math.max(180, (btnCX - btnW / 2 - 12) - (L + 10));
+    const openProfile = () => {
+      if (this._profilePanel) { this._profilePanel.destroy(); this._profilePanel = null; }
+      const { width, height } = this.scene.scale;
+      this._profilePanel = new PlayerProfilePanel(this.scene, {
+        socket: this.socket,
+        depth:  this.depth + 50,
+      });
+      this._profilePanel.open(width, height, {
+        user_id:          user.id,
+        name:             user.name || user.username || "Player",
+        username:         user.username || "",
+        active_avatar_id: user.active_avatar_id || 1,
+        character_name:   user.character_name || "Unknown",
+        skin_id:          user.skin_id || 1,
+      }, this._myUserId);
+    };
+    push(this.scene.add.zone(L + 10 + clickW / 2, midY, clickW, H - 8)
+      .setInteractive({ cursor: "pointer" }).setDepth(D + 5))
+      .on("pointerdown", openProfile);
+
+    // ── Nút Kết Bạn đồng bộ Candy Pill 3D ────────────────────────
+    const isAlreadyFriend = (this._friends || []).some(f => Number(f.friend_uid ?? f.id) === Number(user.id));
+    const isSelf = this._myUserId != null && Number(this._myUserId) === Number(user.id);
+    let btnObjs = [];
+    const renderActionBtn = (disabled, label = "Kết bạn") => {
+      btnObjs.forEach(o => { try { o?.destroy?.(); } catch (e) {} });
+      btnObjs = [];
+      const b = createCandyPillButton(this.scene, {
+        x: btnCX, y: midY, w: btnW, h: btnH,
+        label,
+        variant: "blue",
+        disabled,
+        depth: D + 2,
+        zoneDepth: D + 5,
+        onClick: disabled ? null : () => {
+          this.socket?.emit("friend:request", { to_id: user.id });
+          this.scene._showToast?.(`Đã gửi lời mời tới ${user.name}!`);
+          renderActionBtn(true, "Đã gửi");
+        },
+      });
+      b.objects.forEach(o => { btnObjs.push(o); push(o); });
+    };
+    renderActionBtn(isAlreadyFriend || isSelf, isAlreadyFriend ? "Bạn bè" : "Kết bạn");
   }
 
   /** Nút icon nhỏ (emoji) */
