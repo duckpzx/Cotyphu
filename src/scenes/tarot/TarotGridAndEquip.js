@@ -148,6 +148,8 @@ export const TarotGridAndEquipMethods = {
                     name: d.name || t.name,
                     effect: d.effect || t.description,
                     effect_type: d.effect_type || t.effect_type,
+                    art_lv1: t.art_lv1,
+                    art_lv2: t.art_lv2,
                     level: d.level || getTarotLevel(this, t.id),
                     cooldown_seconds: d.cooldown_seconds ?? t.cooldown_seconds ?? 0,
                     lv1_cooldown: d.lv1_cooldown ?? t.cooldown_seconds ?? 0,
@@ -467,9 +469,14 @@ export const TarotGridAndEquipMethods = {
                 hintTxt.setVisible(false);
                 drawHasCard();
 
-                const img = scene.add.image(cx, cy, key);
-                const scale = Math.min((w - 2) / img.width, (h - 2) / img.height);
-                img.setScale(scale).setDepth(5);
+                const crisp = scene._getCrispCardTexture?.(key, w - 2, h - 2);
+                const img = crisp
+                    ? scene.add.image(Math.round(cx), Math.round(cy), crisp.key).setDisplaySize(crisp.w, crisp.h).setDepth(5)
+                    : scene.add.image(cx, cy, key);
+                if (!crisp) {
+                    const scale = Math.min((w - 2) / img.width, (h - 2) / img.height);
+                    img.setScale(scale).setDepth(5);
+                }
                 imgObj = img;
                 ref.imgObj = img;
                 ref.hasCard = true;
@@ -512,7 +519,7 @@ export const TarotGridAndEquipMethods = {
 
             const label = "Thông tin thẻ";
             const letterSpace = 1.4;
-            ctx.font = "800 20px 'Baloo 2', 'Signika', sans-serif";
+            ctx.font = "800 20px Signika, sans-serif";
             ctx.textAlign = "left";
             ctx.textBaseline = "middle";
             ctx.lineJoin = "round";
@@ -848,18 +855,27 @@ getTarotColor(effectType) {
         swap_planet:               0x9966ff,  // tím xanh — hoán đổi
         bonus_starting_cash_percent: 0xf5a623, // vàng cam — Tài Phú
         protect_planet_turns:      0x4488ff,  // xanh dương — Bảo Vệ
+        tarot_build_coupon: 0x49e6c7,
+        tarot_safety_ward: 0x74d7ff,
+        tarot_liquidation: 0xffaf61,
+        tarot_balanced_dice: 0xcf9aff,
+        tarot_scholarship: 0xf4e1a1,
+        tarot_start_ticket: 0x98f88b,
     };
 
     return map[effectType] || 0xc08a40;
 },
 
-async loadTarotAssetsFromServer() {
+async loadTarotAssetsFromServer(visit) {
+    let catalog;
     try {
-        this.tarotList = await this.fetchTarots();
+        catalog = await this.fetchTarots();
     } catch (e) {
         console.warn("Failed to load tarots from server:", e);
-        this.tarotList = [];
+        catalog = [];
     }
+    if (this._tarotVisit !== visit) return;
+    this.tarotList = catalog;
     this.cardData = {};
 
     if (!this.tarotList.length) return;
@@ -882,6 +898,7 @@ async loadTarotAssetsFromServer() {
         const uid = this.playerUserId;
         if (uid) {
             const r = await fetch(`${SERVER_URL}/users/${uid}/tarots/upgrades`).then(x => x.json());
+            if (this._tarotVisit !== visit) return;
             if (r?.success) {
                 saveTarotLevels(this, r.levels || {});
                 // Thời gian hồi chiêu theo cấp: Lv1 lâu hơn Lv2
@@ -899,30 +916,39 @@ async loadTarotAssetsFromServer() {
             }
         }
     } catch (e) { /* dùng cấp đã lưu cục bộ */ }
+    if (this._tarotVisit !== visit) return;
 
     // Load ảnh theo cấp: Lv1 → Tarot_1, Lv2 → Tarot_2 (texture sai cấp sẽ bị thay)
     const toLoad = this.tarotList.filter(tarot =>
-        prepareLevelTexture(this, `tarot_${tarot.id}`, getTarotLevel(this, tarot.id))
+        prepareLevelTexture(this, `tarot_${tarot.id}`, getTarotLevel(this, tarot.id), tarot)
     );
 
     if (!toLoad.length) return;
 
     await new Promise((resolve) => {
-        let loaded = 0;
-        const total = toLoad.length;
-        const done = () => { if (++loaded >= total) resolve(); };
-
-        this.load.on("filecomplete", done);
-        this.load.on("loaderror", (file) => {
+        const pending = new Set(toLoad.map(tarot => `tarot_${tarot.id}`));
+        const finish = () => {
+            this.load.off("filecomplete", done);
+            this.load.off("loaderror", failed);
+            this.events.off("shutdown", finish);
+            resolve();
+        };
+        const done = key => { if (pending.delete(key) && !pending.size) finish(); };
+        const failed = file => {
+            if (!pending.has(file.key)) return;
             console.warn("Tarot image load error:", file.key, file.src);
-            done();
-        });
+            done(file.key);
+        };
+        this.load.on("filecomplete", done);
+        this.load.on("loaderror", failed);
+        this.events.once("shutdown", finish);
         toLoad.forEach((tarot) => {
             const lv = getTarotLevel(this, tarot.id);
-            this.load.image(`tarot_${tarot.id}`, tarotImagePath(tarot.id, lv));
+            this.load.image(`tarot_${tarot.id}`, tarotImagePath(tarot.id, lv, false, tarot));
         });
         this.load.start();
     });
-    this.tarotList.forEach(t => markLevelTexture(this, `tarot_${t.id}`, getTarotLevel(this, t.id)));
+    if (this._tarotVisit !== visit) return;
+    this.tarotList.forEach(t => markLevelTexture(this, `tarot_${t.id}`, getTarotLevel(this, t.id), t));
 }
 };

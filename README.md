@@ -28,6 +28,25 @@ Khác với Monopoly truyền thống:
 
 ---
 
+## Demo cho hội đồng
+
+Tại thư mục source, chạy `npm run demo` hoặc chọn **Cờ Tỷ Phú · Demo hội đồng** trong **Terminal → Run Task** của VS Code. Lệnh tự mở trình duyệt và tận dụng máy chủ game nếu máy chủ đã chạy. Bạn cũng có thể [mở chế độ trình diễn trực tiếp](http://localhost:3000/?demo=showcase) hoặc bấm **Shift+D** trong game.
+
+Dùng tài khoản đã chọn nhân vật và trang bị sẵn hai thẻ muốn trình diễn. Nếu chọn một phần trước khi đăng nhập, game mở phần đó sau khi vào sảnh.
+
+| Phím | Phần trình diễn | Nội dung nên chiếu |
+|------|-------------------|--------------------|
+| **1** | Sảnh chính | Bản đồ đảo nổi, nhân vật và thời tiết |
+| **2** | Ván thử với bot | Tung xúc xắc, ô đặc biệt và kỹ năng nộ |
+| **3** | Thẻ bài & hiệu ứng | Bộ thẻ mới và nút **Xem hiệu ứng** |
+| **4** | Phòng Nghiên cứu | Phù thủy nâng cấp thẻ, Quiz 60s và chế tạo bùa |
+| **5** | Xếp hạng mùa | Linh vật, hạng cá nhân, đếm ngược và quà xếp hạng |
+| **6** | Đấu trường | Tạo phòng, thể thức chơi và chọn mức cược |
+
+**0** mở bảng, **Esc** đóng bảng. Trong ván thử, **F9** mở các nút chọn ô hoặc nạp nộ. Dùng chọn ô khi đến lượt tung của bạn. Ván thử không cộng trừ Ecoin hay EXP xếp hạng.
+
+---
+
 ## Chơi thế nào?
 
 ### Cơ bản

@@ -6,9 +6,12 @@ import db from "../../config/db.js";
 import adminRepo from "../../repositories/admin.repo.js";
 import weatherConfigService from "../../services/weatherConfig.service.js";
 import diceConfigService from "../../services/diceConfig.service.js";
+import { tarotStudio } from "../../services/tarotStudio.service.js";
+import { DEFAULT_WORLD_ANNOUNCEMENT, decodeWorldAnnouncement, encodeWorldAnnouncement } from "../../../shared/worldAnnouncement.js";
 
 export function createAdminGameConfigRouter({ adminService, deps }) {
   const router = express.Router();
+  const DEFAULT_WORLD_MSG = encodeWorldAnnouncement(DEFAULT_WORLD_ANNOUNCEMENT, "HOT");
 
   router.get("/questions", async (req, res) => {
     try {
@@ -52,7 +55,7 @@ export function createAdminGameConfigRouter({ adminService, deps }) {
   // ── TAROTS ───────────────────────────────────────────────────────
   router.get("/tarots", async (req, res) => {
     try {
-      res.json(await adminService.listTarots());
+      res.json(await tarotStudio.list());
     } catch (err) {
       console.error("GET /api/admin/tarots error:", err);
       res.status(500).json({ success: false, message: "Lỗi tải thẻ Tarot" });
@@ -61,7 +64,7 @@ export function createAdminGameConfigRouter({ adminService, deps }) {
 
   router.post("/tarots", async (req, res) => {
     try {
-      const result = await adminService.createTarot(req.adminUser.id, req.body);
+      const result = await tarotStudio.create(req.adminUser.id, req.body);
       res.status(result.success ? 201 : 400).json(result);
     } catch (err) {
       console.error("POST /api/admin/tarots error:", err);
@@ -71,7 +74,7 @@ export function createAdminGameConfigRouter({ adminService, deps }) {
 
   router.put("/tarots/:id", async (req, res) => {
     try {
-      const result = await adminService.updateTarot(req.adminUser.id, req.params.id, req.body);
+      const result = await tarotStudio.update(req.adminUser.id, req.params.id, req.body);
       res.status(result.success ? 200 : 400).json(result);
     } catch (err) {
       console.error("PUT /api/admin/tarots/:id error:", err);
@@ -81,13 +84,25 @@ export function createAdminGameConfigRouter({ adminService, deps }) {
 
   router.delete("/tarots/:id", async (req, res) => {
     try {
-      const result = await adminService.deleteTarot(req.adminUser.id, req.params.id);
+      const result = await tarotStudio.discard(req.adminUser.id, req.params.id, req.body || {});
       res.status(result.success ? 200 : 400).json(result);
     } catch (err) {
       console.error("DELETE /api/admin/tarots/:id error:", err);
       res.status(500).json({ success: false, message: "Lỗi xóa thẻ Tarot" });
     }
   });
+
+  for (const action of ["publish", "rollback"]) {
+    router.post(`/tarots/:id/${action}`, async (req, res) => {
+      try {
+        const result = await tarotStudio[action](req.adminUser.id, req.params.id, req.body || {});
+        res.status(result.success ? 200 : 400).json(result);
+      } catch (err) {
+        console.error(`POST admin tarot ${action} error:`, err);
+        res.status(500).json({ success: false, message: "Lỗi cập nhật phiên bản thẻ Tarot." });
+      }
+    });
+  }
 
   // ── CHARACTERS & SKILLS ──────────────────────────────────────────
   router.get("/characters", async (req, res) => {
@@ -96,6 +111,16 @@ export function createAdminGameConfigRouter({ adminService, deps }) {
     } catch (err) {
       console.error("GET /api/admin/characters error:", err);
       res.status(500).json({ success: false, message: "Lỗi tải danh sách nhân vật" });
+    }
+  });
+
+  router.post("/characters", async (req, res) => {
+    try {
+      const result = await adminService.createCharacter(req.adminUser.id, req.body);
+      res.status(result.success ? 201 : 400).json(result);
+    } catch (err) {
+      console.error("POST /api/admin/characters error:", err);
+      res.status(500).json({ success: false, message: "Lỗi đăng ký nhân vật" });
     }
   });
 
@@ -174,14 +199,14 @@ export function createAdminGameConfigRouter({ adminService, deps }) {
         ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
       `);
       const [[row]] = await db.query("SELECT message FROM world_announcement_settings WHERE id = 1 LIMIT 1");
-      res.json({ success: true, message: row?.message || DEFAULT_WORLD_MSG });
+      res.json({ success: true, ...decodeWorldAnnouncement(row?.message || DEFAULT_WORLD_MSG) });
     } catch {
-      res.json({ success: true, message: DEFAULT_WORLD_MSG });
+      res.json({ success: true, ...decodeWorldAnnouncement(DEFAULT_WORLD_MSG) });
     }
   });
   router.put("/world-announcement", async (req, res) => {
     try {
-      const msg = String(req.body?.message || "").trim().slice(0, 380) || DEFAULT_WORLD_MSG;
+      const msg = encodeWorldAnnouncement(req.body?.message, req.body?.icon || "HOT");
       await db.query(`
         CREATE TABLE IF NOT EXISTS world_announcement_settings (
           id TINYINT NOT NULL PRIMARY KEY,
@@ -193,9 +218,10 @@ export function createAdminGameConfigRouter({ adminService, deps }) {
         "INSERT INTO world_announcement_settings (id, message) VALUES (1, ?) ON DUPLICATE KEY UPDATE message = VALUES(message)",
         [msg]
       );
-      deps.io?.emit("world:announcement", { message: msg });
-      await adminRepo.logAudit(req.adminUser.id, "BROADCAST_WORLD_ANNOUNCEMENT", "world_announcement_settings", 1, { message: msg });
-      res.json({ success: true, message: msg });
+      const announcement = decodeWorldAnnouncement(msg);
+      deps.io?.emit("world:announcement", announcement);
+      await adminRepo.logAudit(req.adminUser.id, "BROADCAST_WORLD_ANNOUNCEMENT", "world_announcement_settings", 1, announcement);
+      res.json({ success: true, ...announcement });
     } catch (err) {
       res.status(500).json({ success: false, message: "Lỗi phát thông báo Chat Thế Giới" });
     }

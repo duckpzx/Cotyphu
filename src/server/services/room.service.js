@@ -1,16 +1,9 @@
 import roomRepo from "../repositories/room.repo.js";
+import { ROLL_LIMITS, ROOM_SEATS, BET_TIERS } from "../../shared/roomRules.js";
 
 const VALID_ROOM_TYPES = ["pho_thong", "tan_thu", "cao_thu", "bac_thay"];
-const VALID_MATCH_MODES = ["solo_2", "solo_3", "solo_4", "team_2v2"];
-const VALID_ROOM_STATUSES = ["waiting", "playing", "closed"];
-const VALID_BET_ECOINS = [5000, 20000, 50000, 200000, 500000, 1000000, 5000000];
-
-const MATCH_MODE_TO_MAX_PLAYERS = {
-  solo_2: 2,
-  solo_3: 3,
-  solo_4: 4,
-  team_2v2: 4
-};
+const VALID_MATCH_MODES = Object.keys(ROOM_SEATS);
+const VALID_BET_ECOINS = Object.keys(BET_TIERS).map(Number);
 
 const roomService = {
   async createRoom(payload) {
@@ -69,9 +62,12 @@ const roomService = {
       };
     }
 
-    const maxPlayers = MATCH_MODE_TO_MAX_PLAYERS[match_mode];
+    const rollLimit = payload.roll_limit === undefined ? 0 : payload.roll_limit;
+    if (!ROLL_LIMITS.includes(rollLimit)) return { success: false, message: "Giới hạn lần tung không hợp lệ" };
+    const maxPlayers = ROOM_SEATS[match_mode];
 
     const roomData = {
+      roll_limit: rollLimit,
       room_type,
       match_mode,
       bet_ecoin: Number(bet_ecoin),

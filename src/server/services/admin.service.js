@@ -6,6 +6,7 @@ import adminRepo from "../repositories/admin.repo.js";
 import userService from "./user.service.js";
 import assetUploadService from "./assetUpload.service.js";
 import weatherConfigService from "./weatherConfig.service.js";
+import { adminContent } from "./adminContent.service.js";
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -36,6 +37,14 @@ function computeExpiryDate(durationMinutes) {
  * Tạo AdminService với Dependency Injection cho live runtime state (io, gameStates, onlineUserSockets).
  */
 export function createAdminService({ io, gameStates, onlineUserSockets, clearRoomBotTimers }) {
+  function getOverviewTelemetry() {
+    return {
+      socket_connections: io?.engine?.clientsCount ?? null,
+      online_users: onlineUserSockets?.size ?? 0,
+      active_matches: Object.keys(gameStates || {}).length,
+    };
+  }
+
   function disconnectUserSockets(userId, reason) {
     const uid = Number(userId);
     const sockSet = onlineUserSockets?.get(uid);
@@ -63,6 +72,7 @@ export function createAdminService({ io, gameStates, onlineUserSockets, clearRoo
   }
 
   return {
+    getOverviewTelemetry,
     async login(username, password) {
       if (!username || !password) {
         return { success: false, message: "Vui lòng nhập đầy đủ tài khoản và mật khẩu" };
@@ -134,8 +144,7 @@ export function createAdminService({ io, gameStates, onlineUserSockets, clearRoo
         success: true,
         stats: {
           ...dbStats,
-          online_users: onlineUserSockets ? onlineUserSockets.size : 0,
-          active_matches: activeGameIds.length,
+          ...getOverviewTelemetry(),
           active_bots: activeBotCount,
           total_skins: totalSkins,
           total_maps: totalMaps,
@@ -351,65 +360,12 @@ export function createAdminService({ io, gameStates, onlineUserSockets, clearRoo
     },
 
     // ── TAROTS ─────────────────────────────────────────────────────
-    async listTarots() {
-      const tarots = await adminRepo.listTarots();
-      return { success: true, tarots };
-    },
-
-    async createTarot(adminId, body) {
-      if (!body?.name?.trim()) return { success: false, message: "Tên thẻ không được để trống" };
-      const id = await adminRepo.createTarot({
-        name: body.name.trim(),
-        description: String(body.description || "").trim(),
-        cooldown_seconds: Number(body.cooldown_seconds) || 0,
-        icon: String(body.icon || "").trim(),
-        effect_type: String(body.effect_type || "").trim(),
-      });
-      await adminRepo.logAudit(adminId, "CREATE_TAROT", "tarot", id, { name: body.name.trim() });
-      return { success: true, id, message: "Thêm thẻ Tarot thành công" };
-    },
-
-    async updateTarot(adminId, id, body) {
-      if (!body?.name?.trim()) return { success: false, message: "Tên thẻ không được để trống" };
-      const ok = await adminRepo.updateTarot(id, {
-        name: body.name.trim(),
-        description: String(body.description || "").trim(),
-        cooldown_seconds: Number(body.cooldown_seconds) || 0,
-        icon: String(body.icon || "").trim(),
-        effect_type: String(body.effect_type || "").trim(),
-      });
-      if (!ok) return { success: false, message: "Không tìm thấy thẻ Tarot" };
-      await adminRepo.logAudit(adminId, "UPDATE_TAROT", "tarot", id, { name: body.name.trim() });
-      return { success: true, message: "Cập nhật thẻ Tarot thành công" };
-    },
-
-    async deleteTarot(adminId, id) {
-      const ok = await adminRepo.deleteTarot(id);
-      if (!ok) return { success: false, message: "Không tìm thấy thẻ Tarot" };
-      await adminRepo.logAudit(adminId, "DELETE_TAROT", "tarot", id);
-      return { success: true, message: "Đã xóa thẻ Tarot" };
-    },
+    ...adminContent,
 
     // ── CHARACTERS & SKILLS ────────────────────────────────────────
     async listCharacters() {
       const characters = await adminRepo.listCharactersWithSkills();
-      return { success: true, characters };
-    },
-
-    async updateCharacterAndSkill(adminId, characterId, body) {
-      const cid = Number(characterId);
-      if (body.name !== undefined || body.price !== undefined) {
-        await adminRepo.updateCharacter(cid, { name: body.name, price: body.price });
-      }
-      if (body.passive_name !== undefined || body.active_name !== undefined) {
-        await adminRepo.upsertCharacterSkill(cid, body);
-      }
-      await adminRepo.logAudit(adminId, "UPDATE_CHARACTER", "character", cid, {
-        name: body.name,
-        price: body.price,
-        energy_cost: body.energy_cost,
-      });
-      return { success: true, message: "Cập nhật nhân vật & kỹ năng thành công" };
+      return { success: true, ability_vfx_version: 1, characters };
     },
 
     async getAuditLogs(limit = 80) {

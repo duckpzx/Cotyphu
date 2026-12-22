@@ -17,3 +17,7 @@ logs/
 Thumbs.db
 __MACOSX/
 ._*
+*.url
+assets/craftpix-net-*/
+assets/*/craftpix-net-*/
+design/vendor_packs/

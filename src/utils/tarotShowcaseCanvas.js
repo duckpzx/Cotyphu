@@ -173,10 +173,76 @@ function drawStageBackdrop(ctx, W, H, t) {
   }
 }
 
+const strategyPreviews = {
+  tarot_build_coupon: ["−15% phí xây", "#148c83", "Phiếu sẵn sàng"],
+  tarot_safety_ward: ["Chặn một lần", "#1d77a6", "Khiên sẵn sàng"],
+  tarot_liquidation: ["Thu 60% vốn", "#9b5427", "Chọn Tinh Cầu"],
+  tarot_balanced_dice: ["Tổng trong khoảng 4–10", "#6d39a6", "Mỗi viên từ 2 đến 5"],
+  tarot_scholarship: ["Thêm ½ mức cược", "#4564aa", "Thầy Giáo"],
+  tarot_start_ticket: ["Thêm 25% thưởng", "#27854a", "Vé Qua Trạm"],
+};
+
+function renderStrategyPreview(ctx, W, H, type, p, easeOut) {
+  const [result, color, ready] = strategyPreviews[type];
+  const tiles = drawBoardTiles(ctx, W, H, 4, 2);
+  const actor = tiles[1], target = tiles[2];
+  const progress = easeOut((p - 0.18) / 0.34);
+  const done = p >= 0.54;
+  const at = { x: actor.x + (target.x - actor.x) * progress, y: actor.y - Math.sin(progress * Math.PI) * 24 };
+  const heldY = H * 0.32;
+  drawBadge(ctx, W / 2, H * 0.17, done ? result : ready, color);
+  const coins = (from, to) => {
+    const t = easeOut((p - 0.48) / 0.36);
+    if (t > 0 && t < 1) drawCoin(ctx, from.x + (to.x - from.x) * t,
+      from.y + (to.y - from.y) * t - Math.sin(t * Math.PI) * 28, 9);
+  };
+  switch (type) {
+    case "tarot_build_coupon":
+      if (!done) drawBadge(ctx, at.x, heldY, "Phiếu", color);
+      if (done) drawHouse(ctx, target.x, target.y, 1, "#2ab9ad");
+      break;
+    case "tarot_safety_ward":
+      drawHouse(ctx, target.x, target.y, 1, "#639ce7");
+      if (!done) {
+        drawToken(ctx, target.x, target.y - 34, "#6bacef", "Khiên", 0.55);
+        if (progress > 0) {
+          ctx.fillStyle = "#a65bda";
+          ctx.beginPath();
+          ctx.arc(target.x + (1 - progress) * 48, target.y - 37, 5, 0, Math.PI * 2);
+          ctx.fill();
+        }
+      }
+      break;
+    case "tarot_liquidation":
+      drawToken(ctx, actor.x, actor.y, "#e29948", "BẠN");
+      if (!done) drawHouse(ctx, target.x, target.y, 2, "#df9557");
+      coins(target, actor);
+      break;
+    case "tarot_balanced_dice":
+      if (done) drawBadge(ctx, W / 2, heldY, "3 + 5 = 8", color);
+      drawToken(ctx, actor.x, actor.y, "#9878e0", "BẠN");
+      break;
+    case "tarot_scholarship":
+      drawToken(ctx, at.x, at.y, "#7c8be0", "BẠN");
+      drawBadge(ctx, target.x, heldY, done ? "Trả lời đúng" : "?", color);
+      coins({ x: target.x, y: heldY }, target);
+      break;
+    case "tarot_start_ticket":
+      drawToken(ctx, at.x, at.y, "#56d29d", "BẠN");
+      drawBadge(ctx, target.x, heldY, "Xuất Phát", color);
+      coins({ x: target.x, y: heldY }, target);
+      break;
+  }
+}
+
 function renderSimulationFrame(ctx, W, H, effectType, p, elapsed) {
   drawStageBackdrop(ctx, W, H, elapsed);
   const clamp = (v, a = 0, b = 1) => Math.max(a, Math.min(b, v));
   const easeOut = (x) => 1 - Math.pow(1 - clamp(x), 3);
+  if (Object.hasOwn(strategyPreviews, effectType)) {
+    renderStrategyPreview(ctx, W, H, effectType, p, easeOut);
+    return;
+  }
 
   switch (effectType) {
     case "skip_turn_enemy": {

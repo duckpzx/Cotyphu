@@ -4,7 +4,7 @@
 import EcoinManager from "../../server/utils/ecoinManager.js";
 import { getPlayerData, setPlayerData } from "../../server/utils/playerData.js";
 import { SERVER_URL } from "../../config.js";
-import { setupClickSound, playTabSound, playOutSound, playBuySound } from "../../utils/clickSound.js";
+import { playBuySound } from "../../utils/clickSound.js";
 import { createLoadingOverlay } from "../../utils/loadingOverlay.js";
 import { loadCharSkills, findCharSkill, renderCharSkillBox, measureCharSkillBox, drawRecessedInfoTray } from "../../utils/charSkillCard.js";
 import { openPayosTopUpFlow } from "../../utils/payosModal.js";
@@ -12,22 +12,22 @@ import { getItemRarityTier, ensureRarityCardTexture, preloadRarityBadges, create
 import { fetchMyVipStatus } from "../../utils/vipBadge.js";
 import { applyShopVipDiscount } from "../../shared/vipTiers.js";
 import { avatarImagePath, AVATAR_TOTAL } from "../../utils/avatarBadge.js";
-import { createCandyPillButton } from "../../utils/candyButton.js";
 import { drawCreamBoxPanel, applyFolderTabStyle, drawCandyStripedFrame } from "../../utils/creamPanel.js";
 import { createCardSelectionGlow, createOrbitingBorderGlow } from "../../utils/selectionGlow.js";
 import { createGlassCornerRibbon } from "../../utils/glassRibbon.js";
 import { getCharacterDisplayName, getCharacterSkinName } from "../../shared/characterCatalog.js";
+import { WING_TEXTURE, wingCardFrame } from "../../utils/wingAnimation.js";
+import { equipPlayerWing } from "../../utils/playerWings.js";
 
 // src/scenes/ShopScene.js
 
 export const ShopCatalogAndCheckoutMethods = {
     renderRightPanel() {
-        let oldGridX = null;
-        if (this._gridContainer) { 
-            oldGridX = this._gridContainer.x;
-            this._gridContainer.destroy(); 
-            this._gridContainer = null; 
-        }
+        const oldGridX = this._catalogGridTab === this.activeTab ? this._gridContainer?.x : undefined;
+        this._gridContainer?.destroy();
+        this._gridContainer = null;
+        this._catalogViewport = null;
+        this._isDragging = false;
 
         this._rightObjs.forEach(o => { try { o?.destroy(); } catch(e){} });
         this._rightObjs = [];
@@ -68,6 +68,16 @@ export const ShopCatalogAndCheckoutMethods = {
                 isOwned: this._isAvatarOwned(a.id),
                 isActive: this._isAvatarActive(a.id),
             }));
+        } else if (this.activeTab === "wing") {
+            items = (this.allWings || []).map(wing => ({
+                id: wing.id, type: "wing", name: wing.name, label: wing.name,
+                tier: wing.tier,
+                price: Number(wing.price_ecoin) || 0,
+                imgKey: WING_TEXTURE,
+                frame: wingCardFrame(wing.id),
+                isOwned: this._isWingOwned(wing.id),
+                isActive: this._isWingActive(wing.id),
+            }));
         }
 
         if (items.length === 0) {
@@ -94,6 +104,7 @@ export const ShopCatalogAndCheckoutMethods = {
         const gridStartY = top + PAD_Y;
 
         this._gridContainer = this.add.container(gridStartX, gridStartY).setDepth(12);
+        this._catalogGridTab = this.activeTab;
 
         items.forEach((item, idx) => {
             const col = Math.floor(idx / ROWS);
@@ -108,22 +119,13 @@ export const ShopCatalogAndCheckoutMethods = {
         this._maxX  = Math.min(gridStartX, gridStartX - (totalW - (RIGHT_W - PAD_X * 2)));
         this._velocityX = 0;
 
-        if (oldGridX !== null) {
-            this._gridContainer.x = Phaser.Math.Clamp(oldGridX, this._maxX, this._minX);
-        } else {
-            this._gridContainer.x = gridStartX;
-        }
-
+        this._gridContainer.x = Phaser.Math.Clamp(oldGridX ?? gridStartX, this._maxX, this._minX);
+        const viewport = new Phaser.Geom.Rectangle(rightCX - RIGHT_W / 2 + 20, top + 6, RIGHT_W - 36, GRID_H - 6);
+        this._catalogViewport = viewport;
         const maskShape = push(this.make.graphics());
-        maskShape.fillRoundedRect(
-            rightCX - RIGHT_W / 2 + 20,
-            top + 6,
-            RIGHT_W - 36,
-            GRID_H - 6,
-            12
-        );
-        this._gridContainer.setMask(maskShape.createGeometryMask());
-        this._setupDrag(rightCX, RIGHT_W, top, GRID_H);
+        maskShape.fillRoundedRect(viewport.x, viewport.y, viewport.width, viewport.height, 12);
+        this._gridContainer.setMask(push(maskShape.createGeometryMask()));
+        this._setupDrag();
     },
 
     _buildSkinItems() {
@@ -184,7 +186,7 @@ export const ShopCatalogAndCheckoutMethods = {
 
         // ── Tên trên header ───────────────────────────────────────
         const rawLabel = (item.label || this._getDisplayName(item.name || "")).replace(/_/g, " ");
-        const maxChars = 12;
+        const maxChars = item.type === "wing" ? 24 : 12;
         const displayLabel = rawLabel.length > maxChars ? rawLabel.substring(0, maxChars) + "..." : rawLabel;
         const fontSize = Math.max(12.5, Math.min(16.5, Math.round(w * 0.13)));
         const nameTxt = this.add.text(w / 2, HDR_H / 2, displayLabel, {
@@ -193,6 +195,7 @@ export const ShopCatalogAndCheckoutMethods = {
             stroke: "#0b0a2bff", strokeThickness: 3,
             align: "center",
         }).setOrigin(0.5);
+        if (item.type === "wing" && nameTxt.width > w - 16) nameTxt.setScale((w - 16) / nameTxt.width);
 
         // ── Badge ribbon kính mờ "Đã dùng" / "Sở hữu" vẽ bằng Canvas 2D ──
         let badgeObj = null;
@@ -215,8 +218,13 @@ export const ShopCatalogAndCheckoutMethods = {
 
         let imgObj = null;
         if (item.imgKey && this.textures.exists(item.imgKey)) {
-            imgObj = this.add.image(w / 2, imgCenterY, item.imgKey).setOrigin(0.5);
-            if (item.type === "background") {
+            imgObj = this.add.image(w / 2, imgCenterY, item.imgKey, item.frame).setOrigin(0.5);
+            if (item.type === "wing") {
+                const bottom = h - (item.isOwned ? 10 : 39);
+                const top = HDR_H + 10;
+                imgObj.setY((top + bottom) / 2);
+                imgObj.setScale(Math.min((w - 24) / imgObj.width, (bottom - top) / imgObj.height));
+            } else if (item.type === "background") {
                 imgObj.setScale(Math.min((w - 10) / imgObj.width, (imgAreaH - 8) / imgObj.height));
             } else if (item.type === "avatar") {
                 const sz = Math.min(w - 28, imgAreaH - 22, 92);
@@ -226,7 +234,7 @@ export const ShopCatalogAndCheckoutMethods = {
             }
         } else {
             imgObj = this.add.text(w / 2, imgCenterY,
-                item.type === "background" ? "🖼" : "🎭",
+                item.type === "background" ? "🖼" : item.type === "wing" ? "🪽" : "🎭",
                 { fontSize: Math.round(h * 0.35) + "px" }
             ).setOrigin(0.5);
         }
@@ -275,18 +283,14 @@ export const ShopCatalogAndCheckoutMethods = {
         container.input.cursor = "pointer";
         container.on("pointerover", () => { cardBg.setTint(0xffe8cc); });
         container.on("pointerout",  () => { cardBg.clearTint(); });
-        container.on("pointerup",   async () => {
-            if (this._wasDragged) return;
-            // Check card có nằm trong visible area không
-            const worldX = container.parentContainer ? container.parentContainer.x + container.x : container.x;
-            const { rightCX, RIGHT_W } = this._layout;
-            const visLeft  = rightCX - RIGHT_W / 2 + 10;
-            const visRight = rightCX + RIGHT_W / 2 - 10;
-            if (worldX + w < visLeft || worldX > visRight) return;
+        container.on("pointerup", async (pointer) => {
+            if (this._wasDragged || !this._catalogViewport?.contains(pointer.x, pointer.y)) return;
 
             this.selectedItem = item;
-            if (item.type === "skin" && item.charName) {
+            if ((item.type === "skin" || item.type === "character") && item.charName
+                && !this.anims.exists(`shop_${item.charName}_${item.skinNum}_idle`)) {
                 await this._loadSkinSprites(item.charName, item.skinNum);
+                if (!this.sys.isActive() || this.selectedItem !== item) return;
             }
             this.buildLeftPanel();
             this.renderRightPanel();
@@ -457,6 +461,7 @@ export const ShopCatalogAndCheckoutMethods = {
         if (item.type === "skin") return !!item.isOwned;
         if (item.type === "background") return this._isBgOwned(item.id);
         if (item.type === "avatar") return this._isAvatarOwned(item.id);
+        if (item.type === "wing") return this._isWingOwned(item.id);
         return false;
     },
 
@@ -466,6 +471,7 @@ export const ShopCatalogAndCheckoutMethods = {
         if (item.type === "skin") return !!item.isActive;
         if (item.type === "background") return this._isBgActive(item.id);
         if (item.type === "avatar") return this._isAvatarActive(item.id);
+        if (item.type === "wing") return this._isWingActive(item.id);
         return false;
     },
 
@@ -614,6 +620,28 @@ export const ShopCatalogAndCheckoutMethods = {
                 console.warn("Buy avatar error:", e);
                 this.showToast("❌ Lỗi kết nối!");
             }
+        } else if (item.type === "wing") {
+            try {
+                const res = await fetch(`${SERVER_URL}/shop/buy-wing`, {
+                    method: "POST",
+                    headers: { "Content-Type": "application/json" },
+                    body: JSON.stringify({ user_id: this.playerUserId, wing_id: item.id }),
+                });
+                const json = await res.json();
+                if (json.success) {
+                    EcoinManager.set(this, json.ecoin);
+                    playBuySound(this);
+                    if (!this.ownedWingIds.includes(Number(item.id))) this.ownedWingIds.push(Number(item.id));
+                    this.showToast(`✅ ${json.message}`);
+                    this.buildLeftPanel();
+                    this.renderRightPanel();
+                } else {
+                    this.showToast(`❌ ${json.message || "Lỗi mua cánh"}`);
+                }
+            } catch (e) {
+                console.warn("Buy wing error:", e);
+                this.showToast("❌ Lỗi kết nối!");
+            }
         }
     },
 
@@ -694,6 +722,19 @@ export const ShopCatalogAndCheckoutMethods = {
                 console.warn("Equip avatar error:", e);
                 this.showToast("❌ Lỗi đổi avatar!");
             }
+        } else if (item.type === "wing") {
+            if (this._updatingWing) return;
+            this._updatingWing = true;
+            try {
+                this.activeWingId = await equipPlayerWing(this, this.playerUserId, item.id);
+                if (!this.sys.isActive()) return;
+                this.buildLeftPanel();
+                this.renderRightPanel();
+            } catch (e) {
+                if (this.sys.isActive()) this.showToast(e.message || "Lỗi trang bị cánh");
+            } finally {
+                this._updatingWing = false;
+            }
         }
     },
 
@@ -701,22 +742,20 @@ export const ShopCatalogAndCheckoutMethods = {
         return getCharacterDisplayName(name);
     },
 
-    _setupDrag(rightCX, RIGHT_W, top, gridH) {
+    _setupDrag() {
         this.input.off("pointerdown", this._onPDown, this);
         this.input.off("pointermove", this._onPMove, this);
         this.input.off("pointerup",   this._onPUp,   this);
-        this.input.off("pointerout",  this._onPOut,  this);
-
-        const panelLeft  = rightCX - RIGHT_W / 2;
-        const panelRight = rightCX + RIGHT_W / 2;
+        this.input.off("pointerupoutside", this._onPUp, this);
+        this.input.off("gameout", this._onPUp, this);
 
         this._onPDown = (p) => {
-            // Reset wasDragged khi bắt đầu bất kỳ click mới nào
             this._wasDragged = false;
-            if (p.x > panelLeft && p.x < panelRight) {
-                this._isDragging = true; this._dragX = p.x;
-                this._dragMoved = false; this._velocityX = 0;
-            }
+            if (!this._catalogViewport?.contains(p.x, p.y) || this._minX === this._maxX) return;
+            this._isDragging = true;
+            this._dragX = p.x;
+            this._dragMoved = false;
+            this._velocityX = 0;
         };
         this._onPMove = (p) => {
             if (!this._isDragging) return;
@@ -728,16 +767,13 @@ export const ShopCatalogAndCheckoutMethods = {
                 this._velocityX = delta;
             }
         };
-        this._onPUp  = () => { 
-            this._isDragging = false;
-            this.time.delayedCall(50, () => { this._wasDragged = false; });
-        };
-        this._onPOut = () => { this._isDragging = false; };
+        this._onPUp = () => { this._isDragging = false; };
 
         this.input.on("pointerdown", this._onPDown, this);
         this.input.on("pointermove", this._onPMove, this);
         this.input.on("pointerup",   this._onPUp,   this);
-        this.input.on("pointerout",  this._onPOut,  this);
+        this.input.on("pointerupoutside", this._onPUp, this);
+        this.input.on("gameout", this._onPUp, this);
     },
 
     _buildActionBtn(push, bx, by, bw, bh, label, c1, c2, cb, disabled = false) {

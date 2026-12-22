@@ -2,6 +2,8 @@
 // src/scenes/board/BoardMapAndDice.js — Extracted BoardScene Controller Module
 // =============================================================================
 import { getTarotLevel, tarotImagePath, prepareLevelTexture, markLevelTexture, tarotLevelKey, ensureTarotLevelTexture } from "../../utils/tarotLevel.js";
+import { setCharacterWing } from "../../utils/wingAnimation.js";
+import { boardStepDuration } from "../../shared/boardLayout.js";
 import {
   playBoardBuySound, playBoardErrSound, playBoardHunterSound,
   playBoardIncreaseSound, playBoardTeacherSound, playBoardSkillSound,
@@ -25,7 +27,6 @@ export const BoardMapAndDiceMethods = {
       playBoardDiceSound(this);
       // Online: emit lên server — server sẽ trả game:dice_result
       this.socket.emit("game:roll", { room_id: this.gameRoomId });
-      this.infoText.setText("🎲 Đang tung...").setColor("#ffffff");
     } else {
       // Offline fallback: tự tính kết quả 2 xúc xắc rồi phát event giả
       const dice1 = Phaser.Math.Between(1, 6);
@@ -56,11 +57,6 @@ export const BoardMapAndDiceMethods = {
 
     if (isMe) {
       this.canRoll = false;
-      const diceText = (data.dice1 && data.dice2)
-        ? `${data.dice1} + ${data.dice2} = ${data.dice}`
-        : `${data.dice}`;
-      this.infoText.setText(`🎲 Bạn tung được ${diceText}!`);
-      this.infoText.setColor("#ffdd00");
 
       if (this.powerDice?.rolling) {
         this.powerDice.playResultAnimation(data, () => {
@@ -83,14 +79,22 @@ export const BoardMapAndDiceMethods = {
     if (this.diceSprite2) this.diceSprite2.setVisible(false);
     if (this.diceShadow2) this.diceShadow2.setVisible(false);
 
-    // Di chuyển nhân vật ngay sau khi xúc xắc 3D dừng xong
-    const target = (this.currentIndex + total) % this.boardPath.length;
+    if (diceResult?.fate_choice) {
+      this.socket.emit("game:fate_ready", { room_id: this.gameRoomId, turn_number: diceResult.turn_number });
+      return;
+    }
+
+    this._walkDiceResult(total, (this.currentIndex + total) % this.boardPath.length, diceResult?.turn_number);
+  },
+
+  _walkDiceResult(total, target, turnNumber = this.currentTurnNumber) {
     this.showTargetArrow(target);
     this._movePlayerSteps(total, () => {
       if (this.gameRoomId && this.gamePlayers.length > 0) {
         this.socket.emit("game:move_done", {
-          room_id:    this.gameRoomId,
-          cell_index: this.currentIndex
+          room_id:     this.gameRoomId,
+          cell_index:  this.currentIndex,
+          turn_number: turnNumber
         });
       } else {
         this.canRoll = true;
@@ -155,7 +159,7 @@ export const BoardMapAndDiceMethods = {
   },
 
   _applyTurnState() {
-    if (this._isIntroRunning) {
+    if (this._isIntroRunning || this._fatePending || this._quizPanelOpen) {
       this.powerDice?.hide();
       this.tarotBtn?.hide();
       this._stopTurnRollTimer();
@@ -226,31 +230,42 @@ export const BoardMapAndDiceMethods = {
   },
 
   createAllAnimations() {
-    this.characters.forEach(character => {
-      for (let skin = 1; skin <= 3; skin++) {
-        const idleKey = `${character}_${skin}_idle`;
-        if (!this.anims.exists(idleKey)) {
-          const idleFrames = [];
-          for (let i = 0; i < 18; i++)
-            idleFrames.push({ key: `${character}_${skin}_idle_${String(i).padStart(3,"0")}` });
-          this.anims.create({ key: idleKey, frames: idleFrames, frameRate:12, repeat:-1 });
-        }
+    this.characterSkins.forEach((skins, character) => {
+      for (const skin of skins) {
+        const atlasKey = `${character}_${skin}_atlas`;
+        const useAtlas = this.textures.exists(atlasKey);
 
-        const runKey = `${character}_${skin}_run_throw`;
-        if (!this.anims.exists(runKey)) {
-          const runFrames = [];
-          for (let i = 0; i < 12; i++)
-            runFrames.push({ key: `${character}_${skin}_run_throw_${i}` });
-          this.anims.create({ key: runKey, frames: runFrames, frameRate:18, repeat:-1 });
+        const idleKey = `board_${character}_${skin}_idle`;
+        if (this.anims.exists(idleKey)) this.anims.remove(idleKey);
+        const idleFrames = [];
+        for (let i = 0; i < 18; i++) {
+          const num = String(i).padStart(3, "0");
+          idleFrames.push(useAtlas
+            ? { key: atlasKey, frame: `idle_${num}` }
+            : { key: `${character}_${skin}_idle_${num}` });
         }
+        this.anims.create({ key: idleKey, frames: idleFrames, frameRate:12, repeat:-1 });
 
-        const hurtKey = `${character}_${skin}_hurt`;
-        if (!this.anims.exists(hurtKey)) {
-          const hurtFrames = [];
-          for (let i = 0; i < 12; i++)
-            hurtFrames.push({ key: `${character}_${skin}_hurt_${String(i).padStart(3,"0")}` });
-          this.anims.create({ key: hurtKey, frames: hurtFrames, frameRate:18, repeat:0 });
+        const runKey = `board_${character}_${skin}_run_throw`;
+        if (this.anims.exists(runKey)) this.anims.remove(runKey);
+        const runFrames = [];
+        for (let i = 0; i < 12; i++) {
+          runFrames.push(useAtlas
+            ? { key: atlasKey, frame: `run_throw_${i}` }
+            : { key: `${character}_${skin}_run_throw_${i}` });
         }
+        this.anims.create({ key: runKey, frames: runFrames, frameRate:18, repeat:-1 });
+
+        const hurtKey = `board_${character}_${skin}_hurt`;
+        if (this.anims.exists(hurtKey)) this.anims.remove(hurtKey);
+        const hurtFrames = [];
+        for (let i = 0; i < 12; i++) {
+          const num = String(i).padStart(3, "0");
+          hurtFrames.push(useAtlas
+            ? { key: atlasKey, frame: `hurt_${num}` }
+            : { key: `${character}_${skin}_hurt_${num}` });
+        }
+        this.anims.create({ key: hurtKey, frames: hurtFrames, frameRate:18, repeat:0 });
       }
     });
 
@@ -311,7 +326,7 @@ updatePlayerTarotSlotsByUserId(userId, tarotIds = []) {
     const cardInfo = (this.tarotCardsByUserId?.[userId] || [])
       .find(c => Number(c.id ?? c.tarot_id) === tarotId);
     const tarotLv = Number(cardInfo?.level) >= 2 ? 2 : 1;
-    const texKey = tarotLevelKey(tarotId, tarotLv, true);
+    const texKey = tarotLevelKey(tarotId, tarotLv, true, cardInfo);
 
     // luôn reset trước
     slot.tarotId = tarotId || null;
@@ -320,30 +335,30 @@ updatePlayerTarotSlotsByUserId(userId, tarotIds = []) {
       // Load đúng cấp của người chơi này rồi vẽ lại
       ensureTarotLevelTexture(this, tarotId, tarotLv, true, (k) => {
         if (k && slot.tarotId === tarotId) this.updatePlayerTarotSlotsByUserId(userId, ids);
-      });
+      }, cardInfo);
     }
 
     if (tarotId && this.textures.exists(texKey)) {
       slot.icon.setTexture(texKey);
       slot.icon.setOrigin(0.5);
       slot.icon.setPosition(slot.x + slot.w / 2, slot.y + slot.h / 2);
-      // Giữ đúng tỷ lệ ảnh, scale vừa khít slot
+      // Giữ đúng tỷ lệ ảnh, scale vừa khít slot không viền thừa
       const src = this.textures.get(texKey).getSourceImage();
       const scale = Math.min(slot.w / src.width, slot.h / src.height);
+      slot._baseScale = scale;
       slot.icon.setScale(scale);
       slot.icon.setAlpha(1);
       slot.icon.setVisible(true);
+      slot.shadow?.setVisible(true);
+      slot.bg?.setVisible(false);
+      slot.text?.setVisible(false);
     } else {
-      // clear slot cũ để khỏi giữ ảnh thẻ đã bỏ trang bị
-      if (this.textures.exists("tarot_slot_empty")) {
-        slot.icon.setTexture("tarot_slot_empty");
-        slot.icon.setDisplaySize(slot.w, slot.h);
-        slot.icon.setVisible(true);
-      } else {
-        slot.icon.setVisible(false);
-      }
+      // Slot trống dạng kính khói trong suốt gọn gàng
+      slot.icon?.setVisible(false);
       slot.icon?.clearTint();
-      slot.icon?.setAlpha(0.96);
+      slot.shadow?.setVisible(false);
+      slot.bg?.setVisible(true);
+      slot.text?.setVisible(true);
       slot.cooldownText?.setVisible(false);
     }
   });
@@ -358,17 +373,17 @@ updatePlayerTarotSlotsByUserId(userId, tarotIds = []) {
     panel.tarotSlots.forEach((slot, index) => {
       const turnsLeft = Number(cooldowns[index] ?? 0);
 
-      if (turnsLeft > 0) {
-        slot.icon?.setTint(0x64748b);
-        slot.icon?.setAlpha(0.55);
+      if (turnsLeft > 0 && slot.tarotId) {
+        slot.icon?.setTint(0x94a3b8);
+        slot.icon?.setAlpha(0.80);
         slot.cooldownText?.setVisible(true);
         slot.cooldownText?.setText(String(turnsLeft));
-        slot.text?.setVisible(false); // ẩn số thứ tự slot khi đang cooldown
+        slot.text?.setVisible(false);
       } else {
         slot.icon?.clearTint();
-        slot.icon?.setAlpha(0.96);
+        slot.icon?.setAlpha(1);
         slot.cooldownText?.setVisible(false);
-        slot.text?.setVisible(true); // hiện lại số thứ tự slot
+        slot.text?.setVisible(!slot.tarotId);
       }
     });
   },
@@ -405,28 +420,34 @@ updatePlayerTarotSlotsByUserId(userId, tarotIds = []) {
     cell.overlay.strokeEllipse(cx, cy, rx*2, ry*2);
   },
 
-  paintCellGlowAnimated(cell, hexColor, level = null) {
+  paintCellGlowAnimated(cell, hexColor, level = null, animateEntrance = true) {
     if (cell.type==='skill') return;
     const lv = Math.max(1, Math.min(2, Number(level ?? this.cellStates?.[cell.index]?.level ?? 1)));
+    if (cell.orb?.active && cell.glowColor === hexColor && cell.level === lv) return;
     if (cell.glowTimer) { cell.glowTimer.destroy(); cell.glowTimer=null; }
-    if (cell.orb) { cell.orb.destroy(); cell.orb=null; }
-    if (cell.orbShadow) { cell.orbShadow.destroy(); cell.orbShadow=null; }
-    if (cell.orbHalo) { cell.orbHalo.destroy(); cell.orbHalo=null; }
-    if (cell.levelBadge) { cell.levelBadge.destroy(); cell.levelBadge=null; }
-    if (cell.orbTween) { cell.orbTween.stop(); cell.orbTween=null; }
-    if (cell.orbHaloTween) { cell.orbHaloTween.stop(); cell.orbHaloTween=null; }
+    if (cell.glowTween) { cell.glowTween.stop(); cell.glowTween=null; }
+    this._removeCellOrbVisuals(cell, false);
 
-    const baseAlpha = lv >= 2 ? 0.60 : 0.5;
+    const baseAlpha = lv >= 2 ? 0.62 : 0.52;
     this.paintCellGlow(cell, hexColor, baseAlpha);
-    let tick=0; cell.glowColor=hexColor; cell.level=lv;
-    cell.glowTimer = this.time.addEvent({ delay:16, loop:true, callback: () => {
-      tick+=0.03;
-      this.paintCellGlow(cell, hexColor, baseAlpha+Math.sin(tick)*0.08);
-    }});
-    this.spawnCellOrb(cell, hexColor, lv);
+    cell.glowColor = hexColor;
+    cell.level = lv;
+    if (cell.overlay) {
+      cell.overlay.setAlpha(1);
+      // Tween alpha trực tiếp trên Graphics đã vẽ sẵn thay vì vẽ lại 12 ellipse 60fps
+      cell.glowTween = this.tweens.add({
+        targets: cell.overlay,
+        alpha: { from: 0.76, to: 1.0 },
+        duration: 1100,
+        yoyo: true,
+        repeat: -1,
+        ease: "Sine.easeInOut",
+      });
+    }
+    this.spawnCellOrb(cell, hexColor, lv, animateEntrance);
   },
 
-  spawnCellOrb(cell, hexColor, level = 1) {
+  spawnCellOrb(cell, hexColor, level = 1, animateEntrance = true) {
     const lv = Math.max(1, Math.min(2, Number(level || 1)));
     const { width, height } = this.scale;
     const minRatio = Math.min(width/this.originalWidth, height/this.originalHeight);
@@ -438,39 +459,52 @@ updatePlayerTarotSlotsByUserId(userId, tarotIds = []) {
     const TARGET_SCALE = targetDisplayW / srcW;
     const orbY = cy - (lv >= 2 ? 25 : 18) * minRatio;
 
-    const orbShadow = this.add.ellipse(cx, cy+4*minRatio, (lv>=2?50:35)*minRatio, (lv>=2?10:8)*minRatio, hexColor, 0.01)
-      .setDepth(2).setAlpha(0);
+    const orbShadow = this.add.ellipse(cx, cy+4*minRatio, (lv>=2?50:35)*minRatio, (lv>=2?10:8)*minRatio, hexColor, 0.15)
+      .setDepth(2).setAlpha(animateEntrance ? 0 : 0.8);
     cell.orbShadow=orbShadow;
 
-    const orb = this.add.image(cx, orbY, orbKey).setScale(0).setDepth(3).setAlpha(0);
+    const orb = this.add.image(cx, orbY, orbKey).setScale(animateEntrance ? 0 : TARGET_SCALE)
+      .setDepth(3).setAlpha(animateEntrance ? 0 : 0.96);
     cell.orb=orb;
+    cell._orbTargetScale = TARGET_SCALE;
+    this._bindBoardCellInspectZone?.(cell, lv);
 
+    const floatOrb = () => {
+      if (!orb.active || cell.orb !== orb) return;
+      cell.orbTween = this.tweens.add({ targets:orb, y:orbY - 6*minRatio, duration:1400, yoyo:true, repeat:-1, ease:'Sine.easeInOut' });
+      cell.orbShadowTween = this.tweens.add({ targets:orbShadow, scaleX:0.7, scaleY:0.7, alpha:0.48, duration:1100, yoyo:true, repeat:-1, ease:'Sine.easeInOut' });
+    };
+    if (!animateEntrance) {
+      floatOrb();
+      return;
+    }
     this.tweens.add({ targets:[orb, orbShadow], alpha:{value:0.96,ease:'Power2'}, duration:450, ease:'Back.easeOut' });
     this.tweens.add({ targets:orb, scaleX:TARGET_SCALE, scaleY:TARGET_SCALE, duration:500, ease:'Back.easeOut',
-      onComplete: () => {
-        if (!orb.active) return;
-        cell.orbTween = this.tweens.add({ targets:orb, y:orbY - 6*minRatio, duration:1400, yoyo:true, repeat:-1, ease:'Sine.easeInOut' });
-        this.tweens.add({ targets:orbShadow, scaleX:0.7, scaleY:0.7, alpha:0.12, duration:1100, yoyo:true, repeat:-1, ease:'Sine.easeInOut' });
-      }
+      onComplete: floatOrb,
     });
   },
 
-  clearCell(cell) {
+  _removeCellOrbVisuals(cell, animate) {
+    this._clearBoardCellInspectZone?.(cell);
+    cell._orbTargetScale = null;
+    const visuals = [cell.orb, cell.orbShadow, cell.orbHalo, cell.levelBadge].filter(Boolean);
+    cell.orb = cell.orbShadow = cell.orbHalo = cell.levelBadge = null;
+    cell.orbTween = cell.orbShadowTween = cell.orbHaloTween = null;
+    if (!visuals.length) return;
+    visuals.forEach(visual => this.tweens.killTweensOf(visual));
+    const destroy = () => visuals.forEach(visual => visual.destroy());
+    if (animate) this.tweens.add({ targets: visuals, alpha: 0, scaleX: 0, scaleY: 0, duration: 250, ease: "Power2", onComplete: destroy });
+    else destroy();
+  },
+
+  clearCell(cell, animate = true) {
     if (cell.glowTimer) { cell.glowTimer.destroy(); cell.glowTimer=null; }
-    if (cell.orbHaloTween) { cell.orbHaloTween.stop(); cell.orbHaloTween=null; }
+    if (cell.glowTween) { cell.glowTween.stop(); cell.glowTween=null; }
+    if (cell.overlay) { cell.overlay.setAlpha(1); }
     if (cell.comboBadge) { cell.comboBadge.destroy(); cell.comboBadge=null; }
-    const toFade = [cell.orb, cell.orbShadow, cell.orbHalo, cell.levelBadge].filter(Boolean);
-    if (toFade.length) {
-      this.tweens.add({ targets: toFade, alpha:0, scaleX:0, scaleY:0, duration:250, ease:'Power2',
-        onComplete: () => {
-          cell.orb?.destroy(); cell.orb=null;
-          cell.orbShadow?.destroy(); cell.orbShadow=null;
-          cell.orbHalo?.destroy(); cell.orbHalo=null;
-          cell.levelBadge?.destroy(); cell.levelBadge=null;
-        }
-      });
-    }
-    if (cell.orbTween) { cell.orbTween.stop(); cell.orbTween=null; }
+    this._removeCellOrbVisuals(cell, animate);
+    cell.glowColor = null;
+    cell.level = null;
     if (!cell.overlay||cell.type==='skill') return;
     const { width, height } = this.scale;
     const minRatio=Math.min(width/this.originalWidth,height/this.originalHeight);
@@ -520,28 +554,90 @@ updatePlayerTarotSlotsByUserId(userId, tarotIds = []) {
     this._playFloatingBadge?.(cx, cy - 52 * S, label, newLevel >= 2 ? "#ffe066" : "#7dd3fc");
   },
 
+  _getCellMultiplierStampTexture(label, tier, fontPx) {
+    const px = Math.max(15, Math.round(fontPx));
+    const key = `cell_mult_stamp_v2_${label}_${tier}_${px}`;
+    if (this.textures.exists(key)) return { key, w: this.textures.get(key).getSourceImage().width / 2, h: this.textures.get(key).getSourceImage().height / 2 };
+
+    const estW = Math.ceil(px * (label.length * 0.68 + 0.9));
+    const estH = Math.ceil(px * 1.55);
+    const tex = this.textures.createCanvas(key, estW * 2, estH * 2);
+    const ctx = tex.getContext();
+    ctx.scale(2, 2);
+
+    const cx = estW / 2;
+    const cy = estH / 2 + 1;
+    ctx.font = `700 ${px}px Signika, sans-serif`;
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.lineJoin = "round";
+    ctx.lineCap = "round";
+
+    // Bảng màu cam-vàng 3D chuẩn mẫu bàn cờ (tăng độ rực theo bậc x1.5 / x2 / x3+)
+    const palette = tier >= 3
+      ? { top: "#fff59d", mid: "#ff981a", bot: "#dc2626", stroke: "#450a0a", extrude: "#2b0505", glow: "rgba(255, 175, 40, 0.55)" }
+      : tier === 2
+        ? { top: "#ffe57a", mid: "#ff881a", bot: "#d9480f", stroke: "#521c06", extrude: "#330e02", glow: "rgba(255, 150, 35, 0.40)" }
+        : { top: "#ffd685", mid: "#ff9233", bot: "#e05a14", stroke: "#5c2208", extrude: "#381203", glow: "rgba(255, 160, 60, 0.30)" };
+
+    const strokeW = Math.max(2.0, px * 0.14);
+
+    // 1. Khối bóng 3D mảnh gọn phía dưới chữ
+    ctx.save();
+    ctx.shadowColor = palette.glow;
+    ctx.shadowBlur = 4;
+    ctx.lineWidth = strokeW + 0.4;
+    ctx.strokeStyle = palette.extrude;
+    ctx.strokeText(label, cx, cy + 1.4);
+    ctx.fillStyle = palette.extrude;
+    ctx.fillText(label, cx, cy + 1.4);
+    ctx.restore();
+
+    // 2. Viền nâu cam mảnh sắc nét bao quanh chữ
+    ctx.lineWidth = strokeW;
+    ctx.strokeStyle = palette.stroke;
+    ctx.strokeText(label, cx, cy);
+
+    // 3. Thân chữ gradient cam-vàng sáng nổi
+    const grad = ctx.createLinearGradient(0, cy - px * 0.48, 0, cy + px * 0.48);
+    grad.addColorStop(0, palette.top);
+    grad.addColorStop(0.52, palette.mid);
+    grad.addColorStop(1, palette.bot);
+    ctx.fillStyle = grad;
+    ctx.fillText(label, cx, cy);
+
+    // 4. Ánh sáng bóng nhẹ phía trên đỉnh chữ
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(0, 0, estW, cy - px * 0.04);
+    ctx.clip();
+    ctx.fillStyle = "rgba(255, 255, 255, 0.24)";
+    ctx.fillText(label, cx, cy);
+    ctx.restore();
+
+    tex.refresh();
+    return { key, w: estW, h: estH };
+  },
+
   _refreshAllCellComboBadges() {
     if (!this.boardPath || !this.cellStates) return;
     const { width, height } = this.scale;
     const S = Math.min(width / this.originalWidth, height / this.originalHeight);
     const total = this.boardPath.length;
-
-    // Xóa comboBadge cũ trước
-    this.boardPath.forEach(cell => {
-      if (cell?.comboBadge) { cell.comboBadge.destroy(); cell.comboBadge = null; }
-    });
+    const hasBadge = new Set();
 
     Object.entries(this.cellStates).forEach(([idxStr, cs]) => {
       const idx = Number(idxStr);
       const cell = this.boardPath[idx];
-      if (!cell || cell.type === 'skill' || !cs?.owner_user_id) return;
+      if (!cell || cell.type === "skill" || !cs?.owner_user_id) return;
       const uid = Number(cs.owner_user_id);
 
+      // 1. Tính chuỗi tinh cầu liền kề cùng chủ (đồng bộ 100% với server propertyMath.js)
       let left = 0;
       for (let step = 1; step < total; step++) {
         const ni = (idx - step + total) % total;
         const nc = this.boardPath[ni];
-        if (!nc || nc.type === 'skill') break;
+        if (!nc || nc.type === "skill") break;
         const ncs = this.cellStates[ni];
         if (!ncs || Number(ncs.owner_user_id) !== uid) break;
         left++;
@@ -550,28 +646,79 @@ updatePlayerTarotSlotsByUserId(userId, tarotIds = []) {
       for (let step = 1; step < total; step++) {
         const ni = (idx + step) % total;
         const nc = this.boardPath[ni];
-        if (!nc || nc.type === 'skill') break;
+        if (!nc || nc.type === "skill") break;
         const ncs = this.cellStates[ni];
         if (!ncs || Number(ncs.owner_user_id) !== uid) break;
         right++;
       }
 
       const chainLen = 1 + left + right;
-      if (chainLen >= 2) {
-        const cx = cell.x * width, cy = cell.y * height;
-        const txt = chainLen >= 3 ? "🔗+35%" : "🔗+20%";
-        cell.comboBadge = this.add.text(cx, cy - 42 * S, txt, {
-          fontFamily: "Signika",
-          fontSize: Math.max(8, Math.floor(9.5 * S)) + "px",
-          color: chainLen >= 3 ? "#fde047" : "#86efac",
-          fontStyle: "bold",
-          backgroundColor: "#00000099",
-          padding: { left: 3, right: 3, top: 1, bottom: 1 },
-          stroke: "#000000",
-          strokeThickness: 2,
-        }).setOrigin(0.5).setDepth(4.8);
+      const comboMult = chainLen >= 4 ? 3.0 : chainLen === 3 ? 2.0 : chainLen === 2 ? 1.5 : 1.0;
+
+      // 2. Nhân gộp tất cả hệ số thuế của ô: Chuỗi liền kề × Bóng nước tăng thuế × Thẻ Tài Phiệt × Cường hóa
+      const rentMult = Number(cs.rent_multiplier) || 1;
+      const tarotTaxMult = (cs.tax_multiplier_active && cs.tax_multiplier) ? Number(cs.tax_multiplier) : 1;
+      const valueBonusMult = Number(cs.value_bonus_mult) || 1;
+      const totalMult = Math.round(comboMult * rentMult * tarotTaxMult * valueBonusMult * 10) / 10;
+
+      if (totalMult <= 1.05) return;
+
+      hasBadge.add(cell);
+      const numStr = Number.isInteger(totalMult) ? String(totalMult) : totalMult.toFixed(1).replace(/\.0$/, "");
+      const label = `x${numStr}`;
+      const tier = totalMult >= 3 ? 3 : totalMult >= 2 ? 2 : 1;
+      const fontPx = Math.max(16, Math.round((tier >= 3 ? 25 : tier === 2 ? 23 : 21) * S));
+      const stamp = this._getCellMultiplierStampTexture(label, tier, fontPx);
+      const cx = cell.x * width;
+      const cy = cell.y * height + 5 * S;
+
+      if (cell.comboBadge?.active) {
+        const prevLabel = cell.comboBadge.getData("multLabel");
+        cell.comboBadge.setPosition(cx, cy);
+        if (prevLabel !== label) {
+          cell.comboBadge.setTexture(stamp.key).setDisplaySize(stamp.w, stamp.h);
+          cell.comboBadge.setData("multLabel", label);
+          const baseSX = cell.comboBadge.scaleX;
+          const baseSY = cell.comboBadge.scaleY;
+          this.tweens.killTweensOf(cell.comboBadge);
+          cell.comboBadge.setScale(baseSX * 0.4, baseSY * 0.4);
+          this.tweens.add({
+            targets: cell.comboBadge,
+            scaleX: baseSX,
+            scaleY: baseSY,
+            duration: 320,
+            ease: "Back.easeOut",
+          });
+        }
+        return;
       }
+
+      const img = this.add.image(cx, cy, stamp.key)
+        .setOrigin(0.5)
+        .setDisplaySize(stamp.w, stamp.h)
+        .setDepth(6.5);
+      img.setData("multLabel", label);
+
+      const baseSX = img.scaleX;
+      const baseSY = img.scaleY;
+      img.setScale(baseSX * 0.35, baseSY * 0.35);
+      this.tweens.add({
+        targets: img,
+        scaleX: baseSX,
+        scaleY: baseSY,
+        duration: 320,
+        ease: "Back.easeOut",
+      });
+
+      cell.comboBadge = img;
     });
+
+    for (const cell of this.boardPath) {
+      if (!cell.comboBadge || hasBadge.has(cell)) continue;
+      this.tweens.killTweensOf(cell.comboBadge);
+      cell.comboBadge.destroy();
+      cell.comboBadge = null;
+    }
   },
 
   debugAllCells(minRatio) {
@@ -632,6 +779,7 @@ updatePlayerTarotSlotsByUserId(userId, tarotIds = []) {
 
   addOtherPlayer(playerData) {
     if (!playerData || playerData.id === this.socket.id) return;
+    if (this._boardEliminations?.has(Number(playerData.user_id))) return;
     const myUid = this._myUserId();
     if (playerData.user_id && myUid && Number(playerData.user_id) === Number(myUid)) return;
 
@@ -654,12 +802,22 @@ updatePlayerTarotSlotsByUserId(userId, tarotIds = []) {
     if (!cell) return;
     const x=cell.x*width, y=cell.y*height;
     const skin=playerData.skin||1, character=playerData.characterName||'Dark_Oracle';
-    if (!this.anims.exists(`${character}_${skin}_idle`)) this.createAllAnimations();
+    if (!this.anims.exists(`board_${character}_${skin}_idle`)) this.createAllAnimations();
 
-    const op = this.add.sprite(x,y,`${character}_${skin}_idle_000`)
-      .setScale(0.24*minRatio).setOrigin(0.5,0.8).setDepth(5);
-    op.play(`${character}_${skin}_idle`);
+    const atlasKey = `${character}_${skin}_atlas`;
+    const useAtlas = this.textures.exists(atlasKey);
+    const charScale = (useAtlas ? 0.24 * (900 / 224) : 0.24) * minRatio;
+    const op = (useAtlas
+      ? this.add.sprite(x, y, atlasKey, "idle_000")
+      : this.add.sprite(x, y, `${character}_${skin}_idle_000`)
+    ).setScale(charScale).setOrigin(0.5, 0.8).setDepth(5);
+    op.play(`board_${character}_${skin}_idle`);
     op.index = playerData.index||0;
+    op.wingCharacter = character;
+    op.wingSkin = skin;
+    op.user_id = playerData.user_id || null;
+    const gamePlayer = this.gamePlayers?.find(p => Number(p.user_id) === Number(op.user_id));
+    this._setSpriteWing(op, gamePlayer?.wing_id ?? playerData.wing_id ?? playerData.active_wing_id);
 
     const shadow = this.add.ellipse(x,y+5,35*minRatio,14*minRatio,0x000000,0.35)
       .setOrigin(0.5).setDepth(4);
@@ -688,7 +846,6 @@ updatePlayerTarotSlotsByUserId(userId, tarotIds = []) {
     .setDepth(11); // Đảm bảo luôn hiện trên đầu nhân vật
     
     op.nameText = nameText;
-    op.user_id = playerData.user_id || null;
     op.planet_color = planetColor || null;
     if (this._isIntroRunning) {
       op.setAlpha(0);
@@ -719,10 +876,18 @@ updatePlayerTarotSlotsByUserId(userId, tarotIds = []) {
     const px=startCell.x*width, py=startCell.y*height;
     const skin=this.mySkin||1, character=this.characterName||'Dark_Oracle';
 
-    this.player = this.add.sprite(px,py,`${character}_${skin}_idle_000`)
-      .setScale(0.24*minRatio).setOrigin(0.5,0.8).setDepth(10);
-    this.playerBaseScale = 0.24*minRatio;
-    this.player.play(`${character}_${skin}_idle`);
+    const atlasKey = `${character}_${skin}_atlas`;
+    const useAtlas = this.textures.exists(atlasKey);
+    const charScale = (useAtlas ? 0.24 * (900 / 224) : 0.24) * minRatio;
+    this.player = (useAtlas
+      ? this.add.sprite(px, py, atlasKey, "idle_000")
+      : this.add.sprite(px, py, `${character}_${skin}_idle_000`)
+    ).setScale(charScale).setOrigin(0.5, 0.8).setDepth(10);
+    this.playerBaseScale = charScale;
+    this.player.play(`board_${character}_${skin}_idle`);
+    this.player.wingCharacter = character;
+    this.player.wingSkin = skin;
+    this._setSpriteWing(this.player, this.myWingId);
 
     this.shadow = this.add.ellipse(px, py+5, 35*minRatio, 14*minRatio, 0x000000, 0.35)
       .setOrigin(0.5).setDepth(9);
@@ -736,6 +901,11 @@ updatePlayerTarotSlotsByUserId(userId, tarotIds = []) {
         strokeThickness: 5,
         shadow: { offsetX: 1, offsetY: 2, color: "#000000", blur: 3, fill: true }
     }).setOrigin(0.5).setDepth(11);
+  },
+
+  _setSpriteWing(characterSprite, wingId) {
+    if (!characterSprite) return;
+    setCharacterWing(this, characterSprite, characterSprite.wingCharacter, characterSprite.wingSkin, wingId, characterSprite.user_id);
   },
 
   handleSpacePress() {
@@ -782,23 +952,21 @@ updatePlayerTarotSlotsByUserId(userId, tarotIds = []) {
     this.player.y=startCell.y*this.scale.height;
     this.shadow.x=this.player.x;
     this.shadow.y=this.player.y+5;
-    this.player.play(`${this.characterName||"Dark_Oracle"}_${this.mySkin}_idle`);
+    this.player.play(`board_${this.characterName||"Dark_Oracle"}_${this.mySkin}_idle`);
     this.onPlayerStop();
   },
 
-  _movePlayerSteps(steps, onDone) {
+  _movePlayerSteps(steps, onDone, { direction = 1, notifyServer = true } = {}) {
     if (this.isMoving) return;
     this.isMoving = true;
-    // Tắt bubble "Đổ xúc xắc" ngay khi bắt đầu di chuyển
-    if (this._diceBubbleObjs) {
-      this._diceBubbleObjs.forEach(o => { try { o?.destroy(); } catch(e){} });
-      this._diceBubbleObjs = null;
-    }
+    // Ẩn dần bubble "Đổ xúc xắc" ngay khi bắt đầu di chuyển
+    this._fadeOutDiceBubble?.(260);
     // Bắt đầu tiếng bước chân — phát trước animation một chút
     startFootstepSound(this);
 
     const { width, height } = this.scale;
     const totalCells = this.boardPath.length;
+    const duration = boardStepDuration(steps);
     let stepsLeft = steps;
 
     const moveOneStep = () => {
@@ -806,36 +974,49 @@ updatePlayerTarotSlotsByUserId(userId, tarotIds = []) {
         this.isMoving = false;
         // Dừng tiếng bước chân sau khi animation kết thúc
         this.time.delayedCall(100, () => stopFootstepSound(this));
-        this.player.play(`${this.characterName||"Dark_Oracle"}_${this.mySkin}_idle`);
-        this.onPlayerStop();
+        this.player.play(`board_${this.characterName||"Dark_Oracle"}_${this.mySkin}_idle`);
+        if (notifyServer) this.onPlayerStop();
         if (onDone) onDone();
         return;
       }
-      const nextIndex=(this.currentIndex+1)%totalCells;
+      const nextIndex = (this.currentIndex + direction + totalCells) % totalCells;
       const nextCell=this.boardPath[nextIndex];
       const tx=nextCell.x*width, ty=nextCell.y*height;
       this.player.rotation=0;
       if (tx<this.player.x) this.player.setFlipX(true);
       else if (tx>this.player.x) this.player.setFlipX(false);
-      this.player.play(`${this.characterName||"Dark_Oracle"}_${this.mySkin}_run_throw`);
+      this.player.play(`board_${this.characterName||"Dark_Oracle"}_${this.mySkin}_run_throw`);
       this.tweens.add({
-        targets:this.player, x:tx, y:ty, duration:350, ease:"Sine.easeInOut",
+        targets:this.player, x:tx, y:ty, duration, ease:"Sine.easeInOut",
         onUpdate: () => { 
             this.shadow.x = this.player.x; 
             this.shadow.y = this.player.y + 5; 
             this.playerNameText.x = this.player.x;
             this.playerNameText.y = this.player.y - 140 * this.minRatio;
         },
-        onComplete: ()=>{ this.currentIndex=nextIndex; stepsLeft--; this.highlightCurrentCell(); moveOneStep(); }
+        onComplete: ()=>{
+          this.currentIndex = nextIndex;
+          stepsLeft--;
+          this.highlightCurrentCell();
+          if (nextIndex === 0 && direction === 1) {
+            this._triggerPassStartVfxOnce?.(this._myUserId?.());
+          }
+          moveOneStep();
+        }
       });
     };
     moveOneStep();
   },
 
-  _moveOtherPlayerSteps(sprite, steps, destIndex, charName) {
+  _moveOtherPlayerSteps(sprite, steps, destIndex) {
     if (!sprite || steps <= 0) return;
+    // Ẩn dần bubble "Đổ xúc xắc" ngay khi đối thủ / BOT bắt đầu chạy
+    this._fadeOutDiceBubble?.(260);
     const { width, height } = this.scale;
     const totalCells = this.boardPath.length;
+    const duration = boardStepDuration(steps);
+    const animPrefix = `board_${sprite.wingCharacter || "Dark_Oracle"}_${sprite.wingSkin || 1}`;
+    sprite.specialMoveTarget = destIndex;
 
     // Tìm index hiện tại của sprite dựa trên vị trí gần nhất
     let currentIdx = destIndex - steps;
@@ -844,8 +1025,10 @@ updatePlayerTarotSlotsByUserId(userId, tarotIds = []) {
     let stepsLeft = steps;
     const moveOne = () => {
       if (stepsLeft <= 0) {
-        const runKey = `${charName||"Dark_Oracle"}_1_idle`;
-        if (this.anims.exists(runKey)) sprite.play(runKey);
+        sprite.index = destIndex;
+        sprite.specialMoveTarget = null;
+        const idleKey = `${animPrefix}_idle`;
+        if (this.anims.exists(idleKey)) sprite.play(idleKey);
         return;
       }
       currentIdx = (currentIdx + 1) % totalCells;
@@ -853,11 +1036,21 @@ updatePlayerTarotSlotsByUserId(userId, tarotIds = []) {
       const tx = cell.x * width, ty = cell.y * height;
       if (tx < sprite.x) sprite.setFlipX(true);
       else if (tx > sprite.x) sprite.setFlipX(false);
-      const runKey = `${charName||"Dark_Oracle"}_1_run_throw`;
-      if (this.anims.exists(runKey)) sprite.play(runKey);
+      const runKey = `${animPrefix}_run_throw`;
+      if (this.anims.exists(runKey)) sprite.play(runKey, true);
       this.tweens.add({
-        targets: sprite, x: tx, y: ty, duration: 350, ease: "Sine.easeInOut",
-        onComplete: () => { stepsLeft--; moveOne(); }
+        targets: sprite, x: tx, y: ty, duration, ease: "Sine.easeInOut",
+        onUpdate: () => {
+          if (sprite.shadow) { sprite.shadow.x = sprite.x; sprite.shadow.y = sprite.y + 5; }
+          if (sprite.nameText) { sprite.nameText.x = sprite.x; sprite.nameText.y = sprite.y - 140 * this.minRatio; }
+        },
+        onComplete: () => {
+          if (currentIdx === 0 && sprite?.user_id) {
+            this._triggerPassStartVfxOnce?.(sprite.user_id);
+          }
+          stepsLeft--;
+          moveOne();
+        }
       });
     };
     moveOne();
@@ -879,25 +1072,27 @@ updatePlayerTarotSlotsByUserId(userId, tarotIds = []) {
     this.highlightCurrentCell();
 
     // Âm thanh theo ô đặc biệt
-    if (cell.index === 28) playBoardHunterSound(this);
-    else if (cell.index === 18) playBoardTeacherSound(this);
-    else if (cell.index === 9) playBoardSkillSound(this);
+    if (cell.index === this.mapLayout.monster) playBoardHunterSound(this);
+    else if (cell.index === this.mapLayout.teacher) playBoardTeacherSound(this);
+    else if (cell.index === this.mapLayout.chest) playBoardSkillSound(this);
   },
 
   saveGameState() {
+    if (this._isDemoMode) return;
     localStorage.setItem("gameState", JSON.stringify({ scene:"BoardScene", currentIndex:this.currentIndex }));
   },
 
   _renderAllCells(cellStates) {
-    if (!cellStates) return;
-    Object.entries(cellStates).forEach(([idx, data]) => {
-      const cell = this.boardPath[Number(idx)];
-      if (cell && cell.type !== 'skill') {
-        const hex = this._planetColorToHex(data.planet_color);
-        const lv  = Math.max(1, Math.min(2, Number(data.level || 1)));
-        this.paintCellGlowAnimated(cell, hex, lv);
+    if (!cellStates || !this.boardPath) return;
+    for (const cell of this.boardPath) {
+      if (cell.type === "skill") continue;
+      const data = cellStates[cell.index];
+      if (data?.owner_user_id) {
+        this.paintCellGlowAnimated(cell, this._planetColorToHex(data.planet_color), data.level || 1, false);
+      } else if (cell.orb || cell.glowColor != null) {
+        this.clearCell(cell, false);
       }
-    });
+    }
     this._refreshAllCellComboBadges();
   },
 

@@ -4,6 +4,7 @@
 import express from "express";
 import adminRepo from "../../repositories/admin.repo.js";
 import assetUploadService from "../../services/assetUpload.service.js";
+import { tarotStudio } from "../../services/tarotStudio.service.js";
 import audioConfigService from "../../services/audioConfig.service.js";
 
 export function createAdminAssetsRouter({ deps }) {
@@ -92,10 +93,7 @@ export function createAdminAssetsRouter({ deps }) {
   // ── TAROT IMAGE UPLOAD ───────────────────────────────────────────
   router.post("/assets/tarots/:id/upload", async (req, res) => {
     try {
-      const result = await assetUploadService.uploadTarotImage(req.params.id, req.body || {});
-      if (result.success) {
-        await adminRepo.logAudit(req.adminUser.id, "UPLOAD_TAROT_IMAGE", "tarot", req.params.id, { icon: result.icon });
-      }
+      const result = await tarotStudio.saveLegacyArt(req.adminUser.id, req.params.id, req.body || {});
       res.status(result.success ? 200 : 400).json(result);
     } catch (err) {
       console.error("POST /api/admin/assets/tarots/:id/upload error:", err);
@@ -218,6 +216,9 @@ export function createAdminAssetsRouter({ deps }) {
 
   router.delete("/assets/maps/:id", async (req, res) => {
     try {
+      if (Object.values(deps?.gameStates || {}).some(game => game.map_config?.id === req.params.id)) {
+        return res.status(409).json({ success: false, message: "Bản đồ đang được dùng trong trận. Hãy đợi trận kết thúc." });
+      }
       const result = assetUploadService.deleteCustomMap(req.params.id);
       if (result.success) {
         await adminRepo.logAudit(req.adminUser.id, "DELETE_GAME_MAP", "map", req.params.id);

@@ -1,5 +1,7 @@
 import chatRepo from "../repositories/chat.repo.js";
 import db from "../config/db.js";
+import rankingService from "../services/ranking.service.js";
+import { seasonStickerId } from "../../shared/rankSeasonCosmetics.js";
 
 // Cache tên user để tránh query DB liên tục
 const nameCache = new Map(); // user_id → name
@@ -144,8 +146,8 @@ export function registerChatHandlers(socket, io) {
   });
 
   // ── GAME CHAT ─────────────────────────────────────────────────────────
-  socket.on("chat:game:send", async ({ message }) => {
-    const game_id = socket.current_game_id;
+  socket.on("chat:game:send", async ({ message } = {}) => {
+    const game_id = socket.current_game_id || socket.game_room_id;
     if (!game_id) return;
 
     const msg = sanitize(message);
@@ -161,12 +163,21 @@ export function registerChatHandlers(socket, io) {
     }
 
     try {
-      await chatRepo.saveMessage({ channel: "game", channel_id: game_id, user_id, message: msg });
+      const guardianId = seasonStickerId(msg);
+      const sticker = guardianId ? await rankingService.getRankSticker(user_id, guardianId) : null;
+      if (guardianId && !sticker) {
+        socket.emit("chat:error", { message: "Bạn chưa có biểu cảm linh vật này." });
+        return;
+      }
+      if (!socket.data?.boardDemo) {
+        await chatRepo.saveMessage({ channel: "game", channel_id: game_id, user_id, message: msg });
+      }
       const payload = {
         user_id,
         name:    await getUserName(user_id, socket.player_name),
         message: msg,
-        time:    Date.now()
+        time:    Date.now(),
+        sticker,
       };
       io.to(`game_${game_id}`).emit("chat:game:message", payload);
     } catch (err) {
@@ -176,16 +187,28 @@ export function registerChatHandlers(socket, io) {
 
   // ── GAME CHAT HISTORY ─────────────────────────────────────────────────
   socket.on("chat:game:history:get", async () => {
-    const game_id = socket.current_game_id;
+    const game_id = socket.current_game_id || socket.game_room_id;
     if (!game_id) return;
+    if (socket.data?.boardDemo) {
+      socket.emit("chat:game:history", []);
+      return;
+    }
     try {
       const history = await chatRepo.getHistory({ channel: "game", channel_id: game_id, limit: 50 });
-      socket.emit("chat:game:history", history.map(r => ({
-        user_id: r.user_id,
-        name:    r.user_name,
-        message: r.message,
-        time:    new Date(r.created_at).getTime()
-      })));
+      const stickers = new Map();
+      const messages = await Promise.all(history.map(async r => {
+        const id = seasonStickerId(r.message);
+        const key = `${r.user_id}:${id}`;
+        if (id && !stickers.has(key)) stickers.set(key, rankingService.getRankSticker(r.user_id, id, { historical: true }).catch(() => null));
+        return {
+          user_id: r.user_id,
+          name:    r.user_name,
+          message: r.message,
+          time:    new Date(r.created_at).getTime(),
+          sticker: id ? await stickers.get(key) : null,
+        };
+      }));
+      socket.emit("chat:game:history", messages);
     } catch (err) {
       console.error("chat:game:history:get error:", err);
     }
@@ -212,19 +235,27 @@ export function registerChatHandlers(socket, io) {
     socket.leave("chat:world");
   });
 
-  // ── PRIVATE MESSAGE (PM) — real-time only, không lưu DB ─────────────
+  // ── PRIVATE MESSAGE (PM) — lưu DB để đọc được tin nhắn gửi trước khi mở ──
   socket.on("chat:pm:send", async ({ to_id, message }) => {
     const msg = sanitize(message);
-    if (!msg || !to_id) return;
+    const targetId = Number(to_id);
+    if (!msg || !targetId) return;
     if (isRateLimited(user_id)) {
       socket.emit("chat:error", { message: "Gửi quá nhanh, chờ chút!" });
       return;
     }
     try {
       const name = await getUserName(user_id, socket.player_name);
+      let msgId = null;
+      try {
+        msgId = await chatRepo.savePmMessage({ from_id: user_id, to_id: targetId, message: msg });
+      } catch (dbErr) {
+        console.error("chat:pm:send save DB error:", dbErr);
+      }
       const payload = {
-        from_id: user_id,
-        to_id:   Number(to_id),
+        id:      msgId,
+        from_id: Number(user_id),
+        to_id:   targetId,
         name,
         message: msg,
         time:    Date.now(),
@@ -232,12 +263,34 @@ export function registerChatHandlers(socket, io) {
       // Gửi cho tất cả socket của người nhận
       const allSockets = await io.fetchSockets();
       allSockets
-        .filter(s => Number(s.user_id) === Number(to_id))
+        .filter(s => Number(s.user_id) === targetId)
         .forEach(s => s.emit("chat:pm:message", payload));
       // Gửi lại cho người gửi
       socket.emit("chat:pm:message", payload);
     } catch (err) {
       console.error("chat:pm:send error:", err);
+    }
+  });
+
+  // ── PRIVATE MESSAGE HISTORY — tải lại tin nhắn đã gửi trước khi mở khung chat ──
+  socket.on("chat:pm:history", async ({ friend_id } = {}) => {
+    const fid = Number(friend_id);
+    if (!fid) return;
+    try {
+      const rows = await chatRepo.getPmHistory({ user_id, friend_id: fid, limit: 50 });
+      socket.emit("chat:pm:history", {
+        friend_id: fid,
+        messages: rows.map(r => ({
+          id:      r.id,
+          from_id: Number(r.from_id),
+          to_id:   Number(r.to_id),
+          name:    r.from_name || `User ${r.from_id}`,
+          message: r.message,
+          time:    new Date(r.created_at).getTime(),
+        })),
+      });
+    } catch (err) {
+      console.error("chat:pm:history error:", err);
     }
   });
 }

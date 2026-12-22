@@ -1,0 +1,12 @@
+.reward-mail-dialog { width: min(520px, calc(100vw - 36px)); max-height: min(70vh, 530px); padding: 0; border: 2px solid #fff3cb; border-radius: 15px; background: #fff1cb; color: #51340d; box-shadow: 0 12px 40px #05152faa; }
+.reward-mail-dialog::backdrop { background: #09172bb0; }
+.reward-mail-dialog header { display: flex; justify-content: space-between; align-items: center; position: sticky; top: 0; padding: 8px 14px; background: linear-gradient(#4db1e7,#155390); color: #fff3cf; }
+.reward-mail-dialog h2 { margin: 0; }
+.reward-mail-dialog button { width: 36px; height: 36px; padding: 0; border: 0; background: none; cursor: pointer; }
+.reward-mail-dialog button img { width: 100%; height: 100%; object-fit: contain; }
+.reward-mail-body { padding: 12px; }
+.reward-mail-item { padding: 9px; border: 1px solid #c9a560; background: #fff8e6; margin-bottom: 7px; border-radius: 7px; }
+.reward-mail-item[data-unread] { border-left: 4px solid #df9b22; }
+.reward-mail-item summary { cursor: pointer; }
+.reward-mail-item summary span { float: right; color: #17633c; font-weight: 700; margin-left: 8px; }
+.reward-mail-item p { white-space: pre-wrap; overflow-wrap: anywhere; margin: 8px 0 4px; }

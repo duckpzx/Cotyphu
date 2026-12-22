@@ -1,10 +1,30 @@
 import db from "../config/db.js";
+import { ensureTarotVisual } from "./contentSchema.js";
+import { STRATEGY_TAROTS } from "../../shared/strategyTarots.js";
+
+let strategyCatalog;
+
+export function ensureStrategyTarots() {
+  strategyCatalog ??= ensureTarotVisual().then(() => db.query(
+    `INSERT INTO tarots (id, name, description, cooldown_seconds, icon, effect_type)
+     VALUES ? ON DUPLICATE KEY UPDATE id = id`,
+    [STRATEGY_TAROTS.map(card => [
+      card.id, card.name, card.description, card.cooldown_seconds, String(card.id), card.effect_type,
+    ])],
+  )).catch(error => {
+    strategyCatalog = null;
+    throw error;
+  });
+  return strategyCatalog;
+}
 
 const tarotRepo = {
   async getAllTarots() {
+    await ensureStrategyTarots();
     const [rows] = await db.query(`
-      SELECT id, name, description, cooldown_seconds, icon, effect_type
-      FROM tarots
+      SELECT id, name, description, cooldown_seconds, cooldown_lv1, cooldown_lv2,
+             icon, effect_type, effect_value, fx_type, fx_config, art_lv1, art_lv2
+      FROM tarots WHERE is_published = 1
       ORDER BY id ASC
     `);
     return rows;
@@ -12,13 +32,15 @@ const tarotRepo = {
 
   async getTarotsByIds(ids) {
     if (!Array.isArray(ids) || ids.length === 0) return [];
+    await ensureStrategyTarots();
 
     const placeholders = ids.map(() => "?").join(",");
     const [rows] = await db.query(
       `
-      SELECT id, name, description, cooldown_seconds, icon, effect_type
+      SELECT id, name, description, cooldown_seconds, cooldown_lv1, cooldown_lv2,
+             icon, effect_type, effect_value, fx_type, fx_config, art_lv1, art_lv2
       FROM tarots
-      WHERE id IN (${placeholders})
+      WHERE is_published = 1 AND id IN (${placeholders})
       `,
       ids
     );

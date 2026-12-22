@@ -3,6 +3,8 @@
 // =============================================================================
 import PowerDiceSystem from "../components/PowerDiceSystem.js";
 import CardSystem from "../components/CardSystem.js";
+import { SERVER_URL } from "../../config.js";
+import { getPlayerData } from "../../server/utils/playerData.js";
 import voiceChat from "../../utils/voiceChatManager.js";
 import {
   playBoardBuySound, playBoardErrSound, playBoardHunterSound,
@@ -14,6 +16,99 @@ import {
 } from "../../utils/clickSound.js";
 
 export const BoardSocketControllerMethods = {
+  async _recoverDemoMatchIfNeeded(reason = "missing") {
+    if (!this._isDemoMode || this._hasMatchSnapshot || this._demoRecovering) return false;
+    if ((this._demoRecoverAttempts || 0) >= 2) return false;
+    if (!this.scene?.isActive?.() || !this.socket) return false;
+
+    const playerData = getPlayerData(this);
+    const token = playerData?.token;
+    if (!token) return false;
+
+    this._demoRecovering = true;
+    this._demoRecoverAttempts = (this._demoRecoverAttempts || 0) + 1;
+    console.warn(`🔄 [DEMO] Recovering demo match (${reason}, attempt ${this._demoRecoverAttempts})...`);
+    this._showToast?.("Đang khởi tạo lại trận thử mới...", "#38bdf8", 2400);
+
+    try {
+      const res = await fetch(`${SERVER_URL}/api/demo/start-match`, {
+        method: "POST",
+        headers: { Authorization: `Bearer ${token}` },
+        signal: AbortSignal.timeout?.(12000),
+      });
+      const result = await res.json();
+      if (!this.scene?.isActive?.() || this._hasMatchSnapshot) return false;
+      if (!result?.success || !result?.roomData?.id) {
+        this._demoRecovering = false;
+        this._showAlert?.(result?.message || "Không thể khởi tạo lại trận thử", "#ff5555", 3200);
+        return false;
+      }
+
+      this.gameRoomId = result.roomData.id;
+      const emitJoinDemo = () => {
+        if (!this.scene?.isActive?.() || !this.socket?.connected) return;
+        this.socket.emit("join", {
+          room_id:       this.gameRoomId,
+          name:          playerData?.user?.name || this.playerName || "Player",
+          user_id:       playerData?.user?.id,
+          characterName: this.characterName || "Dark_Oracle",
+          skin:          this.mySkin || 1,
+        });
+        this.socket.emit("game:request_state", { room_id: this.gameRoomId });
+      };
+
+      if (this.socket.connected) {
+        emitJoinDemo();
+      } else {
+        this.socket.once("connect", emitJoinDemo);
+        this.socket.connect();
+      }
+      this._demoRecovering = false;
+      return true;
+    } catch (err) {
+      console.warn("❌ [DEMO] Recovery failed:", err);
+      this._demoRecovering = false;
+      return false;
+    }
+  },
+
+  _applyPlayerElimination(data, status) {
+    const uid = Number(data.user_id);
+    if (!uid || this._boardEliminations.has(uid)) return null;
+    const player = data.player || this.gamePlayers?.find(p => Number(p.user_id) === uid);
+    if (!player) return null;
+
+    const entry = { ...player, status };
+    this._boardEliminations.set(uid, entry);
+    this.gamePlayers = (this.gamePlayers || []).filter(p => Number(p.user_id) !== uid);
+    try {
+      const session = JSON.parse(localStorage.getItem("activeGame") || "null");
+      if (session && Number(session.room_id) === Number(this.gameRoomId)) {
+        const eliminated_players = [...this._boardEliminations.values()];
+        localStorage.setItem("activeGame", JSON.stringify({ ...session, eliminated_players }));
+      }
+    } catch {}
+
+    for (const [index, state] of Object.entries(this.cellStates || {})) {
+      if (Number(state.owner_user_id) !== uid) continue;
+      const cell = this.boardPath?.[index];
+      if (cell) this.clearCell(cell);
+      delete this.cellStates[index];
+    }
+    this._refreshAllCellComboBadges?.();
+
+    const sprite = Object.values(this.otherPlayers || {}).find(p => Number(p.user_id) === uid);
+    sprite?.setVisible(false);
+    sprite?.shadow?.setVisible(false);
+    sprite?.nameText?.setVisible(false);
+
+    if (Number(this._turnRollTimerState?.userId) === uid) this._stopTurnRollTimer();
+    const panel = this.playerPanels?.find(p => Number(p.userId) === uid);
+    this._stampEliminatedPlayer(panel, status, true);
+    this._refreshPlayerPanelsFromGameState();
+    return entry;
+  },
+
   handleReconnect() {
     console.log("🔄 BoardScene: Handling reconnect...");
     
@@ -134,12 +229,39 @@ _bindMyTarotSlotClicks() {
   if (!myPanel?.tarotSlots) return;
 
   myPanel.tarotSlots.forEach((slot) => {
-    if (!slot?.icon || slot.icon._tarotBound) return;
+    const hitTarget = slot?.zone || slot?.icon;
+    if (!hitTarget || hitTarget._tarotBound) return;
 
-    slot.icon._tarotBound = true;
-    slot.icon.setInteractive({ useHandCursor: true });
+    hitTarget._tarotBound = true;
+    hitTarget.setInteractive({ useHandCursor: true });
 
-    slot.icon.on("pointerdown", () => {
+    hitTarget.on("pointerover", () => {
+      if (!slot.tarotId || !slot.icon?.active) return;
+      const baseSc = slot._baseScale || slot.icon.scaleX || 1;
+      this.tweens.killTweensOf(slot.icon);
+      this.tweens.add({
+        targets: slot.icon,
+        scaleX: baseSc * 1.09,
+        scaleY: baseSc * 1.09,
+        duration: 100,
+        ease: "Sine.easeOut",
+      });
+    });
+
+    hitTarget.on("pointerout", () => {
+      if (!slot.icon?.active) return;
+      const baseSc = slot._baseScale || slot.icon.scaleX || 1;
+      this.tweens.killTweensOf(slot.icon);
+      this.tweens.add({
+        targets: slot.icon,
+        scaleX: baseSc,
+        scaleY: baseSc,
+        duration: 100,
+        ease: "Sine.easeOut",
+      });
+    });
+
+    hitTarget.on("pointerdown", () => {
       if (!slot.tarotId) return;
       this._openTarotModal(slot.tarotId);
     });
@@ -157,6 +279,7 @@ _closeTarotModal() { this.tarotModal?.close(); },
   setupSocketEvents() {
     // ── currentPlayers ──────────────────────────────────────────
     this.socket.on("currentPlayers", (players) => {
+      if (this.gameRoomId && this._hasMatchSnapshot) return;
       Object.values(this.otherPlayers).forEach(p => {
         p.shadow?.destroy();
         p.nameText?.destroy();
@@ -164,14 +287,21 @@ _closeTarotModal() { this.tarotModal?.close(); },
       });
       this.otherPlayers = {};
 
-      const list = Object.values(players);
+      const myUid = Number(this._myUserId?.() || 0);
+      const roomId = Number(this.gameRoomId || 0);
+      const allowedUids = this.gamePlayers?.length
+        ? new Set(this.gamePlayers.map(gp => Number(gp.user_id)))
+        : null;
+
+      const list = Object.values(players || {});
       list.forEach(player => {
-        if (player.id !== this.socket.id) this.addOtherPlayer(player);
+        if (!player || player.id === this.socket.id) return;
+        if (myUid && Number(player.user_id) === myUid) return;
+        if (roomId && player.room_id != null && Number(player.room_id) !== roomId) return;
+        if (allowedUids && !allowedUids.has(Number(player.user_id))) return;
+        this.addOtherPlayer(player);
       });
-      list.forEach((player, i) => {
-        const panelId = ['p1','p2','p3','p4'][i];
-        this.updatePlayerPanel(panelId, player.name || `Player ${i+1}`, 0, i+1);
-      });
+      this._refreshPlayerPanelsFromGameState();
     });
 
     // Thêm vào setupSocketEvents
@@ -198,7 +328,7 @@ _closeTarotModal() { this.tarotModal?.close(); },
       const amt = Number(data.total ?? data.amount ?? 0);
       this._showToast(`${isMe ? 'Bạn' : data.name} đã thu ${this._formatMoney(amt)} từ đối thủ!`,
         isMe ? '#ffdd55' : '#ff8844');
-      this._playTarotStealFX(data);
+      this.abilityVfx?.tarotTransfer(data);
       this._updatePlayerStatsInUI();
     });
 
@@ -209,14 +339,80 @@ _closeTarotModal() { this.tarotModal?.close(); },
       }
     });
 
+    // ── Loading Barrier thật (cập nhật % tải của từng người chơi) ─
+    this.socket.on("game:loading_status", (data) => {
+      this._updateLoadingStatus?.(data);
+    });
+
+    // ── Đo Ping real-time (ms) ───────────────────────────────────
+    this.socket.on("net:pong", (data) => {
+      if (!data?.sent_at) return;
+      const rtt = Math.max(1, Date.now() - Number(data.sent_at));
+      this._updateMyPingIndicator?.(rtt);
+    });
+    this.socket.on("game:player_pings", (data) => {
+      if (data?.pings) this._updateAllPlayerPings?.(data.pings);
+    });
+
     // ── game:init ────────────────────────────────────────────────
     this.socket.on("game:init", (data) => {
+      if (!Array.isArray(data?.players) || (this.gameRoomId && Number(data.room_id) !== Number(this.gameRoomId))) return;
+      this._hasMatchSnapshot = true;
+      if (this._demoRecoveryTimer) {
+        clearTimeout(this._demoRecoveryTimer);
+        this._demoRecoveryTimer = null;
+      }
+      this._demoRecovering = false;
+      this._hideReconnectingIndicator();
       const myUid = this._myUserId();
       this.gamePlayers = data.players;
+      const buffs = data.players.find(p => Number(p.user_id) === Number(myUid))?.lab_buffs;
+      if (buffs?.length) {
+        const names = { buff_start_cash: "Tài Lộc +10%", buff_shield_rent: "Bảo Hộ −20%", buff_quiz_5050: "Trí Tuệ 50/50" };
+        this._showToast("Bùa trợ chiến · " + buffs.map(key => names[key]).join(" · "), "#ffde85", 3200);
+      }
+      this._quickDuel = data.quick_duel || this._quickDuel;
+      this._rollLimit = Number(data.roll_limit) || 0;
+      this._rollCount = Number(data.roll_count) || 0;
+      this._syncSoloClock(data.solo_duel);
+      let eliminated = data.eliminated_players;
+      if (!Array.isArray(eliminated)) {
+        try {
+          const session = JSON.parse(localStorage.getItem("activeGame") || "null");
+          if (Number(session?.room_id) === Number(data.room_id)) eliminated = session?.eliminated_players;
+        } catch {}
+      }
+      const activeUserIds = new Set(data.players.map(player => Number(player.user_id)));
+      // Dọn mọi sprite lạc phòng (vd: [BOT] từ phòng khác) không thuộc danh sách người chơi trận này
+      for (const [key, op] of Object.entries(this.otherPlayers || {})) {
+        const opUid = Number(op?.user_id || 0);
+        if (!opUid || !activeUserIds.has(opUid) || opUid === Number(myUid)) {
+          op?.shadow?.destroy();
+          op?.nameText?.destroy();
+          op?.destroy();
+          delete this.otherPlayers[key];
+        }
+      }
+      for (const [uid] of this._boardEliminations) {
+        if (activeUserIds.has(uid)) this._boardEliminations.delete(uid);
+      }
+      for (const player of Array.isArray(eliminated) ? eliminated : []) {
+        if (!player?.user_id || activeUserIds.has(Number(player.user_id))) continue;
+        this._boardEliminations.set(Number(player.user_id), player);
+        const sprite = Object.values(this.otherPlayers || {}).find(p => Number(p.user_id) === Number(player.user_id));
+        sprite?.setVisible(false);
+        sprite?.shadow?.setVisible(false);
+        sprite?.nameText?.setVisible(false);
+      }
       this.cellStates = data.cellStates || {};
+      this._renderAllCells(this.cellStates);
+      this.abilityVfx?.syncMarkers({ cells: this.cellStates });
       this.isMyTurn = (data.current_turn_user_id === myUid);
       this.currentTurnUserId = data.current_turn_user_id;
-      this.canRoll = this.isMyTurn;
+      this.currentTurnNumber = Number(data.turn_number || 1);
+      this._matchMode = data.match_mode;
+      this._fatePending = Boolean(data.fate_pending);
+      this.canRoll = this.isMyTurn && !this._fatePending;
       this.gameRoomId = data.room_id || this.gameRoomId;
       this.serverClockOffsetMs = Number(data.server_now_ms || Date.now()) - Date.now();
       if (this.gameRoomId && this.socket) {
@@ -227,12 +423,13 @@ _closeTarotModal() { this.tarotModal?.close(); },
       }
 
       // ── Lưu session reconnect ────────────────────────────────
-      try {
+      if (!this._isDemoMode) try {
         localStorage.setItem("activeGame", JSON.stringify({
           room_id:     data.room_id,
           match_mode:  data.match_mode || "solo_4",
           bet_ecoin:   data.bet_ecoin,
-          roomData:    { id: data.room_id, match_mode: data.match_mode, bet_ecoin: data.bet_ecoin },
+          roomData:    { id: data.room_id, match_mode: data.match_mode, bet_ecoin: data.bet_ecoin, quick_duel: this._quickDuel, roll_limit: this._rollLimit },
+          eliminated_players: [...this._boardEliminations.values()],
           saved_at:    Date.now(),
         }));
       } catch(e) {}
@@ -246,14 +443,17 @@ _closeTarotModal() { this.tarotModal?.close(); },
       // Phân biệt lần vào trận mới (chạy hiệu ứng Intro như video) vs reconnect / init lần 2
       const isFirstFreshInit =
         !this._isReconnecting &&
+        !this._fatePending &&
         !this._introPlayedOnce &&
         Number(data.turn_number || 1) <= 1 &&
         Object.keys(this.cellStates || {}).length === 0;
 
-      // Cập nhật tất cả badges thành "Hoàn thành" + hiện huy hiệu thứ tự lượt 1st..4th
+      // Cập nhật tên thật, trạng thái "Hoàn thành" + hiện huy hiệu thứ tự lượt 1st..4th
       if (this._loadingStatusTexts) {
         data.players.forEach((p, idx) => {
           const entry = this._loadingStatusTexts[p.user_id];
+          const isBotPlayer = Boolean(p.is_bot || p.is_bot_controlled || Number(p.user_id) < 0);
+          if (entry?.setName) entry.setName(p.name, isBotPlayer);
           if (entry?.drawStatus) entry.drawStatus("Hoàn thành", 0x16a34a);
           if (entry?.drawRankBadge) entry.drawRankBadge(p.turn_order || (idx + 1));
         });
@@ -274,14 +474,21 @@ _closeTarotModal() { this.tarotModal?.close(); },
         this.socket?.emit("chat:game:history:get");
       }
 
+      if (data.bet_ecoin) this.betEcoin = Number(data.bet_ecoin);
       this.createPlayerPanels(this.minRatio);
       this._refreshPlayerPanelsFromGameState();
+      this._syncAllPlayerConnectionBadges?.();
+      if (!this._isIntroRunning && !this._fatePending && this.currentTurnUserId) {
+        const remainMs = Number(data.turn_remaining_ms ?? data.turn_timeout_ms ?? 15000);
+        if (remainMs > 0) this._startTurnRollTimer(this.currentTurnUserId, remainMs);
+      }
 
       data.players.forEach((gp) => {
         this._ingestTarotPlayerData(gp);
       });
 
-      const me = data.players.find(p => p.user_id === myUid);
+      const me = data.players.find(p => Number(p.user_id) === Number(myUid));
+      if (me && this.player) this._setSpriteWing(this.player, this._ownWingFromApi ?? me.wing_id ?? this.myWingId);
       if (me) {
         this.myPlanetColor = me.planet_color;
         const myColor = this._getPlayerColor(this.myPlanetColor);
@@ -292,6 +499,7 @@ _closeTarotModal() { this.tarotModal?.close(); },
       data.players.forEach(p => {
         const otherPlayer = this.otherPlayers[p.socket_id] ||
           Object.values(this.otherPlayers).find(op => op.user_id === p.user_id);
+        if (otherPlayer) this._setSpriteWing(otherPlayer, p.wing_id);
         if (otherPlayer && otherPlayer.nameText) {
           const color = this._getPlayerColor(p.planet_color);
           otherPlayer.nameText.setColor(color);
@@ -332,7 +540,6 @@ _closeTarotModal() { this.tarotModal?.close(); },
       this._applyTurnState();
       this._updateTurnInfo();
       this._updateTurnCounter(data.turn_number || 1);
-      this._renderAllCells(this.cellStates);
       this._updatePlayerStatsInUI();
 
       this._bindMyTarotSlotClicks();
@@ -360,6 +567,7 @@ _closeTarotModal() { this.tarotModal?.close(); },
             this.player.x = wx;
             this.player.y = wy;
           }
+          this.shadow?.setPosition(wx, wy + 5);
           if (this.playerNameText) {
             this.playerNameText.x = wx;
             this.playerNameText.y = wy - nameOffsetY;
@@ -371,8 +579,8 @@ _closeTarotModal() { this.tarotModal?.close(); },
             o => Number(o.user_id) === Number(p.user_id)
           );
 
-          if (!op && isReconnect) {
-            // Reconnect muộn: tạo mới sprite tại đúng ô
+          if (!op) {
+            // Tạo sprite từ danh sách trận kể cả khi currentPlayers chưa về.
             this.addOtherPlayer({
               id:            p.socket_id,
               user_id:       p.user_id,
@@ -381,6 +589,7 @@ _closeTarotModal() { this.tarotModal?.close(); },
               skin:          p.skin || 1,
               index:         cellIdx,
               planet_color:  p.planet_color,
+              wing_id:       p.wing_id,
             });
             op = this.otherPlayers[p.socket_id];
           }
@@ -412,9 +621,16 @@ _closeTarotModal() { this.tarotModal?.close(); },
 
     // ── game:turn_changed ────────────────────────────────────────
     this.socket.on("game:turn_changed", (data) => {
+      this._fatePending = false;
+      this._fateMoveTurn = null;
+      this.charSkillWidget?.closeFateChoice();
+      this.charSkillWidget?._closeModal();
+      this.tarotModal?.close();
       const myUid = this._myUserId();
       this.isMyTurn            = (data.current_turn_user_id === myUid);
       this.currentTurnUserId   = data.current_turn_user_id;
+      this.currentTurnNumber   = Number(data.turn_number || this.currentTurnNumber || 1);
+      this._syncSoloClock(data.solo_duel);
       this.currentTurnSocketId = data.socket_id || data.current_turn || null;
       this.mustAnswerNext      = !!data.must_answer;
       this.canRoll             = this.isMyTurn && !this.mustAnswerNext;
@@ -469,6 +685,11 @@ _closeTarotModal() { this.tarotModal?.close(); },
     //  Cả online lẫn offline đều đi qua đây.
     //  PowerDiceSystem KHÔNG tự tính kết quả — chỉ nhận từ đây.
     this.socket.on("game:dice_result", (data) => {
+      if (data.roll_limit) {
+        this._rollLimit = Number(data.roll_limit);
+        this._rollCount = Number(data.roll_count);
+        this._updateTurnCounter(data.turn_number);
+      }
       // Người chơi đã tung xúc xắc -> ẩn thanh thời gian chờ tung
       this._stopTurnRollTimer(true);
       const myUid = this._myUserId();
@@ -483,14 +704,11 @@ _closeTarotModal() { this.tarotModal?.close(); },
         : `${data.dice}`;
 
       if (isMe) {
+        this._closeQuickGuide();
         this.canRoll = false;
+        this._fatePending = Boolean(data.fate_choice);
         if (data.extra_turn) {
-          this.infoText.setText(`🎲 ĐÔI ${data.dice1}! ${diceText} — Được đi tiếp!`);
-          this.infoText.setColor("#00ffcc");
-          this._showToast?.(`✨ ĐÔI ${data.dice1}! Bạn được đi tiếp thêm lượt!`, "#00ffcc", 2600);
-        } else {
-          this.infoText.setText(`🎲 Bạn tung được ${diceText}!`);
-          this.infoText.setColor("#ffdd00");
+          this._showToast?.(`Đôi ${data.dice1}! Được tung thêm lượt`, "#86efac", 2200);
         }
 
         // Nếu PowerDice đang chờ kết quả → dùng PD animation
@@ -502,25 +720,27 @@ _closeTarotModal() { this.tarotModal?.close(); },
           // Fallback: PD không active, dùng animation scene cũ
           this._onDiceHandoff(data);
         }
-      } else {
-        // Người khác tung — chỉ hiện info text, không động vào PD
-        if (data.extra_turn) {
-          this.infoText.setText(`🎲 ${data.name} tung ĐÔI ${data.dice1} (${diceText}) — Đi tiếp!`);
-          this.infoText.setColor("#00ffcc");
-        } else {
-          this.infoText.setText(`${data.name} tung được ${diceText}!`);
-          this.infoText.setColor("#aaffaa");
-        }
+      } else if (data.extra_turn) {
+        this._showToast?.(`${data.name} tung đôi ${data.dice1} — Được đi tiếp!`, "#bae6fd", 2000);
       }
     });
 
     // ── game:error ────────────────────────────────────────────────
     this.socket.on("game:error", (data) => {
-      console.warn("game:error:", data.message);
+      const msg = String(data?.message || "");
+      console.warn("game:error:", msg);
+      if (
+        this._isDemoMode &&
+        !this._hasMatchSnapshot &&
+        (data?.code === "GAME_STATE_MISSING" || /chưa sẵn sàng/i.test(msg))
+      ) {
+        this._recoverDemoMatchIfNeeded("game_state_missing");
+        return;
+      }
       playBoardErrSound(this);
-      this.infoText.setText(`❌ ${data.message}`);
+      this.infoText.setText(`❌ ${msg}`);
       this.infoText.setColor("#ff4444");
-      this.canRoll = this.isMyTurn;
+      this.canRoll = this.isMyTurn && !this._fatePending;
       this.time.delayedCall(2500, () => this._updateTurnInfo());
     });
 
@@ -529,6 +749,7 @@ _closeTarotModal() { this.tarotModal?.close(); },
       if (!player || player.id === this.socket.id) return;
       const myUid = this._myUserId();
       if (player.user_id && myUid && Number(player.user_id) === Number(myUid)) return;
+      if (this.gameRoomId && player.room_id != null && Number(player.room_id) !== Number(this.gameRoomId)) return;
       if (this.gameRoomId && this.gamePlayers?.length) {
         const inRoom = this.gamePlayers.some(p => Number(p.user_id) === Number(player.user_id));
         if (!inRoom) return;
@@ -577,6 +798,8 @@ _closeTarotModal() { this.tarotModal?.close(); },
         op.x = wx;
         op.y = wy;
         op.index = cellIdx;
+        const matchedGamePlayer = (this.gamePlayers || []).find(p => Number(p.user_id) === Number(data.user_id));
+        this._setSpriteWing(op, data.wing_id ?? matchedGamePlayer?.wing_id);
         if (op.shadow)   { op.shadow.x = wx; op.shadow.y = wy + 5; }
         if (op.nameText) { op.nameText.x = wx; op.nameText.y = wy - 140 * this.minRatio; }
         // Cập nhật tên nếu thay đổi
@@ -594,45 +817,90 @@ _closeTarotModal() { this.tarotModal?.close(); },
           skin:          data.skin || 1,
           index:         cellIdx,
           planet_color:  data.planet_color,
+          wing_id:       data.wing_id,
         });
       }
 
+      const reconnectedGp = (this.gamePlayers || []).find(p => Number(p.user_id) === Number(data.user_id));
+      if (reconnectedGp) {
+        reconnectedGp.is_connected = true;
+        reconnectedGp.disconnected_at = null;
+        reconnectedGp.is_bot_controlled = false;
+        reconnectedGp.afk_takeover = false;
+      }
+      this._syncAllPlayerConnectionBadges?.();
       this._showToast(`🔄 ${data.name} đã kết nối lại`, "#44ccff", 2500);
     });
 
-    // ── game:player_disconnected — cảnh báo mất kết nối trước khi Bot AI tiếp quản ──
+    // ── game:player_disconnected — hiển thị cố định trạng thái Mất mạng + đếm ngược trên thẻ HUD ──
     this.socket.on("game:player_disconnected", (data) => {
       if (!data) return;
-      const myUid = this._myUserId();
-      if (Number(data.user_id) === Number(myUid)) return;
+      const uid = Number(data.user_id);
       const sec = Number(data.grace_seconds) || 15;
+      const gp = (this.gamePlayers || []).find(p => Number(p.user_id) === uid);
+      if (gp) {
+        gp.is_connected = false;
+        gp.disconnected_at = Number(data.disconnected_at || Date.now());
+        gp.disconnect_grace_sec = sec;
+      }
+      this._syncAllPlayerConnectionBadges?.();
+      const myUid = this._myUserId();
+      if (uid === Number(myUid)) return;
       this._showToast(`⚠️ ${data.name} mất kết nối — Bot AI sẽ chơi hộ sau ${sec}s`, "#ffbb55", 3500);
     });
 
-    // ── game:bot_status — Bot AI tiếp quản hoặc trả lại quyền cho người chơi ──
+    // ── game:bot_status — Tách bạch rõ BOT (AFK) vs Mất kết nối ──
     this.socket.on("game:bot_status", (data) => {
       if (!data) return;
       const uid = Number(data.user_id);
       const isBot = !!data.is_bot;
+      const isAfkReason = data.reason === "afk_timeout";
       const gp = (this.gamePlayers || []).find(p => Number(p.user_id) === uid);
       if (gp) {
         gp.is_bot_controlled = isBot;
-        gp.is_connected = !isBot;
+        gp.afk_takeover = isBot ? isAfkReason : false;
+        // KHÔNG gán đè is_connected = !isBot khi là AFK (người chơi vẫn đang mở máy!)
+        if (!isBot) {
+          gp.is_connected = true;
+          gp.disconnected_at = null;
+        }
       }
 
-      // Cập nhật nhãn tên trên đầu nhân vật
-      const opKey = Object.keys(this.otherPlayers || {}).find(
+      // Cập nhật nhãn tên & độ rõ nhân vật trên bàn cờ (tự khôi phục sprite nếu trước đó bị mất)
+      let opKey = Object.keys(this.otherPlayers || {}).find(
         k => Number(this.otherPlayers[k]?.user_id) === uid
       );
-      if (opKey && this.otherPlayers[opKey]?.nameText) {
-        const baseName = data.name || gp?.name || "Player";
-        this.otherPlayers[opKey].nameText.setText(isBot ? `🤖 ${baseName}` : baseName);
+      if (!opKey && gp && uid !== Number(this._myUserId?.() || 0)) {
+        this.addOtherPlayer({
+          id: gp.socket_id || `bot_${this.gameRoomId}_${uid}`,
+          user_id: uid,
+          name: data.name || gp.name || "Player",
+          characterName: gp.characterName || "Dark_Oracle",
+          skin: gp.skin || 1,
+          index: gp.index || 0,
+          planet_color: gp.planet_color,
+        });
+        opKey = Object.keys(this.otherPlayers || {}).find(
+          k => Number(this.otherPlayers[k]?.user_id) === uid
+        );
+      }
+      if (opKey && this.otherPlayers[opKey]) {
+        this.otherPlayers[opKey].setAlpha(1);
+        if (this.otherPlayers[opKey].nameText) {
+          const baseName = data.name || gp?.name || "Player";
+          this.otherPlayers[opKey].nameText.setText(isBot ? `🤖 ${baseName}` : baseName);
+        }
       }
 
       this._refreshPlayerPanelsFromGameState();
+      this._syncAllPlayerConnectionBadges?.();
       const myUid = Number(this._myUserId?.() || 0);
       if (isBot) {
-        this._showToast(`🤖 Bot AI đang chơi hộ ${data.name}`, "#66e0ff", 3500);
+        this._showToast(
+          isAfkReason ? `🤖 ${data.name} AFK — Bot AI đang chơi hộ` : `🤖 Bot AI đang chơi hộ ${data.name}`,
+          "#66e0ff",
+          3500
+        );
         if (uid === myUid) this._showAfkReclaimBanner();
       } else {
         this._showToast(`✅ ${data.name} đã quay lại trận đấu!`, "#44ff88", 3000);
@@ -642,7 +910,12 @@ _closeTarotModal() { this.tarotModal?.close(); },
 
     // ── playerMoved ───────────────────────────────────────────────
     this.socket.on("playerMoved", (data) => {
-      if (data.id === this.socket.id) return;
+      if (data.id === this.socket.id || (data.user_id != null && Number(data.user_id) === Number(this._myUserId()))) {
+        if (data.direction === "backward" && data.steps > 0 && this.currentIndex !== data.index) {
+          this._movePlayerSteps(data.steps, undefined, { direction: -1, notifyServer: false });
+        }
+        return;
+      }
 
       // Tìm theo socket_id trước, fallback theo user_id (sau reconnect socket_id đổi)
       let other = this.otherPlayers[data.id];
@@ -661,7 +934,22 @@ _closeTarotModal() { this.tarotModal?.close(); },
           }
         }
       }
-      if (!other) return;
+      if (!other && data.user_id) {
+        const gp = (this.gamePlayers || []).find(p => Number(p.user_id) === Number(data.user_id));
+        if (gp && Number(gp.user_id) !== Number(this._myUserId())) {
+          this.addOtherPlayer({
+            id: data.id || gp.socket_id,
+            user_id: gp.user_id,
+            name: gp.is_bot_controlled ? `🤖 ${gp.name}` : gp.name,
+            characterName: gp.characterName || data.characterName || "Dark_Oracle",
+            skin: gp.skin || data.skin || 1,
+            index: gp.index || 0,
+            planet_color: gp.planet_color,
+          });
+          other = this.otherPlayers[data.id || gp.socket_id];
+        }
+      }
+      if (!other || other.specialMoveTarget === data.index) return;
 
       const startIndex  = other.index || 0;
       const targetIndex = data.index;
@@ -674,7 +962,7 @@ _closeTarotModal() { this.tarotModal?.close(); },
         const moveBack = () => {
           if (step >= backSteps) {
             other.index = targetIndex;
-            const key = `${data.characterName||'Dark_Oracle'}_${data.skin||1}_idle`;
+            const key = `board_${data.characterName||'Dark_Oracle'}_${data.skin||1}_idle`;
             if (this.anims.exists(key)) other.play(key);
             return;
           }
@@ -684,7 +972,7 @@ _closeTarotModal() { this.tarotModal?.close(); },
           // Khi lùi, flip ngược lại hướng đang đứng
           if (nx > other.x) other.setFlipX(true);
           else if (nx < other.x) other.setFlipX(false);
-          const rKey = `${data.characterName||'Dark_Oracle'}_${data.skin||1}_run_throw`;
+          const rKey = `board_${data.characterName||'Dark_Oracle'}_${data.skin||1}_run_throw`;
           if (this.anims.exists(rKey)) other.play(rKey);
           this.tweens.add({
             targets: other, x: nx, y: ny, duration: 350, ease: "Sine.easeInOut",
@@ -708,7 +996,7 @@ _closeTarotModal() { this.tarotModal?.close(); },
       const moveNext = () => {
         if (step >= steps) {
           other.index = targetIndex;
-          const key = `${data.characterName||'Dark_Oracle'}_${data.skin||1}_idle`;
+          const key = `board_${data.characterName||'Dark_Oracle'}_${data.skin||1}_idle`;
           if (this.anims.exists(key)) other.play(key);
           return;
         }
@@ -717,7 +1005,7 @@ _closeTarotModal() { this.tarotModal?.close(); },
         const nx = nc.x * this.scale.width, ny = nc.y * this.scale.height;
         if (nx < other.x) other.setFlipX(true);
         else if (nx > other.x) other.setFlipX(false);
-        const rKey = `${data.characterName||'Dark_Oracle'}_${data.skin||1}_run_throw`;
+        const rKey = `board_${data.characterName||'Dark_Oracle'}_${data.skin||1}_run_throw`;
         if (this.anims.exists(rKey)) other.play(rKey);
         this.tweens.add({
           targets: other, x: nx, y: ny, duration: 350, ease: "Sine.easeInOut",
@@ -725,7 +1013,13 @@ _closeTarotModal() { this.tarotModal?.close(); },
             if (other.shadow) { other.shadow.x = other.x; other.shadow.y = other.y+5; }
             if (other.nameText) { other.nameText.x = other.x; other.nameText.y = other.y-140 * this.minRatio; }
           },
-          onComplete: () => { step++; moveNext(); }
+          onComplete: () => {
+            if (ni === 0) {
+              this._triggerPassStartVfxOnce?.(other?.user_id || data.user_id);
+            }
+            step++;
+            moveNext();
+          }
         });
       };
       moveNext();
@@ -733,20 +1027,28 @@ _closeTarotModal() { this.tarotModal?.close(); },
 
     // ── playerDisconnected ────────────────────────────────────────
     this.socket.on("playerDisconnected", (id) => {
-      // id là socket_id cũ — tìm và xóa sprite tương ứng
+      // Nếu người chơi này vẫn đang trong ván đấu (đợi reconnect / Bot AI tiếp quản) -> KHÔNG xóa nhân vật!
       const target = this.otherPlayers[id];
-      if (target) {
-        target.shadow?.destroy();
-        target.nameText?.destroy();
-        target.destroy();
-        delete this.otherPlayers[id];
+      if (!target) return;
+      const stillInMatch = (this.gamePlayers || []).some(
+        p => !p.eliminated && (p.socket_id === id || (target.user_id && Number(p.user_id) === Number(target.user_id)))
+      );
+      if (stillInMatch) {
+        target.setAlpha(0.65);
+        return;
       }
+      target.shadow?.destroy();
+      target.nameText?.destroy();
+      target.destroy();
+      delete this.otherPlayers[id];
     });
 
     // ── playerRolled (legacy) ─────────────────────────────────────
     this.socket.on("playerRolled", (data) => {
       if (data.id === this.socket.id) return;
-      const name = this.otherPlayers[data.id]?.nameText?.text || "Player khác";
+      const target = this.otherPlayers[data.id];
+      if (!target) return;
+      const name = target.nameText?.text || "Player khác";
       this.infoText.setText(`${name} đã roll được ${data.diceValue}`);
       this.infoText.setColor("#00ff00");
       this.time.delayedCall(2000, () => this._updateTurnInfo());
@@ -803,8 +1105,8 @@ _closeTarotModal() { this.tarotModal?.close(); },
       let toastCol = isMe ? "#00ff88" : "#ffffff";
       if (data.is_buyout) {
         msg = isMe
-          ? `🏴 Bạn đã thâu tóm ô ${data.cell_index} (Lv.${lv}) từ ${data.previous_owner_name || "đối thủ"}! (-${this._formatMoney(data.build_cost)})`
-          : `🏴 ${data.owner_name} thâu tóm ô ${data.cell_index} (Lv.${lv})!`;
+          ? `Bạn đã mua lại tinh cầu ô ${data.cell_index} (Cấp ${lv}) từ ${data.previous_owner_name || "đối thủ"}! (-${this._formatMoney(data.build_cost)})`
+          : `${data.owner_name} đã mua lại tinh cầu ô ${data.cell_index} (Cấp ${lv})!`;
         toastCol = isMe ? "#d8b4fe" : "#facc15";
       } else if (data.is_upgrade) {
         msg = isMe
@@ -894,15 +1196,12 @@ _closeTarotModal() { this.tarotModal?.close(); },
         this.time.delayedCall(500, () => this.paintCellGlow(cell, hex, 0.5));
       }
 
-      const lvTag = Number(data.level || 1) >= 2 ? ` (Lv.${data.level})` : "";
-      const comboTag = Number(data.combo_bonus || 0) > 0 ? ` 🔗+${data.combo_bonus}%` : "";
       if (data.payer_user_id === myUid) {
         playBoardCoinSound(this);
-        this._showToast(`💸 Trả ${this._formatMoney(data.rent)} cho ${data.owner_name}${lvTag}${comboTag}`, "#ff8800");
-      } else if (data.owner_user_id === myUid)
-        this._showToast(`💰 Nhận ${this._formatMoney(data.rent)} từ ${data.payer_name}${lvTag}${comboTag}`, "#ffdd00");
-      else
-        this._showToast(`${data.payer_name} trả thuê ô ${data.cell_index}${lvTag}`, "#aaaaaa");
+        this._showToast(`Trả thuê ${this._formatMoney(data.rent)} cho ${data.owner_name}`, "#fca5a5", 2000);
+      } else if (data.owner_user_id === myUid) {
+        this._showToast(`Nhận thuê ${this._formatMoney(data.rent)} từ ${data.payer_name}`, "#fde047", 2000);
+      }
 
       this._refreshPlayerPanelsFromGameState();
       this._updatePlayerStatsInUI();
@@ -910,9 +1209,10 @@ _closeTarotModal() { this.tarotModal?.close(); },
 
     this.socket.on("game:rent_cannot_afford", (data) => {
       const myUid = this._myUserId();
-      const isMe = data.payer_user_id === myUid;
+      const isMe = Number(data.payer_user_id) === Number(myUid);
 
       if (isMe) {
+        this._closeQuickGuide();
         this._startBankruptcyResolution(data);
       } else {
         this._showToast(`💸 ${data.payer_name} không đủ tiền trả thuê ô ${data.cell_index}!`, "#ff8800");
@@ -947,6 +1247,31 @@ _closeTarotModal() { this.tarotModal?.close(); },
     this.socket.on("game:skill_event", (data) => {
       const isMe = data.user_id === this._myUserId();
 
+      if (data.type === "protect_expired") {
+        for (const index of data.cell_indexes || []) {
+          if (this.cellStates?.[index]) delete this.cellStates[index].protected_turns;
+        }
+        this.abilityVfx?.syncMarkers({ cells: this.cellStates });
+        return;
+      }
+      if (this.abilityVfx?.tarotEvent(data)) {
+        if (data.type === "tax_multiplier") {
+          for (const { index, multiplier } of data.cells || []) {
+            const state = this.cellStates?.[index];
+            if (state) {
+              state.tax_multiplier = multiplier;
+              state.tax_multiplier_active = true;
+            }
+          }
+          this._refreshAllCellComboBadges?.();
+        } else if (data.type === "protect_planet_turns" && this.cellStates?.[data.cell_index]) {
+          const state = this.cellStates[data.cell_index];
+          state.protected_turns = Number(state.protected_turns || 0) + Number(data.turns || 0);
+          this.abilityVfx.syncMarkers({ cells: this.cellStates });
+        }
+        if (data.type !== "move_forward_range") return;
+      }
+
       // Hiệu ứng vòng tròn ánh sáng & hạt sao khi bốc trúng ô Cơ Hội (Ô 9) / Thầy Giáo (Ô 18)
       const chanceTypes = new Set([
         "move_plus_1", "move_plus_2", "move_plus_3", "extra_roll", "free_rent",
@@ -963,67 +1288,88 @@ _closeTarotModal() { this.tarotModal?.close(); },
         if (data.type === "move_plus_2") steps = 2;
         if (data.type === "move_plus_3") steps = 3;
         this._showSkillPanel({
-          title: "KHÍCH BÍCH",
-          text: `${data.name} nhận: tiến thêm ${steps} ô!`,
-          icon: "orb_blue"
-        });
-        if (isMe) {
-          this.time.delayedCall(900, () => {
-            this._movePlayerSteps(steps, () => {
-              this.socket.emit("game:move_done", {
-                room_id: this.gameRoomId,
-                cell_index: this.currentIndex
+          title: `Tiến thêm ${steps} ô`,
+          text: `${data.name} được tiến thêm ${steps} ô!`,
+          iconFrame: "arrow_up",
+          icon: "orb_blue",
+          accent: "blue",
+          onComplete: () => {
+            if (isMe) {
+              this._movePlayerSteps(steps, () => {
+                this.socket.emit("game:move_done", {
+                  room_id: this.gameRoomId,
+                  cell_index: this.currentIndex
+                });
               });
-            }); 
-          });
-        }
+            }
+          },
+        });
         return;
       }
 
       // ================== EXTRA ROLL ==================
       if (data.type === "extra_roll") {
+        if (data.roll_timeout_ms) this._startTurnRollTimer(data.user_id, data.roll_timeout_ms);
         this._showSkillPanel({
-          title: "SAO MAY MẮN",
-          text: `${data.name} được thêm 1 lượt tung!`,
-          icon: "orb_orange"
+          title: "Thêm lượt tung",
+          text: `${data.name} nhận thêm 1 lượt tung xúc xắc!`,
+          iconFrame: "lightning",
+          icon: "orb_orange",
+          accent: "gold",
+          onComplete: () => {
+            if (isMe && !(this._soloDuel && this._soloDuel.deadline <= performance.now())) {
+              this.canRoll = true;
+              this.isMyTurn = true;
+              this._applyTurnState();
+              this._updateTurnInfo();
+            }
+          },
         });
-        if (isMe) {
-          this.canRoll = true;
-          this.isMyTurn = true;
-          this._applyTurnState();
-          this._updateTurnInfo();
-        }
         return;
       }
 
       // ================== FREE RENT ==================
       if (data.type === "free_rent") {
         this._showSkillPanel({
-          title: "MIỄN THUÊ",
-          text: `${data.name} được miễn trả thuê 1 lượt!`,
-          icon: "orb_purple"
+          title: "Miễn thuế",
+          text: `${data.name} được miễn trả tiền thuê 1 lượt!`,
+          iconFrame: "shield",
+          icon: "orb_purple",
+          accent: "purple",
         });
-        if (isMe) {
-          this._showToast("✨ Bạn có 1 lượt miễn thuê!", "#ffaa88", 3000);
-          // Có thể lưu số lượt miễn thuê vào biến this.freeRentTurns và hiển thị trên UI nếu muốn
-        }
         return;
       }
 
       // ================== BONUS MONEY ==================
       if (data.type === "bonus_money") {
         this._showSkillPanel({
-          title: "TIỀN THƯỞNG",
-          text: `${data.name} nhận ${this._formatMoney(data.amount)} Ecoin!`,
-          icon: "orb_orange"
+          title: "Thưởng tiền",
+          text: `${data.name} nhận được ${Number(data.amount || 0).toLocaleString("vi-VN")} Ecoin`,
+          iconFrame: "coins_stack",
+          icon: "coin",
+          accent: "blue",
+          onComplete: () => {
+            const targetPlayer = this.gamePlayers?.find(p => Number(p.user_id) === Number(data.user_id));
+            if (targetPlayer) {
+              targetPlayer.cash = (targetPlayer.cash || 0) + Number(data.amount || 0);
+            }
+            const skillCell = this.boardPath?.[this.mapLayout.chest];
+            const panel = this.playerPanels?.find(p => Number(p.userId) === Number(data.user_id));
+            if (skillCell && panel?.cashDeltaAnchor) {
+              this._playCoinsFlying?.(
+                skillCell.x * this.scale.width,
+                skillCell.y * this.scale.height,
+                panel.cashDeltaAnchor.x,
+                panel.cashDeltaAnchor.y
+              );
+            }
+            this._refreshPlayerPanelsFromGameState?.();
+            if (isMe) {
+              playBoardCoinSound(this);
+              this._updatePlayerStatsInUI();
+            }
+          },
         });
-        if (isMe) {
-          const myPlayer = this.gamePlayers?.find(p => p.user_id === this._myUserId());
-          if (myPlayer) {
-            myPlayer.cash = (myPlayer.cash || 0) + data.amount;
-            this._updatePlayerStatsInUI();
-          }
-        }
         return;
       }
 
@@ -1032,92 +1378,99 @@ _closeTarotModal() { this.tarotModal?.close(); },
         const upLv = Number(data.new_level || 1);
         const buffedToNewLv = data.old_level && upLv > Number(data.old_level);
         this._showSkillPanel({
-          title: buffedToNewLv ? `THĂNG CẤP LV.${upLv}` : "CƯỜNG HÓA",
+          title: buffedToNewLv ? `Thăng cấp Lv.${upLv}` : "Cường hóa đất",
           text: buffedToNewLv
             ? `${data.name} thăng cấp miễn phí ô ${data.cell_index} lên Lv.${upLv}!`
             : `${data.name} tăng giá trị ô ${data.cell_index}!`,
-          icon: upLv >= 2 ? "orb_blue2" : "orb_blue"
-        });
-        if (this.cellStates && data.cell_index !== undefined && (data.new_cost || data.total_invested)) {
-          const cellState = this.cellStates[data.cell_index];
-          if (cellState) {
-            cellState.build_cost = data.total_invested || data.new_cost;
-            cellState.total_invested = data.total_invested || data.new_cost;
-            if (data.new_level) cellState.level = Number(data.new_level);
-            const cell = this.boardPath[data.cell_index];
-            if (cell && cell.type !== 'skill') {
-              const hex = this._planetColorToHex(cellState.planet_color);
-              this.paintCellGlowAnimated(cell, hex, cellState.level || 1);
-              if (buffedToNewLv) this._playCellLevelUpFX(cell, hex, cellState.level || 1);
-              this._showToast(
-                buffedToNewLv ? `✨ Ô ${data.cell_index} được thăng lên Cấp ${cellState.level}!` : `✨ Ô ${data.cell_index} đã được cường hóa!`,
-                "#ffdd44", 2200
-              );
+          iconFrame: "upgrade_up",
+          icon: upLv >= 2 ? "orb_blue2" : "orb_blue",
+          accent: "green",
+          onComplete: () => {
+            if (this.cellStates && data.cell_index !== undefined && (data.new_cost || data.total_invested)) {
+              const cellState = this.cellStates[data.cell_index];
+              if (cellState) {
+                cellState.build_cost = data.total_invested || data.new_cost;
+                cellState.total_invested = data.total_invested || data.new_cost;
+                if (data.new_level) cellState.level = Number(data.new_level);
+                if (data.value_bonus_mult != null) cellState.value_bonus_mult = Number(data.value_bonus_mult);
+                const cell = this.boardPath[data.cell_index];
+                if (cell && cell.type !== "skill") {
+                  const hex = this._planetColorToHex(cellState.planet_color);
+                  this.paintCellGlowAnimated(cell, hex, cellState.level || 1);
+                  if (buffedToNewLv) this._playCellLevelUpFX(cell, hex, cellState.level || 1);
+                }
+                this._refreshAllCellComboBadges?.();
+                this._updatePlayerStatsInUI();
+              }
             }
-            this._updatePlayerStatsInUI();
-          }
-        }
+          },
+        });
         return;
       }
 
       // ================== WALK TO CELL (go_to_teacher / go_to_monster) ==================
       if (data.type === "walk_to_cell") {
+        const toTeacher = data.dest_index === this.mapLayout.teacher;
         this._showSkillPanel({
-          title: data.dest_index === 18 ? "ĐI TỚI THẦY GIÁO" : "ĐI TỚI QUÁI VẬT",
-          text: `${data.name} di chuyển tới ô ${data.dest_index}!`,
-          icon: data.dest_index === 18 ? "orb_blue" : "orb_red"
+          title: toTeacher ? "Gặp Thầy Giáo" : "Gặp Quái Vật",
+          text: toTeacher
+            ? `${data.name} di chuyển tới ô Thầy Giáo!`
+            : `${data.name} di chuyển tới ô Quái Vật!`,
+          iconFrame: toTeacher ? "book" : "lightning",
+          icon: toTeacher ? "orb_blue" : "orb_red",
+          accent: toTeacher ? "blue" : "red",
+          onComplete: () => {
+            if (isMe && data.steps > 0) {
+              this._movePlayerSteps(data.steps, () => {
+                this.socket.emit("game:move_done", {
+                  room_id: this.gameRoomId,
+                  cell_index: this.currentIndex
+                });
+              });
+            } else if (!isMe && data.steps > 0) {
+              const otherEntry = Object.entries(this.otherPlayers || {})
+                .find(([, op]) => Number(op?.user_id) === Number(data.user_id));
+              if (otherEntry) {
+                const [, otherSprite] = otherEntry;
+                this._moveOtherPlayerSteps(otherSprite, data.steps, data.dest_index);
+              }
+            }
+          },
         });
-        if (isMe && data.steps > 0) {
-          // Nhân vật của mình đi bộ từng bước
-          this._movePlayerSteps(data.steps, () => {
-            this.socket.emit("game:move_done", {
-              room_id: this.gameRoomId,
-              cell_index: this.currentIndex
-            });
-          });
-        } else if (!isMe && data.steps > 0) {
-          // Nhân vật người khác — animate qua otherPlayers
-          const otherEntry = Object.entries(this.otherPlayers || {})
-            .find(([, op]) => op?._userId === data.user_id || op?.userId === data.user_id);
-          if (otherEntry) {
-            const [, otherSprite] = otherEntry;
-            this._moveOtherPlayerSteps(otherSprite, data.steps, data.dest_index, data.name);
-          }
-        }
         return;
       }
 
       // ================== MONSTER NO TARGET ==================
       if (data.type === "monster_no_target") {
-        this._showSkillPanel({
-          title: "QUÁI VẬT",
-          text: `${data.name} vào ô 28 nhưng chưa có tinh cầu nào để phá!`,
-          icon: "orb_red"
-        });
+        this._showToast(`${data.name} vào ô Quái Vật nhưng chưa có tinh cầu nào`, "#fca5a5", 2200);
         return;
       }
 
       // ================== TELEPORT SAFE CELL ==================
       if (data.type === "teleport_safe_cell") {
         this._showSkillPanel({
-          title: "DỊCH CHUYỂN",
-          text: `${data.name} được dịch chuyển đến ô ${data.dest_index}!`,
-          icon: "orb_blue"
+          title: "Dịch chuyển",
+          text: `${data.name} dịch chuyển đến ô an toàn ${data.dest_index}!`,
+          iconFrame: "refresh",
+          icon: "orb_blue",
+          accent: "purple",
+          onComplete: () => {
+            if (isMe && data.dest_index !== undefined) {
+              this.currentIndex = data.dest_index;
+              const cell = this.boardPath[data.dest_index];
+              const x = cell.x * this.scale.width;
+              const y = cell.y * this.scale.height;
+              this.player.setPosition(x, y);
+              this.shadow.setPosition(x, y + 5);
+              this.playerNameText.setPosition(x, y - 140 * this.minRatio);
+              this.onPlayerStop();
+              this.socket.emit("game:move_done", {
+                room_id: this.gameRoomId,
+                cell_index: this.currentIndex
+              });
+            }
+          },
         });
-        if (isMe && data.dest_index !== undefined) {
-          this.currentIndex = data.dest_index;
-          const cell = this.boardPath[data.dest_index];
-          const x = cell.x * this.scale.width;
-          const y = cell.y * this.scale.height;
-          this.player.setPosition(x, y);
-          this.shadow.setPosition(x, y + 5);
-          this.playerNameText.setPosition(x, y - 140 * this.minRatio);
-          this.onPlayerStop();
-          this.socket.emit("game:move_done", {
-            room_id: this.gameRoomId,
-            cell_index: this.currentIndex
-          });
-        }
         return;
       }
 
@@ -1125,73 +1478,44 @@ _closeTarotModal() { this.tarotModal?.close(); },
       if (data.type === "downgrade_enemy_cell") {
         const droppedLv = data.old_level && data.new_level && Number(data.new_level) < Number(data.old_level);
         this._showSkillPanel({
-          title: "GIÁNG CẤP",
+          title: droppedLv ? "Giáng cấp đất địch" : "Giảm giá trị đất địch",
           text: droppedLv
-            ? `${data.name} giáng cấp ô ${data.cell_index} của ${data.target_name} xuống Lv.${data.new_level}!`
-            : `${data.name} giảm giá trị ô ${data.cell_index} của ${data.target_name}!`,
-          icon: "orb_red"
-        });
-        if (this.cellStates && data.cell_index !== undefined && (data.new_cost || data.total_invested)) {
-          const cellState = this.cellStates[data.cell_index];
-          if (cellState) {
-            cellState.build_cost = data.total_invested || data.new_cost;
-            cellState.total_invested = data.total_invested || data.new_cost;
-            if (data.new_level) cellState.level = Number(data.new_level);
-            const cell = this.boardPath[data.cell_index];
-            if (cell && cell.type !== 'skill') {
-              const hex = this._planetColorToHex(cellState.planet_color);
-              this.paintCellGlowAnimated(cell, hex, cellState.level || 1);
-              this._showToast(
-                droppedLv
-                  ? `⚠️ Ô ${data.cell_index} của ${data.target_name} bị giáng xuống Cấp ${cellState.level}!`
-                  : `⚠️ Ô ${data.cell_index} của ${data.target_name} bị giảm giá trị!`,
-                "#ff8866", 2200
-              );
+            ? `Giáng cấp ô ${data.cell_index} của ${data.target_name} xuống Lv.${data.new_level}!`
+            : `Giảm giá trị ô ${data.cell_index} của ${data.target_name}!`,
+          iconFrame: "arrow_down",
+          icon: "orb_red",
+          accent: "red",
+          onComplete: () => {
+            if (this.cellStates && data.cell_index !== undefined && (data.new_cost || data.total_invested)) {
+              const cellState = this.cellStates[data.cell_index];
+              if (cellState) {
+                cellState.build_cost = data.total_invested || data.new_cost;
+                cellState.total_invested = data.total_invested || data.new_cost;
+                if (data.new_level) cellState.level = Number(data.new_level);
+                if (data.value_bonus_mult != null) cellState.value_bonus_mult = Number(data.value_bonus_mult);
+                const cell = this.boardPath[data.cell_index];
+                if (cell && cell.type !== "skill") {
+                  const hex = this._planetColorToHex(cellState.planet_color);
+                  this.paintCellGlowAnimated(cell, hex, cellState.level || 1);
+                }
+                this._refreshAllCellComboBadges?.();
+                this._updatePlayerStatsInUI();
+              }
             }
-            this._updatePlayerStatsInUI();
-          }
-        }
+          },
+        });
         return;
       }
 
       // ================== SEND ENEMY BACK ==================
       if (data.type === "send_enemy_back") {
         this._showSkillPanel({
-          title: "ĐẨY LÙI",
-          text: `${data.name} đẩy ${data.target_name} lùi 2 ô!`,
-          icon: "orb_red"
+          title: "Đẩy lùi đối thủ",
+          text: `${data.name} đẩy ${data.target_name} lùi ${data.steps || 2} ô!`,
+          iconFrame: "arrow_down",
+          icon: "orb_red",
+          accent: "red",
         });
-
-        // Nếu là mình bị đẩy → animate lùi 2 ô
-        if (data.target_user_id === this._myUserId()) {
-          this._showToast(`🌀 Bạn bị đẩy lùi 2 ô bởi ${data.name}!`, "#ff8888", 2000);
-          const backSteps = 2;
-          const totalCells = this.boardPath.length;
-          const startIdx = this.currentIndex;
-          let step = 0;
-          const moveBack = () => {
-            if (step >= backSteps) {
-              this.currentIndex = data.dest_index;
-              this.onPlayerStop();
-              return;
-            }
-            const ni = ((startIdx - step - 1) + totalCells) % totalCells;
-            const nc = this.boardPath[ni];
-            const nx = nc.x * this.scale.width;
-            const ny = nc.y * this.scale.height;
-            if (nx > this.player.x) this.player.setFlipX(true);
-            else if (nx < this.player.x) this.player.setFlipX(false);
-            this.tweens.add({
-              targets: this.player, x: nx, y: ny, duration: 350, ease: "Sine.easeInOut",
-              onUpdate: () => {
-                if (this.shadow)         { this.shadow.x = this.player.x; this.shadow.y = this.player.y + 5; }
-                if (this.playerNameText) { this.playerNameText.x = this.player.x; this.playerNameText.y = this.player.y - 140 * this.minRatio; }
-              },
-              onComplete: () => { step++; moveBack(); }
-            });
-          };
-          moveBack();
-        }
         return;
       }
 
@@ -1202,112 +1526,7 @@ _closeTarotModal() { this.tarotModal?.close(); },
         return;
       }
 
-      // ================== SWAP PLANET ==================
-      if (data.type === "swap_planet") {
-        this._showSkillPanel({
-          title: "HOÁN ĐỔI",
-          text: `${data.name} hoán đổi quyền sở hữu 2 tinh cầu!`,
-          icon: "orb_purple"
-        });
-        this._playTarotSwapFX(data.my_cell_index, data.enemy_cell_index);
-        return;
-      }
-
-      // ================== TAX MULTIPLIER (Tài Phiệt) ==================
-      if (data.type === "tax_multiplier") {
-        this._showSkillPanel({
-          title: "TÀI PHIỆT",
-          text: `${data.name} tăng hệ số thu thuế các tinh cầu!`,
-          icon: "orb_orange"
-        });
-        (data.cells || []).forEach((c, idx) => {
-          if (this.cellStates?.[c.index]) {
-            this.cellStates[c.index].tax_multiplier        = c.multiplier;
-            this.cellStates[c.index].tax_multiplier_active = true;
-          }
-          const cell = this.boardPath[c.index];
-          if (cell && cell.type !== 'skill') {
-            this.time.delayedCall(220 + idx * 180, () => {
-              this._waterBallDrop(cell, c.multiplier);
-              this._playCoinShowerAt(cell.x * this.scale.width, cell.y * this.scale.height, 8);
-            });
-          }
-        });
-        return;
-      }
-
-      // ================== STEAL CASH (Nhận Trợ Giúp) ==================
-      if (data.type === "steal_cash_percent_pending" || data.type === "steal_cash_percent_done") {
-        const victim = data.target_name ? `của ${data.target_name}` : "đối thủ";
-        this._showSkillPanel({
-          title: "NHẬN TRỢ GIÚP",
-          text: `${data.name} lấy ${data.percent}% vàng ${victim}! (+${this._formatMoney(data.total)})`,
-          icon: "orb_orange"
-        });
-        return;
-      }
-
-      // ================== SKIP TURN ENEMY (Công An) ==================
-      if (data.type === "skip_turn_enemy") {
-        this._showSkillPanel({
-          title: "CÔNG AN",
-          text: `${data.name} khiến ${data.target_name} mất lượt kế tiếp!`,
-          icon: "orb_red"
-        });
-        this._playTarotPoliceFX(data.target_user_id);
-        if (Number(data.target_user_id) === Number(this._myUserId())) {
-          this._showToast(`🚔 Bạn bị ${data.name} khóa lượt kế tiếp!`, "#ff6666", 3000);
-        }
-        return;
-      }
-
-      // ================== RECOVER HOUSE MONEY (Thần Giữ Của) ==================
-      if (data.type === "recover_house_money") {
-        this._showSkillPanel({
-          title: "THẦN GIỮ CỦA",
-          text: `${data.name} kích hoạt khiên hoàn tiền thuê lượt này!`,
-          icon: "orb_blue"
-        });
-        this._playTarotShieldAuraFX(data.user_id, 0x44ffcc, "🛡 HOÀN THUẾ");
-        if (isMe) this._showToast("🛡 Bạn được hoàn 100% tiền thuê nếu dẫm vào nhà đối thủ!", "#88ffcc", 3000);
-        return;
-      }
-
-      // ================== RENT REFUNDED ==================
-      if (data.type === "rent_refunded") {
-        this._showSkillPanel({
-          title: "HOÀN TIỀN THUÊ",
-          text: `${data.name} được hoàn lại ${this._formatMoney(data.amount)} tiền thuê!`,
-          icon: "orb_blue"
-        });
-        const pos = this._getPlayerPosByUid(data.user_id);
-        if (pos) {
-          this._playCoinShowerAt(pos.x, pos.y, 14);
-          this._playFloatingBadge(pos.x, pos.y - 60 * this.minRatio, `+${this._formatMoney(data.amount)}`, "#88ffcc");
-        }
-        if (isMe) this._showToast(`🛡 Hoàn lại ${this._formatMoney(data.amount)} tiền thuê!`, "#88ffcc", 2500);
-        return;
-      }
-
-      // ================== MOVE FORWARD PENDING (Nhanh Chân) ==================
-      if (data.type === "move_forward_range_pending") {
-        this._showSkillPanel({
-          title: "NHANH CHÂN",
-          text: `${data.name} tăng tốc — sẽ tiến thêm ${data.min}–${data.max} ô sau khi đi!`,
-          icon: "orb_blue"
-        });
-        this._playTarotSpeedAuraFX(data.user_id);
-        return;
-      }
-
-      // ================== MOVE FORWARD RANGE (Nhanh Chân — thực thi) ==================
       if (data.type === "move_forward_range") {
-        this._showSkillPanel({
-          title: "NHANH CHÂN",
-          text: `${data.name} lướt tiến thêm ${data.steps} ô!`,
-          icon: "orb_blue"
-        });
-        this._playTarotSpeedAuraFX(data.user_id);
         if (isMe && data.steps > 0) {
           this.time.delayedCall(600, () => {
             this._movePlayerSteps(data.steps, () => {
@@ -1322,64 +1541,18 @@ _closeTarotModal() { this.tarotModal?.close(); },
             .find(([, op]) => Number(op?.user_id) === Number(data.user_id));
           if (otherEntry) {
             const [, otherSprite] = otherEntry;
-            this._moveOtherPlayerSteps(otherSprite, data.steps, data.dest_index, data.name);
+            this._moveOtherPlayerSteps(otherSprite, data.steps, data.dest_index);
           }
         }
         return;
       }
 
-      // ================== EXTRA ROLL TAROT (Xúc Xắc Ma Thuật) ==================
-      if (data.type === "extra_roll" && data.source === "tarot") {
-        this._showSkillPanel({
-          title: "XÚC XẮC MA THUẬT",
-          text: `${data.name} nhận thêm 1 lượt tung xúc xắc!`,
-          icon: "orb_orange"
-        });
-        this._playTarotExtraRollFX(data.user_id);
-        return;
-      }
-
-      // ================== DESTROY ENEMY HOUSE (Giải Tỏa) ==================
-      if (data.type === "destroy_enemy_house") {
-        this._showSkillPanel({
-          title: "GIẢI TỎA",
-          text: `${data.name} phá hủy tinh cầu ở ô #${Number(data.target_cell) + 1}!`,
-          icon: "orb_red"
-        });
-        this._playTarotDestroyCellFX(data.target_cell);
-        return;
-      }
-
-      // ================== BONUS STARTING CASH (Tài Phú) ==================
-      if (data.type === "bonus_starting_cash_percent") {
-        this._showSkillPanel({
-          title: "TÀI PHÚ",
-          text: `${data.name} nhận trợ cấp +${this._formatMoney(data.bonus)} (${data.percent}% vốn)!`,
-          icon: "orb_orange"
-        });
-        const pos = this._getPlayerPosByUid(data.user_id);
-        if (pos) {
-          this._playCoinShowerAt(pos.x, pos.y, 18);
-          this._playFloatingBadge(pos.x, pos.y - 65 * this.minRatio, `+${this._formatMoney(data.bonus)}`, "#ffe066");
-        }
-        return;
-      }
-
-      // ================== PROTECT PLANET TURNS (Bảo Vệ) ==================
-      if (data.type === "protect_planet_turns") {
-        this._showSkillPanel({
-          title: "BẢO VỆ",
-          text: `${data.name} bọc khiên bảo vệ ô #${Number(data.cell_index) + 1} trong ${data.turns} lượt!`,
-          icon: "orb_blue"
-        });
-        this._playTarotProtectCellFX(data.cell_index, data.turns);
-        return;
-      }
     });
 
   this.socket.on("game:tax_boost", (data) => {
     if (!data.boosts || data.boosts.length === 0) return;
     playBoardIncreaseSound(this);
+    this._showToast("Thuế tăng vù vù!", "#ffffff", 2400);
     if (!this._taxBadges) this._taxBadges = {};
 
     const seenBoost = new Set();
@@ -1407,15 +1580,12 @@ _closeTarotModal() { this.tarotModal?.close(); },
     if (!data.cell_indexes) return;
     data.cell_indexes.forEach(ci => {
       if (this.cellStates?.[ci]) this.cellStates[ci].rent_multiplier = 1;
-      // Xóa badge
       if (this._taxBadges?.[ci]) {
         this._taxBadges[ci].forEach(o => { try { o?.destroy(); } catch(e){} });
         delete this._taxBadges[ci];
       }
     });
-    if (data.cell_indexes.length > 0) {
-      this._showToast(`🔄 Thuế ${data.cell_indexes.length} ô đã reset về bình thường`, "#88ccff", 2500);
-    }
+    this._refreshAllCellComboBadges?.();
   });
 
   this.socket.on("game:monster_target", (data) => {
@@ -1434,7 +1604,7 @@ _closeTarotModal() { this.tarotModal?.close(); },
     this._lastMonsterSig = sig;
     this._lastMonsterAt = now;
 
-    const sourceCell = this.boardPath[28];
+    const sourceCell = this.boardPath[this.mapLayout.monster];
     this._startDarkMapEffect();
 
     if (this.bloody) {
@@ -1474,12 +1644,12 @@ _closeTarotModal() { this.tarotModal?.close(); },
       this.paintCellGlowAnimated(cell, hex, Number(data.new_level));
       this._showToast(`🛡️ Ô ${data.cell_index} đỡ đòn Quái Vật, giáng xuống Cấp ${data.new_level}!`, "#ffaa44");
     } else if (data.had_planet) {
-      this.clearCell(cell);
+      const tarotDestruction = data.destroyed_by != null && this.abilityVfx;
+      if (tarotDestruction) this.abilityVfx.destroyPlanet(cell);
+      this.clearCell(cell, !tarotDestruction);
       if (this.cellStates) delete this.cellStates[data.cell_index];
-      this._showToast(`☄ Ô ${data.cell_index} bị phá hủy!`, "#ff4444");
-    } else {
-      // Ô trống — hiệu ứng nổ lửa đã chạy khi mũi tên chạm đất trong _fireArrowFromAbove
-      this._showToast(`💨 Ô ${data.cell_index} trúng đạn nhưng trống`, "#aaaaaa");
+      this.abilityVfx?.syncMarkers({ cells: this.cellStates });
+      this._showToast(`Ô ${data.cell_index} bị phá hủy!`, "#fca5a5", 2200);
     }
 
     this._refreshAllCellComboBadges();
@@ -1497,6 +1667,7 @@ _closeTarotModal() { this.tarotModal?.close(); },
       if (cell) this.clearCell(cell);
       if (this.cellStates) delete this.cellStates[ci];
     });
+    this.abilityVfx?.syncMarkers({ cells: this.cellStates });
     this._refreshAllCellComboBadges();
 
     // Cập nhật cash trong gamePlayers
@@ -1510,8 +1681,10 @@ _closeTarotModal() { this.tarotModal?.close(); },
     this._refreshPlayerPanelsFromGameState();
     this._updatePlayerStatsInUI();
 
+    if (data.source === "tarot_liquidation") return;
     const myUid = this._myUserId();
-    if (data.seller_user_id === myUid) {
+    if (Number(data.seller_user_id) === Number(myUid)) {
+      this._clearBankruptcyUI();
       this._showToast(`💰 Bán tinh cầu & trả nợ thành công! Còn lại: ${this._formatMoney(data.seller_cash_after)}`, "#00ff88");
     } else if (data.buyer_user_id === myUid) {
       this._showToast(`💵 Nhận ${this._formatMoney(data.rent_paid)} tiền thuê từ ${data.seller_name}`, "#ffdd00");
@@ -1522,65 +1695,34 @@ _closeTarotModal() { this.tarotModal?.close(); },
 
   this.socket.on("game:bankruptcy", (data) => {
     const myUid = this._myUserId();
-    const bankruptPlayer = this.gamePlayers?.find(p => p.user_id === data.user_id);
+    const bankruptPlayer = this._applyPlayerElimination(data, "bankrupt");
     if (!bankruptPlayer) return;
 
-    if (data.user_id === myUid) {
+    if (Number(data.user_id) === Number(myUid)) {
       // Phá sản = kết thúc ván của mình — xóa session reconnect
-      try { localStorage.removeItem("activeGame"); } catch(e) {}
+      if (!this._isDemoMode) try { localStorage.removeItem("activeGame"); } catch(e) {}
       this._intentionalExit = true;
-      this._showBankruptcyLoseScreen(bankruptPlayer.name);
+      this._clearBankruptcyUI();
+      this._stopDarkMapEffect();
+      if (!this._quickDuel) this._showBankruptcyLoseScreen();
     } else {
       this._showOtherPlayerBankrupt(bankruptPlayer.name);
     }
-
-    this.gamePlayers = this.gamePlayers.filter(p => p.user_id !== data.user_id);
-    this._refreshPlayerPanelsFromGameState();
   });
 
   // ── game:player_surrendered — đầu hàng chủ động ─────────────────
   this.socket.on("game:player_surrendered", (data) => {
     const myUid = this._myUserId();
-
-    // Xóa nhà của người đầu hàng khỏi bản đồ
-    if (this.cellStates) {
-      Object.keys(this.cellStates).forEach(ci => {
-        if (Number(this.cellStates[ci]?.owner_user_id) === Number(data.user_id)) {
-          // Xóa visual orb
-          const cell = this.boardPath[Number(ci)];
-          if (cell) {
-            if (this._orbSprites?.[ci]) {
-              this._orbSprites[ci].forEach?.(o => { try { o?.destroy(); } catch(e){} });
-              delete this._orbSprites[ci];
-            }
-            this.paintCellGlowAnimated(cell, 0x444444);
-          }
-          delete this.cellStates[ci];
-        }
-      });
-    }
-
-    // Ẩn sprite nhân vật của người đầu hàng
-    const op = Object.values(this.otherPlayers).find(
-      o => Number(o.user_id) === Number(data.user_id)
-    );
-    if (op) {
-      op.setVisible(false);
-      op.shadow?.setVisible(false);
-      op.nameText?.setVisible(false);
-    }
-
-    // Xóa khỏi danh sách player
-    this.gamePlayers = (this.gamePlayers || []).filter(
-      p => Number(p.user_id) !== Number(data.user_id)
-    );
-    this._refreshPlayerPanelsFromGameState();
+    if (!this._applyPlayerElimination(data, "surrendered")) return;
 
     if (Number(data.user_id) === Number(myUid)) {
       // Mình đầu hàng
-      try { localStorage.removeItem("activeGame"); } catch(e) {}
+      this._clearBankruptcyUI();
+      if (!this._isDemoMode) try { localStorage.removeItem("activeGame"); } catch(e) {}
       this._intentionalExit = true;
-      if (data.is_team) {
+      if (this._quickDuel) {
+        this._closeQuickGuide();
+      } else if (data.is_team) {
         this._showToast("🏳️ Bạn đã đầu hàng! Đồng đội tiếp tục chiến đấu...", "#ffaa44", 4000);
         // Chuyển sang màn hình chờ spectator nhẹ
         this.time.delayedCall(3000, () => this._showSurrenderWaitScreen());
@@ -1595,9 +1737,21 @@ _closeTarotModal() { this.tarotModal?.close(); },
   });
 
   this.socket.on("game:game_over", (data) => {
+    this.charSkillWidget?.closeFateChoice();
+    this._soloClockTimer?.remove();
+    this._stopTurnRollTimer();
+    this.canRoll = false;
+    this.isMyTurn = false;
+    if (data.solo_duel || data.roll_limit) {
+      this._closeBuildPanel();
+      this._closeQuizPanel();
+      this._clearBankruptcyUI();
+      this._soloClockText?.setVisible(false);
+    }
     const myUid = this._myUserId();
     // Xóa session reconnect — ván đã kết thúc
-    try { localStorage.removeItem("activeGame"); } catch(e) {}
+    if (!this._isDemoMode) try { localStorage.removeItem("activeGame"); } catch(e) {}
+    if (!this._isDemoMode && (data.solo_duel || data.roll_limit)) localStorage.removeItem("gameState");
     this._intentionalExit = true;
 
     // Cập nhật ecoin mới vào localStorage ngay
@@ -1613,10 +1767,12 @@ _closeTarotModal() { this.tarotModal?.close(); },
 
     // Team mode: Check if my team won
     const isTeam = data.is_team || false;
-    const winnerIds = data.winner_ids || [data.winner_user_id];
-    const isWinner = winnerIds.includes(myUid);
+    const winnerIds = (data.winner_ids || [data.winner_user_id]).map(Number);
+    const isWinner = winnerIds.includes(Number(myUid));
 
     this.time.delayedCall(isWinner ? 0 : 1200, () => {
+      this._clearBankruptcyResult();
+      this._clearBankruptcyUI();
       this._showGameOverScreen(isWinner, data, isTeam, winnerIds);
     });
   });
@@ -1631,16 +1787,31 @@ _closeTarotModal() { this.tarotModal?.close(); },
         if (this.diceSprite2) this.diceSprite2.setVisible(false);
         if (this.diceShadow2) this.diceShadow2.setVisible(false);
       }
-      this._showQuizPanel(data.question);
+
+      // 1) Phát hiệu ứng nhân vật buồn ngay khi bước vào Ô Thầy Giáo
+      this._playCharacterSadEffect?.(this._myUserId?.());
+
+      // 2) Chờ một nhịp ngắn cho người chơi thấy biểu cảm buồn, rồi bảng câu hỏi mới hiện từ từ lên
+      if (this._quizOpenDelayTimer) {
+        try { this._quizOpenDelayTimer.remove(false); } catch {}
+        this._quizOpenDelayTimer = null;
+      }
+      this._quizOpenDelayTimer = this.time.delayedCall(650, () => {
+        this._quizOpenDelayTimer = null;
+        if (!this.scene?.isActive?.("BoardScene")) return;
+        this._showQuizPanel(data.question);
+      });
+
       this._applyTurnState();
       this._updateTurnInfo();
   });
 
   this.socket.on("game:quiz_result", (data) => {
+    const isMe = Number(data.user_id) === Number(this._myUserId?.());
     if (data.correct) {
       playBoardAnswerSound(this);
-      this._showToast(`✅ Trả lời đúng! +${this._formatMoney(data.reward)}`, "#66ff99");
-      if (data.user_id === this._myUserId() && this.gamePlayers) {
+      this._showToast(`Trả lời đúng! +${this._formatMoney(data.reward)}`, "#66ff99");
+      if (isMe && this.gamePlayers) {
         const me = this.gamePlayers.find(p => p.user_id === this._myUserId());
         if (me && data.reward) {
           me.cash = (me.cash || 0) + data.reward;
@@ -1648,18 +1819,51 @@ _closeTarotModal() { this.tarotModal?.close(); },
           this._updatePlayerStatsInUI();
         }
       }
-    } else {
-      if (data.user_id === this._myUserId()) playBoardErrSound(this);
-      if (data.locked_out) {
-        this._showToast("❌ Sai 2 lần — bị trả về ô xuất phát!", "#ff4444");
-      } else {
-        this._showToast("❌ Trả lời sai — lượt sau phải trả lời tiếp!", "#ff6666");
+      if (isMe) {
+        this._revealQuizResult?.({
+          answer: data.answer,
+          correct: true,
+          holdMs: 1100,
+        });
       }
-      if (data.user_id === this._myUserId()) {
-        if (!data.locked_out) {
-          this.mustAnswerNext = true;
+    } else {
+      if (isMe) playBoardErrSound(this);
+      this._playCharacterSadEffect?.(data.user_id);
+
+      const showWrongFollowUp = () => {
+        if (data.locked_out) {
+          const playerName = data.name
+            || (this.gamePlayers || []).find(p => Number(p.user_id) === Number(data.user_id))?.name
+            || "Người chơi";
+          this._showTeacherPenaltyNotice?.({
+            isMe,
+            playerName,
+            timedOut: !!data.timed_out,
+          });
+        } else {
+          const msg = isMe
+            ? "Trả lời sai lần 1/2 — Lượt sau trả lời tiếp (sai 2 lần sẽ bị đẩy về Ô Bắt Đầu & không nhận tiền hỗ trợ)"
+            : `${data.name || "Đối thủ"} trả lời sai lần 1/2 — lượt sau phải trả lời tiếp!`;
+          this._showToast(msg, "#fbbf24", 3400);
         }
+      };
+
+      if (isMe) {
+        this.mustAnswerNext = !data.locked_out;
         this.canRoll = false;
+        if (data.timed_out || !this._quizPanelOpen) {
+          this._closeQuizPanel?.();
+          showWrongFollowUp();
+        } else {
+          this._revealQuizResult?.({
+            answer: data.answer,
+            correct: false,
+            holdMs: 1100,
+            onDone: showWrongFollowUp,
+          });
+        }
+      } else {
+        showWrongFollowUp();
       }
     }
   });
@@ -1672,10 +1876,12 @@ _closeTarotModal() { this.tarotModal?.close(); },
         player.cash = (player.cash || 0) + data.bonus;
       }
     }
-    this._showToast(`💰 ${data.name} nhận ${this._formatMoney(data.bonus)} khi qua/về START`, "#00ccff");
-    // Chỉ phát âm thanh cho chính người chơi đi qua START
+    // Hiệu ứng Ecoin phát sáng + nhãn +tiền ngay trên ô Bắt đầu thay cho toast trùng lặp
+    // Nếu chưa kích hoạt hiệu ứng Ecoin lúc nhân vật bước ngang ô 0 (vd: bị đẩy lùi / bot / đồng bộ trễ) thì kích hoạt ngay tại đây
+    const firedNow = this._triggerPassStartVfxOnce?.(data.user_id, data.bonus, { fromServer: true });
+    // Chỉ phát âm thanh cho chính người chơi đi qua START (tránh phát trùng nếu vừa phát lúc bước qua ô 0)
     if (data.user_id === this._myUserId()) {
-      playBoardStartSound(this);
+      if (firedNow) playBoardStartSound(this);
       this._refreshPlayerPanelsFromGameState();
       this._updatePlayerStatsInUI();
     } else {
@@ -1685,10 +1891,12 @@ _closeTarotModal() { this.tarotModal?.close(); },
 
   this.socket.on("game:player_teleported", (data) => {
     if (data.user_id === this._myUserId()) {
-      this._showToast("🚨 Bạn bị trả về ô xuất phát do trả lời sai 2 lần liên tiếp", "#ff5555");
       this.resetPlayer();
-    } else {
-      this._showToast(`🌀 ${data.name} bị trả về START`, "#ff9999");
+      if (!data.no_start_bonus) {
+        this._showToast("Bạn đã quay về Ô Bắt Đầu", "#ff6666", 2600);
+      }
+    } else if (!data.no_start_bonus) {
+      this._showToast(`${data.name} đã quay về Ô Bắt Đầu`, "#ff9999", 2400);
     }
   });
 
@@ -1727,34 +1935,14 @@ this.socket.on("game:tarot_state", (data) => {
 
 
   this.socket.on("game:tarot_used", (data) => {
-    const myUid = this._myUserId();
-    const isMe  = data.user_id === myUid;
- 
-    const msg = isMe
-      ? `🃏 Bạn đã dùng thẻ: ${data.tarot_name || data.tarot_id}`
-      : `🃏 ${data.name || "Người chơi"} đã dùng thẻ: ${data.tarot_name || ''}`;
- 
-    this._showToast(msg, isMe ? "#ffe066" : "#ffffff", 2000);
- 
-    // Cập nhật used_tarot_this_turn trong state local
     const uid = Number(data.user_id);
-    if (this.tarotStateByUserId[uid]) {
-      this.tarotStateByUserId[uid].used_tarot_this_turn = true;
-    }
- 
-    // Đóng modal nếu đang mở
-    this.tarotModal?.close();
-
-    // Cập nhật trạng thái nút THẺ BÀI
-    if (isMe) {
+    if (this.tarotStateByUserId[uid]) this.tarotStateByUserId[uid].used_tarot_this_turn = true;
+    if (uid === Number(this._myUserId())) {
+      this.tarotModal?.close();
       this.tarotBtn?.updateCooldownState();
       this.charSkillWidget?.refresh();
     }
- 
-    // Hiệu ứng kích hoạt thẻ toàn màn hình (chỉ với người dùng)
-    if (isMe) {
-      this._playTarotActivationEffect(data.tarot_name);
-    }
+    this.abilityVfx?.tarotUsed(data);
   });
 
 this.socket.on("game:tarot_denied", (data) => {
@@ -1765,41 +1953,62 @@ this.socket.on("game:tarot_denied", (data) => {
   // ── Character Skill Events ──
   this.socket.on("game:char_skill_state", (data) => {
     this.charSkillWidget?.syncState(data);
+    this.abilityVfx?.syncMarkers({ players: data?.players || [], traps: data?.traps || {}, cells: this.cellStates });
   });
   this.socket.on("game:char_skill_used", (data) => {
-    this.charSkillWidget?.playSkillFX(data);
+    this.abilityVfx?.active(data);
+    if (data.message && data.visual_outcome !== "blocked") this._showSkillToast?.(data.message);
+  });
+  this.socket.on("game:fate_prompt", (data) => {
+    if (!this.isMyTurn || Number(data.turn_number) !== this.currentTurnNumber) return;
+    this.canRoll = false;
+    this.charSkillWidget?.showFateChoice(data);
+  });
+  this.socket.on("game:fate_move", (data) => {
+    if (Number(data.user_id) !== Number(this._myUserId()) || Number(data.turn_number) !== this.currentTurnNumber
+      || this._fateMoveTurn === data.turn_number) return;
+    this._fateMoveTurn = data.turn_number;
+    this.canRoll = false;
+    this.charSkillWidget?.closeFateChoice();
+    this._walkDiceResult(data.steps, data.cell_index, data.turn_number);
   });
   this.socket.on("game:char_skill_denied", (data) => {
     this._showToast(`⚠️ ${data.message || "Không thể dùng kỹ năng"}`, "#ff6666", 2000);
   });
   this.socket.on("game:char_passive_triggered", (data) => {
     if (data?.message) this._showToast(data.message, "#88ffcc", 2400);
-    if (data?.user_id) this.charSkillWidget?.playImpactOnUser?.(data.user_id, "water");
+    if (data?.user_id) {
+      const p = this.charSkillWidget?.allPlayers?.find(player => Number(player.user_id) === Number(data.user_id));
+      this.abilityVfx?.passive(data, p?.skill?.passive_type);
+    }
   });
   this.socket.on("game:char_skill_fx", (data) => {
     if (data?.message) this._showToast(data.message, "#ffaa55", 2400);
-    if (data?.cell_index !== undefined && data?.cell_index !== null) {
-      this.charSkillWidget?.playImpactOnCell?.(data.cell_index, "flame");
-    } else if (data?.target_user_id) {
-      this.charSkillWidget?.playImpactOnUser?.(data.target_user_id, "flame");
-    }
+    if (data) this.abilityVfx?.consequence(data);
   });
 
   // ── game:state_sync — đồng bộ toàn bộ state (cellStates, players) ──
   this.socket.on("game:state_sync", (data) => {
-    if (!data) return;
+    if (!data || (data.room_id != null && Number(data.room_id) !== Number(this.gameRoomId))) return;
+    this._syncSoloClock(data.solo_duel);
+    if (data.roll_limit) {
+      this._rollLimit = Number(data.roll_limit);
+      this._rollCount = Number(data.roll_count);
+      this._updateTurnCounter(data.turn_number);
+    }
 
     if (data.cellStates) {
-      console.log('[state_sync] cellStates nhận được:', JSON.stringify(data.cellStates));
-      console.log('[state_sync] cellStates cũ:', JSON.stringify(this.cellStates));
       this.cellStates = data.cellStates;
       this._renderAllCells(this.cellStates);
-      console.log('[state_sync] _renderAllCells xong');
-    } else {
-      console.warn('[state_sync] KHÔNG có cellStates trong data!');
+      this.abilityVfx?.syncMarkers({ cells: this.cellStates });
+    }
+
+    if (data.turn_number) {
+      this.currentTurnNumber = Number(data.turn_number);
     }
 
     if (Array.isArray(data.players)) {
+      const pingUpdates = {};
       data.players.forEach(sp => {
         const gp = (this.gamePlayers || []).find(p => Number(p.user_id) === Number(sp.user_id));
         if (gp) {
@@ -1807,10 +2016,15 @@ this.socket.on("game:tarot_denied", (data) => {
           if (sp.skip_next_turn !== undefined) gp.skip_next_turn = sp.skip_next_turn;
           if (sp.is_bot_controlled !== undefined) gp.is_bot_controlled = !!sp.is_bot_controlled;
           if (sp.is_connected !== undefined) gp.is_connected = sp.is_connected !== false;
+          if (sp.afk_takeover !== undefined) gp.afk_takeover = !!sp.afk_takeover;
+          if (sp.disconnected_at !== undefined) gp.disconnected_at = sp.disconnected_at;
+          if (sp.ping_ms !== undefined && sp.ping_ms !== null) pingUpdates[gp.user_id] = sp.ping_ms;
         }
       });
       this._refreshPlayerPanelsFromGameState();
       this._updatePlayerStatsInUI();
+      this._syncAllPlayerConnectionBadges?.();
+      if (Object.keys(pingUpdates).length) this._updateAllPlayerPings?.(pingUpdates);
     }
   });
 

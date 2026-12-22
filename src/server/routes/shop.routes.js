@@ -8,6 +8,7 @@ import characterService from "../services/character.service.js";
 import characterRepo from "../repositories/character.repo.js";
 import systemConsoleService from "../services/systemConsole.service.js";
 import { applyShopVipDiscount, getVipTierByTopup } from "../../shared/vipTiers.js";
+import { WING_CATALOG } from "../../shared/wingCatalog.js";
 
 
 // ══════════════════════════════════════════════════════════════════
@@ -96,6 +97,23 @@ async function ensureAvatarTables() {
 
 
 export { ensureAvatarTables };
+
+let _wingTablesReady = false;
+async function ensureWingTables() {
+  if (_wingTablesReady) return;
+  await db.query(`
+    CREATE TABLE IF NOT EXISTS user_wings (
+      id INT AUTO_INCREMENT PRIMARY KEY,
+      user_id INT NOT NULL,
+      wing_id INT NOT NULL,
+      acquired_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+      UNIQUE KEY uq_user_wing (user_id, wing_id)
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
+  `);
+  const [cols] = await db.query("SHOW COLUMNS FROM users LIKE 'active_wing_id'");
+  if (!cols.length) await db.query("ALTER TABLE users ADD COLUMN active_wing_id INT NOT NULL DEFAULT 0");
+  _wingTablesReady = true;
+}
 
 export function createShopRouter() {
   const router = express.Router();
@@ -247,12 +265,12 @@ router.get("/users/:userId/stats", async (req, res) => {
 
     const [[{ total }]] = await db.query(
       `SELECT COUNT(*) as total FROM game_results
-       WHERE all_player_ids LIKE ?`,
-      [`%${uid}%`]
+       WHERE JSON_CONTAINS(all_player_ids, ?)`,
+      [String(uid)]
     );
     const [[{ wins }]] = await db.query(
-      `SELECT COUNT(*) as wins FROM game_results WHERE winner_id = ?`,
-      [uid]
+      `SELECT COUNT(*) as wins FROM game_results WHERE winner_id = ? OR JSON_CONTAINS(winner_team_ids, ?)`,
+      [uid, String(uid)]
     );
     // Lấy ngày tham gia & username từ bảng users
     let joinDate = null;
@@ -303,7 +321,7 @@ router.get("/users/:userId/history", async (req, res) => {
 
     // Lấy tất cả rồi lọc trong JS — tránh mọi vấn đề SQL
     const [allRows] = await db.query(
-      `SELECT id, room_id, match_mode, bet_ecoin, winner_id, winner_name, win_amount,
+      `SELECT id, room_id, match_mode, bet_ecoin, winner_id, winner_team_ids, winner_name, win_amount,
               all_player_ids, played_at
        FROM game_results
        ORDER BY played_at DESC
@@ -333,7 +351,11 @@ router.get("/users/:userId/history", async (req, res) => {
         return Array.isArray(ids) && ids.map(Number).includes(uid);
       } catch(e) { return false; }
     }).length;
-    const wins = allRows.filter(r => Number(r.winner_id) === uid).length;
+    const winners = row => {
+      const ids = typeof row.winner_team_ids === "string" ? JSON.parse(row.winner_team_ids) : row.winner_team_ids;
+      return Array.isArray(ids) ? ids.map(Number) : [Number(row.winner_id)];
+    };
+    const wins = allRows.filter(r => winners(r).includes(uid)).length;
 
     // Lấy thông tin tất cả người chơi tham gia các trận hiển thị (1 query duy nhất)
     const parsedIdsPerRow = rows.map(r => {
@@ -364,7 +386,7 @@ router.get("/users/:userId/history", async (req, res) => {
         const pIds = parsedIdsPerRow[idx];
         const players = pIds.map(pid => {
           const u = userMap.get(pid);
-          const isWinner = Number(r.winner_id) === pid;
+          const isWinner = winners(r).includes(pid);
           return {
             id:               pid,
             name:             u?.name || u?.username || (isWinner && r.winner_name ? r.winner_name : `Người chơi #${pid}`),
@@ -379,8 +401,9 @@ router.get("/users/:userId/history", async (req, res) => {
           match_mode:  r.match_mode,
           bet_ecoin:   Number(r.bet_ecoin),
           winner_id:   Number(r.winner_id),
+          winner_team_ids: r.winner_team_ids ? winners(r) : null,
           winner_name: r.winner_name,
-          win_amount:  Number(r.win_amount),
+          win_amount:  Math.floor(Number(r.win_amount) / Math.max(1, winners(r).length)),
           played_at:   r.played_at,
           players,
         };
@@ -818,6 +841,93 @@ router.post("/users/:userId/avatars/active", async (req, res) => {
   } catch (err) {
     console.error("POST /users/:userId/avatars/active error:", err);
     res.status(500).json({ success: false, message: "Lỗi khi đổi avatar" });
+  }
+});
+
+// ── Cosmetic wings ───────────────────────────────────────────────
+router.get("/shop/wings", (_req, res) => {
+  res.json({ success: true, wings: WING_CATALOG });
+});
+
+router.get("/users/:userId/wings", async (req, res) => {
+  try {
+    await ensureWingTables();
+    const userId = Number(req.params.userId);
+    if (!userId) return res.status(400).json({ success: false, message: "Người chơi không hợp lệ" });
+    const [[user]] = await db.query("SELECT active_wing_id FROM users WHERE id = ?", [userId]);
+    const [rows] = await db.query("SELECT wing_id FROM user_wings WHERE user_id = ?", [userId]);
+    const owned = rows.map(row => Number(row.wing_id));
+    const active = owned.includes(Number(user?.active_wing_id)) ? Number(user.active_wing_id) : 0;
+    res.json({ success: true, owned_ids: owned, active_wing_id: active, wings: WING_CATALOG });
+  } catch (err) {
+    console.error("GET user wings error:", err);
+    res.status(500).json({ success: false, message: "Lỗi tải cánh" });
+  }
+});
+
+router.post("/shop/buy-wing", async (req, res) => {
+  let connection;
+  try {
+    await ensureWingTables();
+    const userId = Number(req.body?.user_id);
+    const wingId = Number(req.body?.wing_id);
+    const item = WING_CATALOG.find(wing => wing.id === wingId);
+    if (!userId || !item) return res.json({ success: false, message: "Cánh không hợp lệ" });
+    connection = await db.getConnection();
+    await connection.beginTransaction();
+    const [[user]] = await connection.query("SELECT ecoin, name, vip_tier, COALESCE(total_topup_vnd, 0) AS total_topup_vnd FROM users WHERE id = ? FOR UPDATE", [userId]);
+    if (!user) {
+      await connection.rollback();
+      return res.status(404).json({ success: false, message: "Không tìm thấy người chơi" });
+    }
+    const [owned] = await connection.query("SELECT 1 FROM user_wings WHERE user_id = ? AND wing_id = ?", [userId, wingId]);
+    if (owned.length) {
+      await connection.rollback();
+      return res.json({ success: false, message: "Bạn đã sở hữu cánh này rồi!" });
+    }
+    const vipTier = user.vip_tier || getVipTierByTopup(user.total_topup_vnd) || null;
+    const price = applyShopVipDiscount(item.price_ecoin, vipTier).final_price;
+    if (Number(user.ecoin || 0) < price) {
+      await connection.rollback();
+      return res.json({ success: false, message: `Không đủ Ecoin! Cần ${price.toLocaleString("vi-VN")}` });
+    }
+    if (price > 0) await connection.query("UPDATE users SET ecoin = ecoin - ? WHERE id = ?", [price, userId]);
+    await connection.query("INSERT INTO user_wings (user_id, wing_id) VALUES (?, ?)", [userId, wingId]);
+    const [[freshUser]] = await connection.query("SELECT ecoin FROM users WHERE id = ?", [userId]);
+    await connection.commit();
+    systemConsoleService.log({
+      category: "SHOP", level: "SUCCESS", action: "BUY_WING",
+      actor: user.name || `UID:${userId}`, actorId: userId,
+      detail: `Mua ${item.name} (-${price.toLocaleString("vi-VN")} Ecoin)`,
+      meta: { wing_id: wingId, price, vip_tier: vipTier },
+    });
+    res.json({ success: true, message: `Mua ${item.name} thành công!`, ecoin: Number(freshUser?.ecoin || 0), wing_id: wingId });
+  } catch (err) {
+    try { await connection?.rollback(); } catch (_) {}
+    console.error("POST buy wing error:", err);
+    res.status(500).json({ success: false, message: "Lỗi server khi mua cánh" });
+  } finally {
+    connection?.release();
+  }
+});
+
+router.post("/users/:userId/wings/active", async (req, res) => {
+  try {
+    await ensureWingTables();
+    const userId = Number(req.params.userId);
+    const wingId = Number(req.body?.wing_id);
+    if (!userId || !Number.isInteger(wingId) || wingId < 0 || wingId > WING_CATALOG.length) {
+      return res.status(400).json({ success: false, message: "Cánh không hợp lệ" });
+    }
+    if (wingId > 0) {
+      const [owned] = await db.query("SELECT 1 FROM user_wings WHERE user_id = ? AND wing_id = ?", [userId, wingId]);
+      if (!owned.length) return res.json({ success: false, message: "Bạn chưa sở hữu cánh này" });
+    }
+    await db.query("UPDATE users SET active_wing_id = ? WHERE id = ?", [wingId, userId]);
+    res.json({ success: true, active_wing_id: wingId, message: wingId ? "Đã trang bị đôi cánh!" : "Đã tháo cánh" });
+  } catch (err) {
+    console.error("POST active wing error:", err);
+    res.status(500).json({ success: false, message: "Lỗi trang bị cánh" });
   }
 });
 

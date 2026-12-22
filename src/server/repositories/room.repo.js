@@ -1,12 +1,27 @@
 import db from "../config/db.js";
 
+let schemaReady;
+function ensureRollLimit() {
+  schemaReady ??= db.query("SHOW COLUMNS FROM rooms LIKE 'roll_limit'").then(async ([columns]) => {
+    if (columns.length) return;
+    try {
+      await db.query("ALTER TABLE rooms ADD COLUMN roll_limit SMALLINT UNSIGNED NOT NULL DEFAULT 0");
+    } catch (error) {
+      if (error.code !== "ER_DUP_FIELDNAME") throw error;
+    }
+  }).catch(error => { schemaReady = null; throw error; });
+  return schemaReady;
+}
+
 const roomRepo = {
   async createRoom(roomData) {
+    await ensureRollLimit();
     const [result] = await db.query(
       `
       INSERT INTO rooms (
         room_type,
         match_mode,
+        roll_limit,
         bet_ecoin,
         max_players,
         current_players,
@@ -15,11 +30,12 @@ const roomRepo = {
         is_private,
         room_password
       )
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
       `,
       [
         roomData.room_type,
         roomData.match_mode,
+        roomData.roll_limit ?? 0,
         roomData.bet_ecoin,
         roomData.max_players,
         roomData.current_players,
@@ -48,11 +64,13 @@ const roomRepo = {
   },
 
   async getVisibleRooms(roomType = null) {
+    await ensureRollLimit();
     let query = `
       SELECT
         id,
         room_type,
         match_mode,
+        roll_limit,
         bet_ecoin,
         max_players,
         current_players,
@@ -80,6 +98,14 @@ const roomRepo = {
     const [rows] = await db.query(query, params);
 
     return rows;
+  },
+
+  async startWaitingRoom(roomId, count) {
+    const [result] = await db.query(
+      "UPDATE rooms SET room_status = 'playing', updated_at = NOW() WHERE id = ? AND room_status = 'waiting' AND current_players = ?",
+      [roomId, count]
+    );
+    return result.affectedRows === 1;
   },
 
   async updateRoomStatus(roomId, status) {

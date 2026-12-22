@@ -34,12 +34,17 @@ export default class TarotScene extends Phaser.Scene {
         this.load.image("tarot-bg",          "assets/scenes/bg_common_frame.png");
         this.load.image("out",               "assets/ui/shared/return.png");
         this.load.image("arrow",             "assets/ui/shared/arrow.png");
-        this.load.image("tarot-ribbon-used", "assets/ui/shared/use.png?v=2");
-    }
+        }
 
-    async create() {
+    async create({ presentation = false } = {}) {
         const { width, height } = this.scale;
         setupClickSound(this);
+        const visit = Symbol();
+        this._tarotVisit = visit;
+        this.events.once("shutdown", () => {
+            this._tarotVisit = null;
+            closeTarotShowcaseModal();
+        });
 
         try {
             this.playerData = JSON.parse(localStorage.getItem("playerData"));
@@ -54,15 +59,16 @@ export default class TarotScene extends Phaser.Scene {
         // Tải song song cấu hình xúc xắc hiện hành trong game để icon xúc xắc thu nhỏ đồng bộ 100%
         this._diceConfig = { ...DEFAULT_DICE_CONFIG };
         await Promise.all([
-            this.loadTarotAssetsFromServer(),
+            this.loadTarotAssetsFromServer(visit),
             fetch(`/api/dice-config?t=${Date.now()}`)
                 .then(r => (r.ok ? r.json() : null))
                 .then(j => {
                     const cfg = j?.dice_config || (j?.success ? j : null);
-                    if (cfg) this._diceConfig = { ...DEFAULT_DICE_CONFIG, ...cfg };
+                    if (cfg && this._tarotVisit === visit) this._diceConfig = { ...DEFAULT_DICE_CONFIG, ...cfg };
                 })
                 .catch(() => {}),
         ]);
+        if (this._tarotVisit !== visit) return;
         this._dicePalette = resolveDiceSkinPalette(this._diceConfig);
 
         loading.destroy();
@@ -115,6 +121,7 @@ export default class TarotScene extends Phaser.Scene {
         if (this.playerUserId) {
             try {
                 const activeIds = await this.fetchActiveTarots(this.playerUserId);
+                if (this._tarotVisit !== visit) return;
                 activeIds.slice(0, 2).forEach((id, index) => {
                     const key = `tarot_${id}`;
                     if (this._slots[index] && this.cardData[key]) {
@@ -127,6 +134,7 @@ export default class TarotScene extends Phaser.Scene {
                 console.warn("Failed to load active tarots:", e);
             }
         }
+        if (this._tarotVisit !== visit) return;
 
         // ── Panel phải: lưới thẻ chuẩn 4 cột × 2 hàng vừa khít ───────
         const cardKeys = this.tarotList.map(t => `tarot_${t.id}`);
@@ -229,7 +237,10 @@ export default class TarotScene extends Phaser.Scene {
 
         // Nút thẻ màu tím chạm sát viền phải khung thẻ bài — bấm để xem mô phỏng trực quan hiệu ứng thẻ
         this._createPurpleShowcaseTab(rightCX + RIGHT_W / 2 - 32, PANEL_Y + 62);
-        this.events.once("shutdown", () => closeTarotShowcaseModal());
+        if (presentation) {
+            const newCard = this.tarotList.findIndex(card => Number(card.id) >= 11);
+            if (newCard >= 0) this._goToPage(Math.floor(newCard / CARDS_PER_PAGE));
+        }
 
         // ── Drag / Swipe chuyển trang 4×2 mượt mà ────────────────────
         this._pDownX = 0;

@@ -6,11 +6,14 @@ import { SERVER_URL } from "../../config.js";
 import ChatWidget from "../components/ChatWidget.js";
 import { showCharacterEmojiBubble } from "../../utils/emojiBubble.js";
 import PlayerProfilePanel from "../components/PlayerProfilePanel.js";
+import { renderAvatarBadge } from "../../utils/avatarBadge.js";
 import voiceChat from "../../utils/voiceChatManager.js";
 import { setupClickSound, playOutSound, isMusicEnabled, isSoundEnabled, setMusicEnabled, setSoundEnabled } from "../../utils/clickSound.js";
 import { createCandyPillButton } from "../../utils/candyButton.js";
 import { drawCreamBoxPanel, drawCreamModalPanel, applyFolderTabStyle } from "../../utils/creamPanel.js";
+import { showGameToast, showGameAlertModal } from "../../utils/gameNotice.js";
 import { getGrayscaleTexture } from "../../utils/settingsBar.js";
+import { openForestDuel } from "../roomList/ForestDuelView.js";
 
 export const RoomModalsAndHudMethods = {
   _showSwapPromptMini(message, onAccept, onDecline) {
@@ -46,40 +49,31 @@ export const RoomModalsAndHudMethods = {
 
     const acceptX  = x + w / 2 - 64;
     const declineX = x + w / 2 + 64;
-    const btnY     = y + h - 26;
+    const btnY     = y + h - 28;
+    const btnW     = 112;
+    const btnH     = 34;
 
-    const makeBtn = (cx, label, c1, c2, cb) => {
-      const g = this.add.graphics().setDepth(D + 1);
-      g.fillGradientStyle(c1, c1, c2, c2, 1);
-      g.fillRoundedRect(cx - 48, btnY - 16, 96, 32, 16);
-      g.fillStyle(0xffffff, 0.20);
-      g.fillRoundedRect(cx - 42, btnY - 12, 84, 10, 8);
-      g.lineStyle(1.5, 0xffffff, 0.35);
-      g.strokeRoundedRect(cx - 48, btnY - 16, 96, 32, 16);
-
-      const t = this.add.text(cx, btnY, label, {
-        fontFamily: "Signika",
-        fontSize: "15px",
-        color: "#ffffff",
-        fontStyle: "bold",
-        stroke: "#001122",
-        strokeThickness: 2
-      }).setOrigin(0.5).setDepth(D + 2);
-
-      const z = this.add.zone(cx, btnY, 96, 32)
-        .setInteractive({ cursor: "pointer" })
-        .setDepth(D + 3);
-
-      z.on("pointerdown", () => {
-        this._destroySwapPromptMini();
-        cb();
+    const makeBtn = (cx, label, variant, cb) => {
+      const b = createCandyPillButton(this, {
+        x: cx,
+        y: btnY,
+        w: btnW,
+        h: btnH,
+        label,
+        variant,
+        fontSize: 14,
+        depth: D + 1,
+        zoneDepth: D + 4,
+        onClick: () => {
+          this._destroySwapPromptMini();
+          cb();
+        },
       });
-
-      ui.push(g, t, z);
+      ui.push(...b.objects);
     };
 
-    makeBtn(acceptX, "Đồng ý", 0x18a84a, 0x24d166, onAccept);
-    makeBtn(declineX, "Từ chối", 0xc63a4a, 0xef5b6a, onDecline);
+    makeBtn(acceptX, "Đồng ý", "green", onAccept);
+    makeBtn(declineX, "Từ chối", "red", onDecline);
 
     this._swapPromptUi = ui;
   },
@@ -102,7 +96,9 @@ export const RoomModalsAndHudMethods = {
               voiceChat.leave();
               this.socket?.emit("room:leave");
               this.time.delayedCall(300, () => this.scene.start("RoomListScene"));
-            }
+            },
+            null,
+            { iconTexture: "room_host_leave_question" }
           );
         } else {
           this._showConfirm("Bạn có muốn rời phòng không?", () => {
@@ -114,8 +110,8 @@ export const RoomModalsAndHudMethods = {
       });
     });
 
-    const roomType  = rd.is_private ? "NỘI BỘ" : "TỰ DO";
-    const titleStr  = `PHÒNG ${roomType} SỐ ${rd.id}`;
+    const roomType  = (rd.is_private || rd.password) ? "NỘI BỘ" : "TỰ DO";
+    const titleStr  = `PHÒNG ${roomType} SỐ ${rd.id}` + (rd.roll_limit ? "  ·  " + rd.roll_limit + " LẦN TUNG" : "");
     this.add.text(105, 55, titleStr, {
       fontFamily: "Signika",
       fontSize:   "30px",
@@ -477,6 +473,7 @@ export const RoomModalsAndHudMethods = {
                 character_name: p.character_name,
                 skin_id:        p.skin_id,
                 active_bg_path: p.active_bg_path || null,
+                active_wing_id: p.active_wing_id,
               }))
             };
             this.scene.launch("BoardScene", boardData);
@@ -540,131 +537,137 @@ export const RoomModalsAndHudMethods = {
   },
 
   _showToast(message, duration = 2200) {
-    const { width, height } = this.scale;
-    const toast = this.add.text(width / 2, height - 160, message, {
-      fontFamily: "Signika", fontSize: "15px",
-      color: "#ffffff",
-      backgroundColor: "#00000099",
-      padding: { x: 18, y: 10 },
-      stroke: "#002244",
-      strokeThickness: 2,
-    }).setOrigin(0.5).setDepth(300).setAlpha(0);
-    this.tweens.add({
-      targets: toast, alpha: 1, y: height - 170,
-      duration: 200,
-      onComplete: () => {
-        this.time.delayedCall(duration, () => {
-          this.tweens.add({ targets: toast, alpha: 0, duration: 300,
-            onComplete: () => toast.destroy() });
-        });
-      }
+    const { height } = this.scale;
+    showGameToast(this, message, {
+      variant: "info",
+      duration,
+      y: height - 156,
+      depth: 320,
     });
   },
 
   _showAlert(message, onOk = null) {
-    const { width, height } = this.scale;
-    const D = 200;
-    const bw = 360, bh = 160;
-    const bx = width / 2 - bw / 2, by = height / 2 - bh / 2;
-    const allObjs = [];
-    const dismiss = () => {
-      allObjs.forEach(o => { try { o?.destroy(); } catch(e){} });
-      if (onOk) onOk();
-    };
-
-    const dim = this.add.graphics().setDepth(D);
-    dim.fillStyle(0x000000, 0.55);
-    dim.fillRect(0, 0, width, height);
-    allObjs.push(dim);
-
-    const box = this.add.graphics().setDepth(D + 1);
-    box.fillStyle(0x000000, 0.25);
-    box.fillRoundedRect(bx + 4, by + 6, bw, bh, 16);
-    box.fillGradientStyle(0xfff9e8, 0xfff9e8, 0xf2e098, 0xf2e098, 1);
-    box.fillRoundedRect(bx, by, bw, bh, 16);
-    box.lineStyle(3, 0x8b5e1a, 1);
-    box.strokeRoundedRect(bx, by, bw, bh, 16);
-    allObjs.push(box);
-
-    const txt = this.add.text(width / 2, by + 55, message, {
-      fontFamily: "Signika", fontSize: "16px", color: "#5a2d00",
-      fontStyle: "bold", align: "center", lineSpacing: 6,
-      wordWrap: { width: bw - 40 }
-    }).setOrigin(0.5).setDepth(D + 2);
-    allObjs.push(txt);
-
-    const okG = this.add.graphics().setDepth(D + 2);
-    const okX = width / 2, okY = by + bh - 28;
-    const okW = 110, okH = 38;
-    okG.fillGradientStyle(0xff6600, 0xff6600, 0xff9900, 0xff9900, 1);
-    okG.fillRoundedRect(okX - okW/2, okY - okH/2, okW, okH, okH/2);
-    okG.fillStyle(0xffffff, 0.25);
-    okG.fillRoundedRect(okX - okW/2 + 6, okY - okH/2 + 5, okW - 12, okH * 0.36, okH/2 - 3);
-    allObjs.push(okG);
-
-    const okTxt = this.add.text(okX, okY, "OK", {
-      fontFamily: "Signika", fontSize: "18px", color: "#ffffff",
-      fontStyle: "bold", stroke: "#662200", strokeThickness: 2,
-    }).setOrigin(0.5).setDepth(D + 3);
-    allObjs.push(okTxt);
-
-    const okZone = this.add.zone(okX, okY, okW, okH)
-      .setInteractive({ cursor: "pointer" }).setDepth(D + 4);
-    okZone.on("pointerdown", dismiss);
-    allObjs.push(okZone);
+    showGameAlertModal(this, {
+      title: "Thông Báo",
+      message,
+      variant: "orange",
+      icon: "alert",
+      okLabel: "Đã hiểu",
+      okVariant: "orange",
+      onOk,
+      depth: 240,
+    });
   },
 
-  _showConfirm(message, onConfirm, onCancel = null) {
-    if (this._activeConfirmDismiss) {
-      this._activeConfirmDismiss();
-    }
-    const { width, height } = this.scale;
-    const D = 520;
-    const bw = 360, bh = 176;
-    const bx = Math.round(width / 2 - bw / 2), by = Math.round(height / 2 - bh / 2);
-    const allObjs = [];
-    const push = (o) => { allObjs.push(o); return o; };
-    const dismiss = () => {
-      if (this._activeConfirmDismiss === dismiss) this._activeConfirmDismiss = null;
-      allObjs.forEach(o => { try { o?.destroy(); } catch(e){} });
-    };
-    this._activeConfirmDismiss = dismiss;
-
-    // Lớp phủ chặn hoàn toàn click xuống các nút phía sau
-    push(this.add.rectangle(width / 2, height / 2, width, height, 0x000000, 0.55)
-      .setDepth(D)
-      .setInteractive());
-
-    // Panel kem lanh bo tròn 3D chuẩn CSKH / Bạn Bè
-    drawCreamBoxPanel(this, { left: bx, top: by, width: bw, height: bh, radius: 22, depth: D + 1, push });
-
-    push(this.add.text(width / 2, by + 58, message, {
-      fontFamily: "Signika", fontSize: "17px", color: "#4a2400",
-      fontStyle: "bold", align: "center", lineSpacing: 5,
-      wordWrap: { width: bw - 56 }
-    }).setOrigin(0.5).setDepth(D + 2));
-
-    // 2 nút Candy Pill 3D
-    const btnW = 124, btnH = 38;
-    const btnY = by + bh - 42;
-    const mk = (cx, label, variant, cb) => {
-      const b = createCandyPillButton(this, {
-        x: cx, y: btnY, w: btnW, h: btnH, label, variant, depth: D + 2, zoneDepth: D + 5,
-        onClick: () => { dismiss(); cb?.(); },
-      });
-      b.objects.forEach(push);
-    };
-    mk(width / 2 - 74, "Xác nhận", "red",  onConfirm);
-    mk(width / 2 + 74, "Hủy",      "blue", onCancel);
+  _showConfirm(message, onConfirm, onCancel = null, { iconTexture = null } = {}) {
+    showGameAlertModal(this, {
+      title: "Xác Nhận",
+      message,
+      variant: "orange",
+      icon: "question",
+      iconTexture,
+      okLabel: "Xác nhận",
+      okVariant: "red",
+      cancelLabel: "Hủy",
+      cancelVariant: "blue",
+      onOk: onConfirm,
+      onCancel,
+      depth: 520,
+      closeOnOutside: false,
+    });
   },
 
   _showNotice(msg) {
-    const { width } = this.scale;
-    const t = this.add.text(width / 2, 100, msg, {
-      fontFamily: "Signika", fontSize: "16px", color: "#ffe066", fontStyle: "bold",
-      stroke: "#000000", strokeThickness: 4, backgroundColor: "#000000aa", padding: { x: 14, y: 8 },
-    }).setOrigin(0.5).setDepth(700);
-    this.time.delayedCall(2200, () => { try { t.destroy(); } catch (e) {} });
+    showGameToast(this, msg, {
+      variant: "warning",
+      duration: 2400,
+      y: 96,
+      depth: 700,
+    });
+  },
+
+  _drawInviteFriendRowBg(L, topY, W, H, depth, push) {
+    const w = Math.round(W);
+    const h = Math.round(H);
+    const r = 12;
+    const PAD = 4;
+    const DPR = 2;
+    const key = `invite_friend_row_v1_${w}x${h}`;
+
+    if (!this.textures.exists(key)) {
+      const cvs = document.createElement("canvas");
+      cvs.width = (w + PAD * 2) * DPR;
+      cvs.height = (h + PAD * 2) * DPR;
+      const ctx = cvs.getContext("2d");
+      ctx.scale(DPR, DPR);
+
+      const x = PAD;
+      const y = PAD;
+      const traceRR = (rx, ry, rw, rh, rad) => {
+        const cr = Math.min(rad, rw / 2, rh / 2);
+        ctx.beginPath();
+        ctx.moveTo(rx + cr, ry);
+        ctx.lineTo(rx + rw - cr, ry);
+        ctx.arcTo(rx + rw, ry, rx + rw, ry + cr, cr);
+        ctx.arcTo(rx + rw, ry + rh, rx + rw - cr, ry + rh, cr);
+        ctx.lineTo(rx + cr, ry + rh);
+        ctx.arcTo(rx, ry + rh, rx, ry + rh - cr, cr);
+        ctx.arcTo(rx, ry, rx + cr, ry, cr);
+        ctx.closePath();
+      };
+
+      // Gờ sáng trắng kem ở mép dưới ngoài tạo cảm giác khắc lõm 3D dịu (chuẩn FriendPanel)
+      traceRR(x, y + 1.4, w, h, r);
+      ctx.fillStyle = "rgba(255, 255, 255, 0.72)";
+      ctx.fill();
+
+      ctx.save();
+      traceRR(x, y, w, h, r);
+      ctx.clip();
+      const grad = ctx.createLinearGradient(0, y, 0, y + h);
+      grad.addColorStop(0, "#e5d2a7");
+      grad.addColorStop(0.38, "#efe1c0");
+      grad.addColorStop(1, "#f6ecd3");
+      ctx.fillStyle = grad;
+      ctx.fillRect(x, y, w, h);
+
+      const topShade = ctx.createLinearGradient(0, y, 0, y + 10);
+      topShade.addColorStop(0, "rgba(110, 72, 18, 0.22)");
+      topShade.addColorStop(0.5, "rgba(110, 72, 18, 0.08)");
+      topShade.addColorStop(1, "rgba(110, 72, 18, 0)");
+      ctx.fillStyle = topShade;
+      ctx.fillRect(x, y, w, 10);
+
+      const leftShade = ctx.createLinearGradient(x, 0, x + 5, 0);
+      leftShade.addColorStop(0, "rgba(110, 72, 18, 0.10)");
+      leftShade.addColorStop(1, "rgba(110, 72, 18, 0)");
+      ctx.fillStyle = leftShade;
+      ctx.fillRect(x, y, 5, h);
+
+      const rightShade = ctx.createLinearGradient(x + w - 5, 0, x + w, 0);
+      rightShade.addColorStop(0, "rgba(110, 72, 18, 0)");
+      rightShade.addColorStop(1, "rgba(110, 72, 18, 0.09)");
+      ctx.fillStyle = rightShade;
+      ctx.fillRect(x + w - 5, y, 5, h);
+      ctx.restore();
+
+      traceRR(x + 0.5, y + 0.5, w - 1, h - 1, r);
+      const borderGrad = ctx.createLinearGradient(0, y, 0, y + h);
+      borderGrad.addColorStop(0, "rgba(150, 110, 48, 0.68)");
+      borderGrad.addColorStop(0.55, "rgba(176, 138, 76, 0.50)");
+      borderGrad.addColorStop(1, "rgba(196, 160, 98, 0.38)");
+      ctx.strokeStyle = borderGrad;
+      ctx.lineWidth = 1.3;
+      ctx.stroke();
+
+      this.textures.addCanvas(key, cvs);
+    }
+
+    return push(
+      this.add.image(Math.round(L + w / 2), Math.round(topY + h / 2), key)
+        .setDisplaySize(w + PAD * 2, h + PAD * 2)
+        .setDepth(depth)
+    );
   },
 
   _openInviteFriendModal() {
@@ -674,30 +677,69 @@ export const RoomModalsAndHudMethods = {
     const objs = [];
     this._inviteModalObjs = objs;
     const push = (o) => { objs.push(o); return o; };
+
+    let wheelHandler = null;
+    let maskShape = null;
+    let inviteProfilePanel = null;
+
     const close = () => {
-      objs.forEach(o => { try { o.destroy(); } catch (e) {} });
+      window.removeEventListener("keydown", onKey);
+      this.events.off("shutdown", close);
+      if (wheelHandler) {
+        this.input.off("wheel", wheelHandler);
+        wheelHandler = null;
+      }
+      if (inviteProfilePanel) {
+        try { inviteProfilePanel.destroy(); } catch {}
+        inviteProfilePanel = null;
+      }
+      if (maskShape) {
+        try { maskShape.destroy(); } catch {}
+        maskShape = null;
+      }
+      objs.splice(0).forEach(o => { try { o?.destroy?.(); } catch {} });
       this._inviteModalObjs = [];
       this.socket?.off("friend:list", onList);
     };
 
-    push(this.add.rectangle(width / 2, height / 2, width, height, 0x000000, 0.52).setDepth(D).setInteractive());
-    const PW = 520, PH = 400;
+    const onKey = (e) => {
+      if (e.key === "Escape") {
+        e.preventDefault();
+        close();
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    this.events.once("shutdown", close);
+
+    const PW = 544, PH = 418;
     const px = Math.round(width / 2 - PW / 2);
-    const py = Math.round(height / 2 - PH / 2 + 16);
+    const py = Math.round(height / 2 - PH / 2 + 18);
+
+    // Dimmer đặt ở D - 1 để Folder Tab (D) nổi sáng rõ phía trên nền tối (chuẩn FriendPanel)
+    const dimmer = push(
+      this.add.rectangle(width / 2, height / 2, width, height, 0x000000, 0.56)
+        .setDepth(D - 1)
+        .setInteractive()
+    );
+    dimmer.on("pointerdown", (p) => {
+      const inside = p.x >= px && p.x <= px + PW && p.y >= py - 46 && p.y <= py + PH;
+      if (!inside) close();
+    });
 
     // Folder Tab gắn mép trên đồng bộ CSKH / FriendPanel / BagScene
-    const tabImg = push(this.add.image(0, 0, "__MISSING"));
+    const tabImg = push(this.add.image(0, 0, "__DEFAULT").setOrigin(0.5, 0));
     const tabTxt = push(this.add.text(0, 0, "MỜI BẠN BÈ VÀO PHÒNG", {
-      fontFamily: "Signika", fontSize: "14px", fontStyle: "bold", color: "#4a2805",
-    }));
+      fontFamily: "Signika", fontSize: "16px", fontStyle: "bold", color: "#4a2805",
+    }).setOrigin(0.5));
     applyFolderTabStyle(this, tabImg, tabTxt, {
       x: px + 26,
       panelTopY: py,
-      w: 224,
-      h: 42,
+      w: 248,
+      h: 44,
       active: true,
-      depth: D,
+      panelDepth: D + 1,
     });
+    tabTxt.setDepth(D + 2);
 
     // Khung giấy kem ấm + viền trắng + chỉ khâu đứt nét + nút X close.png nhô góc
     drawCreamModalPanel(this, {
@@ -712,48 +754,273 @@ export const RoomModalsAndHudMethods = {
       push,
     });
 
-    const statusTxt = push(this.add.text(width / 2, py + PH / 2, "Đang tải danh sách bạn bè...", {
-      fontFamily: "Signika", fontSize: "15px", color: "#7a5422", fontStyle: "bold",
+    // Chặn click xuyên qua thân modal xuống nền
+    push(this.add.zone(px + PW / 2, py + PH / 2, PW, PH).setInteractive().setDepth(D + 1));
+
+    const statusTxt = push(this.add.text(width / 2, py + PH / 2 - 12, "Đang tải danh sách bạn bè...", {
+      fontFamily: "Signika", fontSize: "15.5px", color: "#7a5422", fontStyle: "bold",
     }).setOrigin(0.5).setDepth(D + 2));
+
+    // Chân modal: gợi ý xem hồ sơ + tổng số bạn online
+    push(this.add.text(px + 24, py + PH - 16, "Nhấn vào ảnh hoặc tên để xem thông tin", {
+      fontFamily: "Signika", fontSize: "12px", color: "#8c6129", fontStyle: "bold",
+    }).setOrigin(0, 1).setDepth(D + 3));
+
+    const footerCountTxt = push(this.add.text(px + PW - 24, py + PH - 16, "", {
+      fontFamily: "Signika", fontSize: "12.5px", color: "#6d400e", fontStyle: "bold",
+    }).setOrigin(1, 1).setDepth(D + 3));
+
+    const myUserId = Number(getActiveProfile(this)?.user?.id || 0) || null;
+    const inThisRoomIds = new Set(
+      (this.players || []).filter(Boolean).map(p => Number(p.user_id || p.id)).filter(Boolean)
+    );
 
     const onList = (res) => {
       if (!this._inviteModalObjs?.length) return;
       const arr = Array.isArray(res) ? res : (res?.friends || []);
-      const list = arr.filter(f => f.online && !f.in_game && !f.in_room);
-      if (!list.length) {
-        statusTxt.setText("Không có bạn bè nào đang rảnh trực tuyến.");
+      if (!arr.length) {
+        statusTxt.setText("Bạn chưa có bạn bè nào. Hãy kết bạn ở sảnh nhé!");
+        footerCountTxt.setText("Bạn bè: 0");
         return;
       }
-      statusTxt.setVisible(false);
-      list.slice(0, 5).forEach((f, i) => {
-        const ry = py + 56 + i * 64;
-        const rowX = px + 24, rowW = PW - 48, rowH = 54;
-        const rowG = push(this.add.graphics().setDepth(D + 2));
-        rowG.fillGradientStyle(0xead8b2, 0xead8b2, 0xf7ebd0, 0xf7ebd0, 1);
-        rowG.fillRoundedRect(rowX, ry - rowH / 2, rowW, rowH, 12);
-        rowG.lineStyle(1.2, 0xb08a4c, 0.52);
-        rowG.strokeRoundedRect(rowX, ry - rowH / 2, rowW, rowH, 12);
 
-        push(this.add.text(rowX + 16, ry, f.name || f.username || "Bạn", {
-          fontFamily: "Signika", fontSize: "16px", color: "#4a2400", fontStyle: "bold",
-        }).setOrigin(0, 0.5).setDepth(D + 3));
-
-        const bx = px + PW - 78;
-        const inviteBtn = createCandyPillButton(this, {
-          x: bx, y: ry, w: 92, h: 34,
-          label: "Mời",
-          variant: "green",
-          depth: D + 3,
-          zoneDepth: D + 5,
-          onClick: () => {
-            this.socket.emit("room:invite", { to_id: f.friend_uid ?? f.id, room_id: this.roomData.id });
-            inviteBtn.txt?.setText("Đã mời");
-            inviteBtn.zone?.disableInteractive();
-            inviteBtn.img?.setAlpha(0.65);
-          },
-        });
-        inviteBtn.objects.forEach(push);
+      // Sắp xếp ưu tiên: Online rảnh -> Trong phòng này -> Trong phòng khác -> Trong trận -> Offline
+      const rankOf = (f) => {
+        const fid = Number(f.friend_uid ?? f.id);
+        if (inThisRoomIds.has(fid)) return 1;
+        if (f.online && !f.in_game && !f.in_room) return 0;
+        if (f.online && f.in_room && !f.in_game) return 2;
+        if (f.in_game) return 3;
+        return 4;
+      };
+      const sorted = [...arr].sort((a, b) => {
+        const diff = rankOf(a) - rankOf(b);
+        if (diff !== 0) return diff;
+        return String(a.name || "").localeCompare(String(b.name || ""), "vi");
       });
+
+      const freeCount = sorted.filter(f => {
+        const fid = Number(f.friend_uid ?? f.id);
+        return f.online && !f.in_game && !f.in_room && !inThisRoomIds.has(fid);
+      }).length;
+      footerCountTxt.setText(`Đang rảnh: ${freeCount}  ·  Tổng: ${sorted.length} bạn`);
+      statusTxt.setVisible(false);
+
+      const listLeft = px + 22;
+      const listTop = py + 22;
+      const listW = PW - 44;
+      const visibleH = PH - 60;
+      const rowH = 60;
+      const rowGap = 9;
+
+      // Geometry mask để cuộn mượt không tràn viền khung kem
+      maskShape = this.make.graphics({ add: false });
+      maskShape.fillStyle(0xffffff);
+      maskShape.fillRect(listLeft - 4, listTop - 2, listW + 8, visibleH + 4);
+      const geomMask = maskShape.createGeometryMask();
+
+      let scrollY = 0;
+      const scrollItems = [];
+      const pushRow = (o) => {
+        push(o);
+        if (o && typeof o === "object") {
+          try { o.setMask?.(geomMask); } catch {}
+          if (typeof o.y === "number") {
+            o._scrollBaseY = o.y;
+            o.y = o._scrollBaseY - scrollY;
+            scrollItems.push(o);
+          }
+        }
+        return o;
+      };
+
+      const totalContentH = sorted.length * (rowH + rowGap) - rowGap;
+      const hasScroll = totalContentH > visibleH;
+      const rowW = hasScroll ? listW - 12 : listW;
+
+      sorted.forEach((f, i) => {
+        const fid = Number(f.friend_uid ?? f.id);
+        const inThisRoom = inThisRoomIds.has(fid);
+        const canInvite = Boolean(f.online && !f.in_game && !f.in_room && !inThisRoom);
+
+        const rowTop = listTop + i * (rowH + rowGap);
+        const ry = rowTop + rowH / 2;
+
+        // Nền rãnh lõm 3D chuẩn FriendPanel
+        this._drawInviteFriendRowBg(listLeft, rowTop, rowW, rowH, D + 2, pushRow);
+
+        // Avatar bo tròn phát sáng + chấm trạng thái góc dưới phải (đồng bộ 100% FriendPanel)
+        const avR = 21;
+        const avX = listLeft + 12 + avR;
+        const avHandle = renderAvatarBadge(this, {
+          x: avX,
+          y: ry,
+          size: avR * 2,
+          avatarId: f.active_avatar_id || 1,
+          depth: D + 3,
+          push: pushRow,
+          glow: true,
+        });
+        push(avHandle);
+
+        const dotColor = inThisRoom ? 0x0ea5e9
+                       : f.in_game  ? 0xe05030
+                       : f.in_room  ? 0xe8a020
+                       : f.online   ? 0x22c55e
+                       : 0x8f7d62;
+        const dotG = pushRow(this.add.graphics().setDepth(D + 6));
+        dotG.fillStyle(dotColor, 1);
+        dotG.fillCircle(avX + avR - 3, ry + avR - 3, 5.2);
+        dotG.lineStyle(1.6, 0xfff8e6, 1);
+        dotG.strokeCircle(avX + avR - 3, ry + avR - 3, 5.2);
+
+        // Tên trắng viền nâu đậm nổi bật chuẩn FriendPanel
+        const infoX = avX + avR + 13;
+        const btnW = inThisRoom ? 108 : 96;
+        const bx = listLeft + rowW - 12 - btnW / 2;
+        const maxNameW = Math.max(110, bx - btnW / 2 - infoX - 10);
+
+        const nameTxt = pushRow(this.add.text(infoX, ry - 9, f.name || f.username || "Bạn", {
+          fontFamily: "Signika",
+          fontSize: "16px",
+          color: "#ffffff",
+          fontStyle: "bold",
+          stroke: "#4a2a06",
+          strokeThickness: 3,
+        }).setOrigin(0, 0.5).setDepth(D + 4));
+        if (nameTxt.width > maxNameW) nameTxt.setScale(maxNameW / nameTxt.width);
+
+        // Trạng thái Online / Trong phòng / Trong trận / Offline + tên nhân vật (nếu có)
+        const statusLabel = inThisRoom ? "Trong phòng này"
+                          : f.in_game  ? "Trong trận"
+                          : f.in_room  ? "Trong phòng"
+                          : f.online   ? "Online"
+                          : "Offline";
+        const statusColor = inThisRoom ? "#0369a1"
+                          : f.in_game  ? "#c81e1e"
+                          : f.in_room  ? "#b45309"
+                          : f.online   ? "#15803d"
+                          : "#9c3322";
+
+        const stTxt = pushRow(this.add.text(infoX, ry + 11, statusLabel, {
+          fontFamily: "Signika",
+          fontSize: "12.5px",
+          fontStyle: "bold",
+          color: statusColor,
+        }).setOrigin(0, 0.5).setDepth(D + 4));
+
+        if (f.character_name) {
+          const charX = infoX + stTxt.width + 8;
+          const remainW = bx - btnW / 2 - charX - 10;
+          if (remainW > 54) {
+            const charTxt = pushRow(this.add.text(charX, ry + 11, `·  ${f.character_name}`, {
+              fontFamily: "Signika",
+              fontSize: "12px",
+              fontStyle: "bold",
+              color: "#7a4e18",
+            }).setOrigin(0, 0.5).setDepth(D + 4));
+            if (charTxt.width > remainW) charTxt.setScale(remainW / charTxt.width);
+          }
+        }
+
+        // Bấm vào ảnh / tên bạn bè -> mở bảng thông tin hồ sơ PlayerProfilePanel
+        const clickW = Math.max(120, bx - btnW / 2 - listLeft - 14);
+        const infoZone = pushRow(
+          this.add.zone(listLeft + 8 + clickW / 2, ry, clickW, rowH - 8)
+            .setInteractive({ cursor: "pointer" })
+            .setDepth(D + 6)
+        );
+        infoZone.on("pointerdown", (p) => {
+          if (p.y < listTop || p.y > listTop + visibleH) return;
+          if (inviteProfilePanel) { try { inviteProfilePanel.destroy(); } catch {} }
+          inviteProfilePanel = new PlayerProfilePanel(this, {
+            socket: this.socket,
+            depth: D + 50,
+          });
+          inviteProfilePanel.open(width, height, {
+            user_id:          fid,
+            name:             f.name || f.username || "Bạn",
+            active_avatar_id: f.active_avatar_id || 1,
+            character_name:   f.character_name || "Unknown",
+            skin_id:          f.skin_id || 1,
+          }, myUserId);
+        });
+
+        // Nút hành động bên phải
+        if (canInvite) {
+          let invited = false;
+          const inviteBtn = createCandyPillButton(this, {
+            x: bx, y: ry, w: btnW, h: 34,
+            label: "Mời",
+            variant: "green",
+            depth: D + 4,
+            zoneDepth: D + 6,
+            onClick: () => {
+              if (invited) return;
+              if (inviteBtn.img.y < listTop || inviteBtn.img.y > listTop + visibleH) return;
+              invited = true;
+              this.socket.emit("room:invite", { to_id: fid, room_id: this.roomData.id });
+              inviteBtn.objects.forEach((o) => { try { o?.destroy?.(); } catch {} });
+              const doneBtn = createCandyPillButton(this, {
+                x: bx, y: ry, w: btnW, h: 34,
+                label: "Đã mời",
+                variant: "gray",
+                disabled: true,
+                depth: D + 4,
+                zoneDepth: D + 6,
+              });
+              doneBtn.objects.forEach(pushRow);
+            },
+          });
+          inviteBtn.objects.forEach(pushRow);
+        } else {
+          const disabledLabel = inThisRoom ? "Trong phòng"
+                              : (f.in_game || f.in_room) ? "Đang bận"
+                              : "Offline";
+          const mutedBtn = createCandyPillButton(this, {
+            x: bx, y: ry, w: btnW, h: 34,
+            label: disabledLabel,
+            variant: "gray",
+            disabled: true,
+            depth: D + 4,
+            zoneDepth: D + 6,
+          });
+          mutedBtn.objects.forEach(pushRow);
+        }
+      });
+
+      // Cuộn mượt + thanh scrollbar mảnh khi có nhiều hơn 5 bạn bè
+      if (hasScroll) {
+        const maxScroll = totalContentH - visibleH;
+        const sbW = 6;
+        const sbX = listLeft + listW - sbW;
+        const trackG = push(this.add.graphics().setDepth(D + 4));
+        trackG.fillStyle(0x9d7d48, 0.24);
+        trackG.fillRoundedRect(sbX, listTop, sbW, visibleH, 3);
+
+        const thumbH = Math.max(32, (visibleH / totalContentH) * visibleH);
+        const thumbG = push(this.add.graphics().setDepth(D + 5));
+        const drawThumb = () => {
+          thumbG.clear();
+          const ratio = maxScroll > 0 ? scrollY / maxScroll : 0;
+          const thumbY = listTop + ratio * (visibleH - thumbH);
+          thumbG.fillStyle(0x9d7d48, 0.85);
+          thumbG.fillRoundedRect(sbX, thumbY, sbW, thumbH, 3);
+        };
+        drawThumb();
+
+        wheelHandler = (pointer, _objs, _dx, deltaY) => {
+          if (!this._inviteModalObjs?.length) return;
+          if (pointer.x < listLeft || pointer.x > listLeft + listW || pointer.y < listTop || pointer.y > listTop + visibleH) return;
+          scrollY = Phaser.Math.Clamp(scrollY + deltaY * 0.48, 0, maxScroll);
+          scrollItems.forEach((o) => {
+            if (!o?.scene || o._scrollBaseY === undefined) return;
+            try { o.y = o._scrollBaseY - scrollY; } catch {}
+          });
+          drawThumb();
+        };
+        this.input.on("wheel", wheelHandler);
+      }
     };
 
     this.socket?.once("friend:list", onList);

@@ -3,7 +3,7 @@ import { getPlayerData, setPlayerData } from "../server/utils/playerData.js";
 import { SERVER_URL } from "../config.js";
 import { setupClickSound, playTabSound, playOutSound, playBuySound } from "../utils/clickSound.js";
 import { createLoadingOverlay } from "../utils/loadingOverlay.js";
-import { loadCharSkills, findCharSkill, renderCharSkillBox, measureCharSkillBox, drawRecessedInfoTray } from "../utils/charSkillCard.js";
+import { loadCharSkills, findCharSkill, renderCharSkillBox, measureCharSkillBox, drawRecessedInfoTray, preloadCharacterSkillIcons } from "../utils/charSkillCard.js";
 import { openPayosTopUpFlow } from "../utils/payosModal.js";
 import { getItemRarityTier, ensureRarityCardTexture, preloadRarityBadges, createRarityBadgeImage } from "../utils/rarityCard.js";
 import { fetchMyVipStatus } from "../utils/vipBadge.js";
@@ -13,7 +13,10 @@ import { createCandyPillButton } from "../utils/candyButton.js";
 import { drawCreamBoxPanel, applyFolderTabStyle, drawCandyStripedFrame } from "../utils/creamPanel.js";
 import { createCardSelectionGlow, createOrbitingBorderGlow } from "../utils/selectionGlow.js";
 import { createGlassCornerRibbon } from "../utils/glassRibbon.js";
-import { getCharacterDisplayName, getCharacterSkinName } from "../shared/characterCatalog.js";
+import { getCharacterDisplayName, getCharacterSkinName, SHOP_ONLY_CHARACTER_NAMES } from "../shared/characterCatalog.js";
+import { WING_CATALOG } from "../shared/wingCatalog.js";
+import { preloadWingAnimation } from "../utils/wingAnimation.js";
+import { fetchPlayerWings } from "../utils/playerWings.js";
 
 // src/scenes/ShopScene.js
 import { ShopPreviewPanelMethods } from "./shop/ShopPreviewPanel.js";
@@ -33,6 +36,7 @@ export default class ShopScene extends Phaser.Scene {
         this.allShopSkins   = [];   // { skin_id, character_id, skin_number, character_name, price }
         this.allBackgrounds = [];   // phông nền
         this.allAvatars     = [];   // 50 avatar 96x96
+        this.allWings       = WING_CATALOG;
 
         // ── Dữ liệu sở hữu ──
         this.ownedCharacters = [];  // { character_id, ... }
@@ -40,6 +44,8 @@ export default class ShopScene extends Phaser.Scene {
         this.ownedBgIds      = [];
         this.ownedAvatarIds  = [1];
         this.activeAvatarId  = 1;
+        this.ownedWingIds    = [];
+        this.activeWingId    = 0;
 
         // ── Tiền ──
         this.playerEcoin = 0;
@@ -64,13 +70,13 @@ export default class ShopScene extends Phaser.Scene {
     }
 
     preload() {
+        preloadCharacterSkillIcons(this);
         this.load.image("shop-bg",    "assets/scenes/bg_common_frame.png");
         this.load.image("out",        "assets/ui/shared/return.png");
         this.load.image("coin",       "assets/ui/shared/coin.png");
         this.load.image("card_item1", "assets/ui/shared/item_card2.png");
-        this.load.image("use_badge",  "assets/ui/shared/use.png?v=2");
-        this.load.image("own_badge",  "assets/ui/shared/own.png?v=2");
         this.load.image("default_bg", "assets/ui/backgrounds/bg_00.png");
+        preloadWingAnimation(this);
         preloadRarityBadges(this);
     }
 
@@ -81,6 +87,8 @@ export default class ShopScene extends Phaser.Scene {
         EcoinManager.init(this);
         this.playerData = getPlayerData(this) || {};
         this.playerUserId = this.playerData?.user_id || this.playerData?.user?.id || null;
+        this.ownedWingIds = [];
+        this.activeWingId = Number(this.playerData?.user?.active_wing_id || 0);
         this.playerEcoin = EcoinManager.get(this);
         this.myVipTier = window.__myVipStatus?.vip_tier || this.playerData?.user?.vip_tier || null;
         if (this.playerUserId) {
@@ -162,8 +170,6 @@ export default class ShopScene extends Phaser.Scene {
         this.buildTabs();
         this.buildLeftPanel();
         this.renderRightPanel();
-
-        this._setupDrag(rightCX, RIGHT_W);
 
         // Fade in toàn bộ UI sau khi build xong
         this.cameras.main.fadeIn(180);
@@ -264,6 +270,19 @@ export default class ShopScene extends Phaser.Scene {
                 console.warn("Shop: Failed to load owned avatars", e);
             }
 
+            // Cánh đã sở hữu và cánh đang trang bị.
+            try {
+                const wings = await fetchPlayerWings(this.playerUserId);
+                this.ownedWingIds = wings.owned_ids.map(Number);
+                this.activeWingId = Number(wings.active_wing_id || 0);
+                if (this.playerData?.user && this.playerData.user.active_wing_id !== this.activeWingId) {
+                    this.playerData.user.active_wing_id = this.activeWingId;
+                    setPlayerData(this, this.playerData);
+                }
+            } catch(e) {
+                console.warn("Shop: Failed to load owned wings", e);
+            }
+
             // 6) Load ecoin thật từ server
             this.playerEcoin = await EcoinManager.fetchFromServer(this, this.playerUserId);
         }
@@ -304,8 +323,13 @@ export default class ShopScene extends Phaser.Scene {
             }
         }
 
+        const equipped = this.ownedCharacters?.find(character =>
+            Number(character.character_id || character.id) === Number(this.playerData?.user?.active_character_id))
+            || this.ownedCharacters?.[0];
         for (const { charName, skinNum } of uniqueSprites) {
-            for (let i = 0; i < 18; i++) {
+            const isEquipped = equipped?.name === charName && Number(equipped.active_skin_number || 1) === Number(skinNum);
+            const framesToLoad = SHOP_ONLY_CHARACTER_NAMES.includes(charName) && !isEquipped ? 1 : 18;
+            for (let i = 0; i < framesToLoad; i++) {
                 const num = String(i).padStart(3, "0");
                 const frameKey = `shop_${charName}_${skinNum}_idle_${num}`;
                 if (!this.textures.exists(frameKey)) {
@@ -332,6 +356,7 @@ export default class ShopScene extends Phaser.Scene {
 
             const firstFrame = `shop_${charName}_${skinNum}_idle_000`;
             if (!this.textures.exists(firstFrame)) continue;
+            if (SHOP_ONLY_CHARACTER_NAMES.includes(charName) && !this.textures.exists(`shop_${charName}_${skinNum}_idle_017`)) continue;
 
             const frames = [];
             for (let i = 0; i < 18; i++) {
@@ -442,6 +467,14 @@ export default class ShopScene extends Phaser.Scene {
 
     _isAvatarActive(avId) {
         return Number(this.activeAvatarId || 1) === Number(avId);
+    }
+
+    _isWingOwned(wingId) {
+        return (this.ownedWingIds || []).includes(Number(wingId));
+    }
+
+    _isWingActive(wingId) {
+        return Number(this.activeWingId || 0) === Number(wingId);
     }
 
     _isCharActive(charId) {

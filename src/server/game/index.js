@@ -9,6 +9,7 @@ import { registerGameplaySkillEvents } from "../socket/gameplaySkills.socket.js"
 import { registerGameplayMovementEvents } from "../socket/gameplayMovement.socket.js";
 import { registerGameplayEconomyEvents } from "../socket/gameplayEconomy.socket.js";
 import { createLobbyRoomSockets } from "../socket/lobbyRoom.socket.js";
+import { createQuickDuel } from "./quickDuel.js";
 
 export function createGameRuntime({ io, players, gameStates, onlineUserSockets }) {
   const ctx = {
@@ -22,6 +23,7 @@ export function createGameRuntime({ io, players, gameStates, onlineUserSockets }
   Object.assign(ctx, createCharacterSkillEngine(ctx));
   Object.assign(ctx, createBotTurnRunner(ctx));
   Object.assign(ctx, createTurnSettlementEngine(ctx));
+  ctx.quickDuel = createQuickDuel(ctx);
 
   ctx.registerGameplayOnSocket = function registerGameplayOnSocket(socket) {
     registerGameplaySkillEvents(socket, ctx);

@@ -1,0 +1,11 @@
+{
+  "version": "2.0.0",
+  "tasks": [
+    {
+      "label": "Cờ Tỷ Phú · Demo hội đồng",
+      "type": "npm",
+      "script": "demo",
+      "problemMatcher": []
+    }
+  ]
+}

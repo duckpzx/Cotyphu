@@ -1,8 +1,10 @@
 import db from "../config/db.js";
+import { ensureShopCharacterFlag } from "./contentSchema.js";
 
 const characterRepo = {
 
   async getAllCharacters(){
+    await ensureShopCharacterFlag();
 
     const [rows] = await db.query(`
       SELECT 
@@ -10,12 +12,19 @@ const characterRepo = {
         c.name,
         c.description,
         c.price,
+        c.shop_only,
         s.skin_number,
-        s.image
+        s.image,
+        cs.active_name,
+        cs.active_desc,
+        cs.passive_name,
+        cs.passive_desc
       FROM characters c
       LEFT JOIN character_skins s 
         ON s.character_id = c.id 
         AND s.is_default = 1
+      LEFT JOIN character_skills cs
+        ON cs.character_id = c.id
       ORDER BY c.id
     `);
 

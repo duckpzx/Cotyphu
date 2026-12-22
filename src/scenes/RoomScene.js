@@ -1,5 +1,7 @@
 import { getActiveProfile } from "../server/utils/playerData.js";
+import { preloadWingAnimation } from "../utils/wingAnimation.js";
 import { SERVER_URL } from "../config.js";
+import { attachLiveOpsSocket } from "../utils/liveOpsClient.js";
 import ChatWidget from "./components/ChatWidget.js";
 import { showCharacterEmojiBubble } from "../utils/emojiBubble.js";
 import PlayerProfilePanel from "./components/PlayerProfilePanel.js";
@@ -7,10 +9,12 @@ import voiceChat from "../utils/voiceChatManager.js";
 import { setupClickSound, playOutSound, isMusicEnabled, isSoundEnabled, setMusicEnabled, setSoundEnabled } from "../utils/clickSound.js";
 import { createCandyPillButton } from "../utils/candyButton.js";
 import { drawCreamBoxPanel, drawCreamModalPanel, applyFolderTabStyle } from "../utils/creamPanel.js";
+import { showGameToast } from "../utils/gameNotice.js";
 import { getGrayscaleTexture } from "../utils/settingsBar.js";
 
 import { RoomSlotRendererMethods } from "./room/RoomSlotRenderer.js";
 import { RoomModalsAndHudMethods } from "./room/RoomModalsAndHud.js";
+import { preloadForestDuel } from "./roomList/ForestDuelArt.js";
 
 export default class RoomScene extends Phaser.Scene {
   constructor() {
@@ -87,13 +91,19 @@ export default class RoomScene extends Phaser.Scene {
   }
 
   preload() {
+    preloadForestDuel(this);
+    preloadWingAnimation(this);
     this.load.image("bg_room",       "assets/scenes/bg_common_frame.png");
     this.load.image("map1",          "assets/scenes/bg_room_preview.png");
+    if (!this.textures.exists("close_btn")) this.load.image("close_btn", "assets/ui/shared/close.png");
     this.load.image("coin",          "assets/ui/shared/coin.png");
     this.load.image("user_fill",     "assets/ui/shared/user0.png");
     this.load.image("user_empty",    "assets/ui/shared/user1.png");
     this.load.image("back",          "assets/ui/shared/return.png");
     this.load.image("icon_question", "assets/ui/shared/question.png");
+    if (!this.textures.exists("room_host_leave_question")) {
+      this.load.image("room_host_leave_question", "assets/ui/shared/question-orange.png");
+    }
     this.load.image("icon_reload",   "assets/ui/shared/reload.png");
     this.load.image("avatar_default","assets/ui/shared/user0.png");
     this.load.image("icon_info",     "assets/ui/shared/info.png");
@@ -174,6 +184,30 @@ export default class RoomScene extends Phaser.Scene {
 
     // Kết nối socket SAU khi build UI
     this.setupSocket();
+
+    // Preload ngầm bản đồ & xúc xắc vào HTTP cache trình duyệt trong lúc chờ sẵn sàng
+    this._prewarmMatchAssets();
+  }
+
+  _prewarmMatchAssets() {
+    try {
+      const urls = [
+        "./assets/scenes/bg_board_default.jpg",
+        "./assets/gameplay/dice/normal/dice_1.png",
+        "./assets/gameplay/dice/normal/dice_6.png",
+      ];
+      urls.forEach((u) => { const img = new Image(); img.src = u; });
+      fetch(`/api/assets/map-config?t=${Date.now()}`)
+        .then(r => r.ok ? r.json() : null)
+        .then(cfg => {
+          const m = cfg?.active_map;
+          if (m?.is_custom && m?.image_url) {
+            const img = new Image();
+            img.src = `${m.image_url}?v=${m.version || 0}`;
+          }
+        })
+        .catch(() => {});
+    } catch (_) {}
   }
 
   setupSocket() {
@@ -198,6 +232,7 @@ export default class RoomScene extends Phaser.Scene {
       timeout: 20000,
       auth: { token }
     });
+    attachLiveOpsSocket(this.socket);
 
     this.socket.on("connect", () => {
       console.log("✅ Socket connected:", this.socket.id);
@@ -223,31 +258,16 @@ export default class RoomScene extends Phaser.Scene {
     this.socket.on("room:error", (data) => {
       console.error("❌ room:error from server:", data.message);
       const msg = data.message || "Có lỗi xảy ra";
-      const { width, height } = this.scale;
-      const toast = this.add.text(width / 2, height - 80, msg, {
-        fontFamily: "Signika", fontSize: "17px",
-        color: "#ff4444", fontStyle: "bold",
-        stroke: "#000000", strokeThickness: 3,
-        backgroundColor: "#00000099",
-        padding: { x: 16, y: 9 },
-      }).setOrigin(0.5).setDepth(300).setAlpha(0);
-      this.tweens.add({
-        targets: toast, alpha: 1, y: height - 100,
-        duration: 200, ease: "Back.easeOut",
+      showGameToast(this, msg, {
+        variant: "error",
+        duration: 2200,
+        depth: 350,
         onComplete: () => {
-          this.time.delayedCall(2200, () => {
-            this.tweens.add({
-              targets: toast, alpha: 0, duration: 300,
-              onComplete: () => {
-                toast.destroy();
-                if (!this._hasJoined) {
-                  this.socket.disconnect();
-                  this.scene.start("RoomListScene");
-                }
-              }
-            });
-          });
-        }
+          if (!this._hasJoined) {
+            this.socket.disconnect();
+            this.scene.start("RoomListScene");
+          }
+        },
       });
     });
 
@@ -404,6 +424,7 @@ export default class RoomScene extends Phaser.Scene {
 
     // ── Phòng bắt đầu đếm ngược ──────────────────────────────────────
     this.socket.on("room:starting", (data) => {
+      this._forestDuel?.destroy();
       const { width, height } = this.scale;
       this._triggerStartCountdown(width, height);
     });

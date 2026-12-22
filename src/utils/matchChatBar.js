@@ -9,6 +9,10 @@
  *  - Mũi tên ▲/▼ góc trên phải: mở rộng xem toàn bộ lịch sử chat trong trận / thu gọn
  */
 
+import { rankSeasonLocker } from "./rankSeasonClient.js";
+import { seasonImageUrl, seasonStickerId } from "../shared/rankSeasonCosmetics.js";
+import voiceChat from "./voiceChatManager.js";
+
 const QUICK_PHRASES = [
   "Nhanh lên bạn ơi!",
   "Haha hên quá!",
@@ -30,21 +34,21 @@ function injectMatchChatStyles() {
       left: 50%;
       bottom: 0;
       transform: translateX(-50%);
-      width: clamp(300px, 34%, 420px);
+      width: clamp(330px, 35%, 440px);
       z-index: 620;
-      font-family: 'Signika', 'Segoe UI', system-ui, sans-serif;
+      font-family: "Signika", sans-serif;
       pointer-events: auto;
       user-select: none;
     }
 
-    /* Khung lịch sử mở rộng phía trên */
+    /* Khung lịch sử mở rộng phía trên (giữ nền đen tối cũ) */
     .mcb-history {
       display: none;
       max-height: 168px;
       overflow-y: auto;
-      margin: 0 2px 4px;
+      margin: 0 2px 15px;
       padding: 8px 10px;
-      background: rgba(10, 14, 22, 0.86);
+      background: rgba(10, 14, 22, 0.88);
       border: 1.5px solid rgba(255, 255, 255, 0.16);
       border-radius: 12px;
       box-shadow: 0 -6px 22px rgba(0, 0, 0, 0.5);
@@ -94,14 +98,14 @@ function injectMatchChatStyles() {
       padding: 6px 0;
     }
 
-    /* Thanh dock chính giống hệt ảnh mẫu */
+    /* Thanh dock chính — giữ nguyên màu nền đen tối cũ */
     .mcb-bar {
       position: relative;
       display: flex;
       align-items: center;
       gap: 7px;
       padding: 7px 10px 6px;
-      background: linear-gradient(180deg, rgba(16, 20, 28, 0.80) 0%, rgba(8, 10, 16, 0.90) 100%);
+      background: linear-gradient(180deg, rgba(16, 20, 28, 0.82) 0%, rgba(8, 10, 16, 0.92) 100%);
       border: 1.5px solid rgba(255, 255, 255, 0.14);
       border-bottom: none;
       border-radius: 14px 14px 0 0;
@@ -109,47 +113,51 @@ function injectMatchChatStyles() {
       box-sizing: border-box;
     }
 
-    /* Mũi tên nhỏ góc trên phải giống ảnh mẫu */
+    /* Tai kéo mở rộng lịch sử đồng màu đen tối gọn gàng phía trên (không đè lên nút tròn) */
     .mcb-expand-btn {
       position: absolute;
-      top: 2px;
-      right: 6px;
-      width: 18px;
-      height: 12px;
-      border: none;
-      background: transparent;
+      top: -13px;
+      left: 50%;
+      transform: translateX(-50%);
+      width: 40px;
+      height: 13px;
+      border: 1.5px solid rgba(255, 255, 255, 0.16);
+      border-bottom: none;
+      border-radius: 8px 8px 0 0;
+      background: rgba(14, 18, 26, 0.90);
+      box-shadow: 0 -2px 8px rgba(0, 0, 0, 0.36);
       color: #9be7ff;
-      font-size: 9px;
+      font-size: 8.5px;
       line-height: 1;
-      padding: 0;
+      padding: 1px 0 0;
       cursor: pointer;
       display: flex;
       align-items: center;
       justify-content: center;
-      opacity: 0.88;
-      transition: transform 0.15s ease, opacity 0.15s ease;
+      transition: filter 0.15s ease, color 0.15s ease;
       z-index: 3;
     }
     .mcb-expand-btn:hover {
-      opacity: 1;
-      transform: translateY(-1px);
+      filter: brightness(1.25);
+      color: #ffffff;
     }
     .mcb-expand-dot {
       position: absolute;
-      top: -1px;
-      right: -2px;
-      width: 6px;
-      height: 6px;
+      top: -3px;
+      right: 4px;
+      width: 7px;
+      height: 7px;
       border-radius: 50%;
       background: #ef4444;
       border: 1px solid #ffffff;
+      box-shadow: 0 0 6px rgba(239, 68, 68, 0.85);
       display: none;
     }
     .mcb-expand-dot.show {
       display: block;
     }
 
-    /* Ô khung tối bo góc chứa tin mới nhất / nhập chữ */
+    /* Ô khung tối bo góc cũ chứa tin mới nhất / nhập chữ */
     .mcb-input-wrap {
       position: relative;
       flex: 1;
@@ -205,54 +213,113 @@ function injectMatchChatStyles() {
       display: none;
     }
 
-    /* 2 nút tròn xanh cyan bóng chuẩn ảnh mẫu */
+    /* Bộ 3 nút cầu thủy tinh 3D xanh dương hoàng gia (Emoji / Chat / Micro) đồng bộ ChatWidget.js */
     .mcb-orb-btn {
       position: relative;
       flex-shrink: 0;
-      width: 32px;
-      height: 32px;
+      width: 34px;
+      height: 34px;
       border-radius: 50%;
-      border: 1.8px solid #d9f7ff;
-      background: linear-gradient(180deg, #7beaff 0%, #1bc0f2 50%, #007ec4 100%);
+      border: 1.8px solid transparent;
+      background:
+        radial-gradient(circle at 38% 30%, #3fd2ff 0%, #0b82f5 42%, #0249cb 82%, #002e96 100%) padding-box,
+        linear-gradient(180deg, #9cf0ff 0%, #18a8ff 46%, #0046c7 100%) border-box;
       box-shadow:
-        0 2px 6px rgba(0, 0, 0, 0.45),
-        inset 0 2px 2px rgba(255, 255, 255, 0.72),
-        inset 0 -2px 3px rgba(0, 64, 120, 0.45);
+        0 2px 6px rgba(2, 16, 44, 0.56),
+        inset 0 -4px 7px rgba(115, 238, 255, 0.36),
+        inset 0 0 0 1px rgba(180, 246, 255, 0.34);
       padding: 0;
       cursor: pointer;
       display: flex;
       align-items: center;
       justify-content: center;
-      transition: transform 0.12s ease, filter 0.12s ease;
+      overflow: hidden;
+      transition: transform 0.12s ease, box-shadow 0.14s ease, filter 0.12s ease;
+    }
+    .mcb-orb-btn::before {
+      content: "";
+      position: absolute;
+      top: 1px;
+      left: 4px;
+      right: 4px;
+      height: 13px;
+      border-radius: 50%;
+      background: linear-gradient(180deg, rgba(255, 255, 255, 0.44) 0%, rgba(255, 255, 255, 0) 100%);
+      pointer-events: none;
     }
     .mcb-orb-btn::after {
       content: "";
       position: absolute;
-      top: 2px;
-      left: 5px;
-      right: 5px;
-      height: 10px;
-      border-radius: 99px;
-      background: linear-gradient(180deg, rgba(255,255,255,0.58), rgba(255,255,255,0));
+      top: 4px;
+      left: 6px;
+      width: 7px;
+      height: 3.5px;
+      border-radius: 50%;
+      transform: rotate(-36deg);
+      background: rgba(255, 255, 255, 0.82);
       pointer-events: none;
     }
+    .mcb-orb-btn svg {
+      position: relative;
+      z-index: 1;
+      filter: drop-shadow(0 1px 1.8px rgba(0, 38, 128, 0.62));
+    }
     .mcb-orb-btn:hover {
-      filter: brightness(1.1);
-      transform: translateY(-1px);
+      background:
+        radial-gradient(circle at 38% 30%, #6be4ff 0%, #1aa2ff 42%, #0249cb 82%, #002e96 100%) padding-box,
+        linear-gradient(180deg, #d9fbff 0%, #38c6ff 46%, #0046c7 100%) border-box;
+      box-shadow:
+        0 0 10px rgba(64, 200, 255, 0.56),
+        inset 0 -4px 7px rgba(135, 244, 255, 0.44),
+        inset 0 0 0 1px rgba(210, 250, 255, 0.45);
+      transform: scale(1.07);
     }
     .mcb-orb-btn:active {
       transform: scale(0.94);
     }
     .mcb-orb-btn.active {
-      border-color: #fde047;
-      box-shadow: 0 0 10px rgba(56, 189, 248, 0.75), inset 0 2px 2px rgba(255, 255, 255, 0.75);
+      background:
+        radial-gradient(circle at 38% 30%, #7be8ff 0%, #1da8ff 42%, #0354db 82%, #0035a8 100%) padding-box,
+        linear-gradient(180deg, #fef08a 0%, #38bdf8 52%, #0284c7 100%) border-box;
+      box-shadow:
+        0 0 12px rgba(56, 189, 248, 0.78),
+        inset 0 -4px 7px rgba(135, 244, 255, 0.46);
+    }
+
+    /* Trạng thái Micro tắt (xanh thép trầm + gạch đỏ) và đang nói (ngọc lục bảo phát sáng) */
+    .mcb-orb-btn.mic-muted {
+      background:
+        radial-gradient(circle at 38% 30%, #3a6e9e 0%, #1f4b7a 48%, #123259 86%, #0b2240 100%) padding-box,
+        linear-gradient(180deg, #89b7db 0%, #376796 50%, #173458 100%) border-box;
+      box-shadow:
+        0 2px 5px rgba(2, 16, 44, 0.52),
+        inset 0 -3px 6px rgba(145, 202, 245, 0.24),
+        inset 0 0 0 1px rgba(186, 224, 255, 0.24);
+    }
+    .mcb-orb-btn.mic-muted::after {
+      background: rgba(255, 255, 255, 0.48);
+    }
+    .mcb-orb-btn.mic-muted:hover {
+      background:
+        radial-gradient(circle at 38% 30%, #4c89c2 0%, #26598f 48%, #123259 86%, #0b2240 100%) padding-box,
+        linear-gradient(180deg, #a9d5f5 0%, #4682b8 50%, #173458 100%) border-box;
+      box-shadow: 0 0 8px rgba(64, 178, 240, 0.42);
+    }
+    .mcb-orb-btn.mic-speaking {
+      background:
+        radial-gradient(circle at 38% 30%, #75ffd2 0%, #15c798 42%, #067d70 82%, #034b4d 100%) padding-box,
+        linear-gradient(180deg, #d6fff2 0%, #2de5a8 50%, #057a62 100%) border-box;
+      box-shadow:
+        0 0 11px rgba(44, 245, 178, 0.82),
+        inset 0 -4px 7px rgba(155, 255, 225, 0.42);
+      transform: scale(1.05);
     }
 
     /* Popup Emoji & Câu Chat Nhanh nổi ngay trên thanh chat */
     .mcb-popup {
       display: none;
       position: absolute;
-      bottom: calc(100% + 6px);
+      bottom: calc(100% + 15px);
       right: 0;
       background: rgba(8, 18, 36, 0.96);
       border: 1.5px solid #38bdf8;
@@ -274,6 +341,16 @@ function injectMatchChatStyles() {
       gap: 4px;
       scrollbar-width: thin;
       scrollbar-color: rgba(56, 189, 248, 0.45) transparent;
+    }
+    .mcb-guardian-title {
+      grid-column: 1 / -1;
+      padding: 2px 4px;
+      color: #ffe4a2;
+      font-size: 12px;
+      font-weight: 800;
+    }
+    .mcb-emoji-item.mcb-guardian {
+      background: radial-gradient(circle at center, #3c3b67, #17243d 74%);
     }
     .mcb-emoji-item {
       background: rgba(255, 255, 255, 0.04);
@@ -342,8 +419,10 @@ function escapeHtml(s) {
     .replace(/"/g, "&quot;");
 }
 
-function formatMessageHtml(text) {
-  const safe = escapeHtml(text);
+function formatMessageHtml(message) {
+  const sticker = seasonImageUrl(message.sticker?.icon_url);
+  if (sticker) return `<img class="mcb-msg-emoji" src="${sticker}" alt="${escapeHtml(message.sticker.name)}" />`;
+  const safe = escapeHtml(message.message);
   return safe.replace(/\[e:(\d{1,2})\]/g, (_, id) => {
     const n = Number(id);
     if (n < 1 || n > 50) return `[e:${id}]`;
@@ -352,17 +431,55 @@ function formatMessageHtml(text) {
 }
 
 const SMILEY_SVG = `<svg width="20" height="20" viewBox="0 0 24 24" fill="none">
-  <circle cx="12" cy="12" r="9" fill="#ffffff" stroke="#026aa7" stroke-width="1.4"/>
-  <circle cx="9" cy="10" r="1.4" fill="#026aa7"/>
-  <circle cx="15" cy="10" r="1.4" fill="#026aa7"/>
-  <path d="M8.2 14.2C9.2 16 14.8 16 15.8 14.2" stroke="#026aa7" stroke-width="1.8" stroke-linecap="round"/>
+  <defs>
+    <linearGradient id="mcbIceSmile" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#ffffff"/>
+      <stop offset="100%" stop-color="#bcefff"/>
+    </linearGradient>
+  </defs>
+  <circle cx="12" cy="12" r="8.6" fill="url(#mcbIceSmile)"/>
+  <circle cx="9.1" cy="10.3" r="1.45" fill="#0353b8"/>
+  <circle cx="14.9" cy="10.3" r="1.45" fill="#0353b8"/>
+  <path d="M8.3 14.1C9.4 16 14.6 16 15.7 14.1" stroke="#0353b8" stroke-width="1.8" stroke-linecap="round"/>
 </svg>`;
 
 const BUBBLE_SVG = `<svg width="20" height="20" viewBox="0 0 24 24" fill="none">
-  <path d="M12 4C6.9 4 3 7.3 3 11.4C3 13.4 3.9 15.2 5.4 16.5L4.3 20.2L8.4 18.4C9.5 18.7 10.7 18.9 12 18.9C17.1 18.9 21 15.6 21 11.4C21 7.3 17.1 4 12 4Z" fill="#ffffff" stroke="#026aa7" stroke-width="1.3" stroke-linejoin="round"/>
-  <circle cx="8.6" cy="11.4" r="1.35" fill="#0284c7"/>
-  <circle cx="12" cy="11.4" r="1.35" fill="#0284c7"/>
-  <circle cx="15.4" cy="11.4" r="1.35" fill="#0284c7"/>
+  <defs>
+    <linearGradient id="mcbIceBubble" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#ffffff"/>
+      <stop offset="100%" stop-color="#bcefff"/>
+    </linearGradient>
+  </defs>
+  <ellipse cx="12" cy="11.2" rx="8.6" ry="6.4" fill="url(#mcbIceBubble)"/>
+  <path d="M6.8 15.2L10.8 16.4L5.4 19.6Z" fill="url(#mcbIceBubble)"/>
+  <circle cx="8.4" cy="11.2" r="1.35" fill="#0353b8"/>
+  <circle cx="12" cy="11.2" r="1.35" fill="#0353b8"/>
+  <circle cx="15.6" cy="11.2" r="1.35" fill="#0353b8"/>
+</svg>`;
+
+const MIC_ON_SVG = `<svg width="20" height="20" viewBox="0 0 24 24" fill="none">
+  <defs>
+    <linearGradient id="mcbIceMic" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#ffffff"/>
+      <stop offset="100%" stop-color="#bcefff"/>
+    </linearGradient>
+  </defs>
+  <rect x="9.1" y="4.2" width="5.8" height="9.6" rx="2.9" fill="url(#mcbIceMic)"/>
+  <path d="M6.6 11.1A5.4 5.4 0 0 0 17.4 11.1" stroke="url(#mcbIceMic)" stroke-width="1.9" stroke-linecap="round"/>
+  <path d="M12 16.5V19.6M8.5 19.6H15.5" stroke="url(#mcbIceMic)" stroke-width="1.9" stroke-linecap="round"/>
+</svg>`;
+
+const MIC_MUTED_SVG = `<svg width="20" height="20" viewBox="0 0 24 24" fill="none">
+  <defs>
+    <linearGradient id="mcbMutedMic" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#eef6ff"/>
+      <stop offset="100%" stop-color="#9dc0df"/>
+    </linearGradient>
+  </defs>
+  <rect x="9.1" y="4.2" width="5.8" height="9.6" rx="2.9" fill="url(#mcbMutedMic)"/>
+  <path d="M6.6 11.1A5.4 5.4 0 0 0 17.4 11.1" stroke="url(#mcbMutedMic)" stroke-width="1.9" stroke-linecap="round"/>
+  <path d="M12 16.5V19.6M8.5 19.6H15.5" stroke="url(#mcbMutedMic)" stroke-width="1.9" stroke-linecap="round"/>
+  <line x1="5.4" y1="5.4" x2="18.6" y2="18.6" stroke="#fca5a5" stroke-width="2.1" stroke-linecap="round"/>
 </svg>`;
 
 export function createMatchChatBar({ socket, myUserId, containerId = "root-game" } = {}) {
@@ -406,6 +523,9 @@ export function createMatchChatBar({ socket, myUserId, containerId = "root-game"
       <button type="button" class="mcb-orb-btn" id="mcb-chat-btn" title="Gửi tin nhắn / Chat nhanh">
         ${BUBBLE_SVG}
       </button>
+      <button type="button" class="mcb-orb-btn mic-muted" id="mcb-mic-btn" title="Bật / Tắt Micro">
+        ${MIC_MUTED_SVG}
+      </button>
     </div>
   `;
 
@@ -424,6 +544,7 @@ export function createMatchChatBar({ socket, myUserId, containerId = "root-game"
   const unreadDot = dock.querySelector("#mcb-unread-dot");
   const emojiBtn = dock.querySelector("#mcb-emoji-btn");
   const chatBtn = dock.querySelector("#mcb-chat-btn");
+  const micBtn = dock.querySelector("#mcb-mic-btn");
   const emojiPopup = dock.querySelector("#mcb-emoji-popup");
   const emojiGrid = dock.querySelector("#mcb-emoji-grid");
   const quickPopup = dock.querySelector("#mcb-quick-popup");
@@ -457,6 +578,7 @@ export function createMatchChatBar({ socket, myUserId, containerId = "root-game"
     if (which === "emoji") {
       emojiPopup.classList.add("open");
       emojiBtn.classList.add("active");
+      void loadGuardians();
     } else if (which === "quick") {
       quickPopup.classList.add("open");
       chatBtn.classList.add("active");
@@ -486,15 +608,43 @@ export function createMatchChatBar({ socket, myUserId, containerId = "root-game"
     historyEl.innerHTML = messages.map(m => {
       const isMe = myUid && Number(m.user_id) === myUid;
       const who = isMe ? "Bạn" : (m.name || "Người chơi");
-      return `<div class="mcb-msg-line"><span class="mcb-msg-name ${isMe ? "me" : ""}">${escapeHtml(who)}:</span><span>${formatMessageHtml(m.message)}</span></div>`;
+      return `<div class="mcb-msg-line"><span class="mcb-msg-name ${isMe ? "me" : ""}">${escapeHtml(who)}:</span><span>${formatMessageHtml(m)}</span></div>`;
     }).join("");
     historyEl.scrollTop = historyEl.scrollHeight;
 
     const last = messages[messages.length - 1];
     const lastIsMe = myUid && Number(last.user_id) === myUid;
     const lastWho = lastIsMe ? "Bạn" : (last.name || "Người chơi");
-    previewEl.innerHTML = `<span class="mcb-msg-name ${lastIsMe ? "me" : ""}">${escapeHtml(lastWho)}:</span><span>${formatMessageHtml(last.message)}</span>`;
+    previewEl.innerHTML = `<span class="mcb-msg-name ${lastIsMe ? "me" : ""}">${escapeHtml(lastWho)}:</span><span>${formatMessageHtml(last)}</span>`;
     syncPreviewVisibility();
+  }
+
+  let guardianRequest;
+  function loadGuardians() {
+    guardianRequest ??= rankSeasonLocker().then(result => {
+      if (!dock.isConnected) return;
+      emojiGrid.querySelectorAll(".mcb-guardian-title, .mcb-guardian").forEach(node => node.remove());
+      const owned = new Map((result?.cosmetics || []).map(item => [item.guardian_id, item]));
+      const buttons = [];
+      for (const [id, item] of owned) {
+        const token = `[linhvat:${id}]`;
+        const image = seasonImageUrl(item.icon_url);
+        if (!image || !seasonStickerId(token)) continue;
+        const button = document.createElement("button");
+        button.type = "button";
+        button.className = "mcb-emoji-item mcb-guardian";
+        button.title = item.name;
+        button.innerHTML = `<img src="${image}" alt="${escapeHtml(item.name)}" />`;
+        button.onclick = () => { sendMessage(token); closePopups(); };
+        buttons.push(button);
+      }
+      if (!buttons.length) return;
+      const title = document.createElement("div");
+      title.className = "mcb-guardian-title";
+      title.textContent = "Linh vật xếp hạng";
+      emojiGrid.prepend(title, ...buttons);
+    }).catch(() => {}).finally(() => { guardianRequest = null; });
+    return guardianRequest;
   }
 
   // Tạo 50 nút Emoji
@@ -569,6 +719,20 @@ export function createMatchChatBar({ socket, myUserId, containerId = "root-game"
     togglePopup("quick");
   });
 
+  const syncMicButton = (snap = voiceChat.getSnapshot()) => {
+    if (!micBtn) return;
+    const on = !!snap?.micEnabled;
+    const speaking = on && !!snap?.isSpeaking;
+    micBtn.classList.toggle("mic-muted", !on);
+    micBtn.classList.toggle("mic-speaking", speaking);
+    micBtn.innerHTML = on ? MIC_ON_SVG : MIC_MUTED_SVG;
+    micBtn.title = on ? (speaking ? "Đang nói (Bấm để tắt Micro)" : "Đang bật Micro (Bấm để tắt)") : "Bật Micro";
+  };
+  const unsubVoice = voiceChat.onStateChange(syncMicButton);
+  micBtn?.addEventListener("click", () => {
+    voiceChat.toggleMic();
+  });
+
   const onOutsideClick = (e) => {
     if (!dock.contains(e.target)) {
       closePopups();
@@ -584,6 +748,7 @@ export function createMatchChatBar({ socket, myUserId, containerId = "root-game"
         name: msg.name,
         message: msg.message,
         time: msg.time || Date.now(),
+        sticker: msg.sticker,
       });
       if (messages.length > 100) messages.shift();
       renderHistory();
@@ -598,6 +763,7 @@ export function createMatchChatBar({ socket, myUserId, containerId = "root-game"
       renderHistory();
     },
     destroy() {
+      try { unsubVoice?.(); } catch {}
       document.removeEventListener("pointerdown", onOutsideClick);
       dock.remove();
     },

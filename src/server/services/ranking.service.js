@@ -1,21 +1,15 @@
 import db from "../config/db.js";
 import logger from "../utils/logger.js";
+import rankSeason from "./rankSeason.service.js";
+import { isRankBoard, RANK_BOARDS } from "../../shared/rankSeasonCosmetics.js";
+import { SEASON_RANKS, seasonRankProgress } from "../../shared/seasonRanks.js";
+import { normalizeVipTier, getVipTierByTopup } from "../../shared/vipTiers.js";
 
-export const RANK_MILESTONES = [
-  { key: "tier_tapsu",      name: "Tập Sự",      min_exp: 0,    min_elo: 0,    reward_ecoin: 15000,   color: "#94a3b8", desc: "Hoàn thành khởi đầu hành trình Tỷ Phú" },
-  { key: "tier_thuonggia",  name: "Thương Gia",  min_exp: 150,  min_elo: 150,  reward_ecoin: 50000,   color: "#38bdf8", desc: "Đạt 150 EXP (Cúp) trên BXH Cao Thủ" },
-  { key: "tier_trieuphu",   name: "Triệu Phú",   min_exp: 400,  min_elo: 400,  reward_ecoin: 150000,  color: "#c084fc", desc: "Đạt 400 EXP (Cúp) trên BXH Cao Thủ" },
-  { key: "tier_typhu",      name: "Tỷ Phú",      min_exp: 900,  min_elo: 900,  reward_ecoin: 350000,  color: "#ffd700", desc: "Đạt 900 EXP (Cúp) trên BXH Cao Thủ" },
-  { key: "tier_huyenthoai", name: "Huyền Thoại", min_exp: 1800, min_elo: 1800, reward_ecoin: 1000000, color: "#ff4d6d", desc: "Chạm đỉnh 1.800 EXP — Huyền Thoại Cờ Tỷ Phú" },
-];
-
-function computeRankTier(exp) {
-  if (exp >= 1800) return { name: "Huyền Thoại", color: "#ff4d6d" };
-  if (exp >= 900)  return { name: "Tỷ Phú",      color: "#ffd700" };
-  if (exp >= 400)  return { name: "Triệu Phú",   color: "#c084fc" };
-  if (exp >= 150)  return { name: "Thương Gia",  color: "#38bdf8" };
-  return { name: "Tập Sự", color: "#94a3b8" };
-}
+const milestoneEcoin = { tapsu: 15000, thuonggia: 50000, trieuphu: 150000, typhu: 350000, huyenthoai: 1000000 };
+export const RANK_MILESTONES = SEASON_RANKS.map(({ id, name, minExp, color }) => ({
+  key: `tier_${id}`, name, min_exp: minExp, min_elo: minExp, color, reward_ecoin: milestoneEcoin[id],
+  desc: minExp ? `Đạt ${minExp.toLocaleString("vi-VN")} EXP tích lũy` : "Mốc khởi đầu hành trình Tỷ Phú",
+}));
 
 function parseJsonIds(val) {
   if (Array.isArray(val)) return val.map(Number).filter(Boolean);
@@ -26,6 +20,11 @@ function parseJsonIds(val) {
     return [];
   }
 }
+
+const rankedMetric = { season: "exp", wealth: "ecoin", scholar: "quiz_correct", streak: "max_streak" };
+const canEarnTop = (board, row) => row?.rank >= 1 && row.rank <= 3 && Number(row[rankedMetric[board]]) > 0;
+let topSnapshot;
+let topSnapshotUntil = 0;
 
 const rankingService = {
   async ensureRankingSchema() {
@@ -136,9 +135,11 @@ const rankingService = {
    *  - streak  : Chuỗi Thắng Bất Bại (Win Streak từ game_results)
    */
   async getLeaderboard(type = "season", { viewerId = null, limit = 20 } = {}) {
-    const validTypes = new Set(["season", "wealth", "scholar", "streak"]);
-    const tab = validTypes.has(String(type).toLowerCase()) ? String(type).toLowerCase() : "season";
+    const key = String(type).toLowerCase();
+    const tab = isRankBoard(key) ? key : "season";
     const maxRows = Math.min(50, Math.max(3, Number(limit) || 20));
+    const seasonal = tab === "season" ? await rankSeason.leaderboard() : null;
+    const seasonPoints = new Map(seasonal?.points.map(points => [Number(points.user_id), points]));
 
     // 1. Lấy toàn bộ thông tin user + nhân vật/skin active + scholar stats (kèm exp Kinh Nghiệm)
     const [users] = await db.query(`
@@ -167,14 +168,14 @@ const rankingService = {
     `);
 
     // 2. Tổng hợp thống kê trận đấu & chuỗi thắng từ game_results
-    const [results] = await db.query(
-      "SELECT id, winner_id, all_player_ids, played_at FROM game_results ORDER BY id ASC"
+    const [results] = seasonal ? [[]] : await db.query(
+      "SELECT id, winner_id, winner_team_ids, all_player_ids, played_at FROM game_results ORDER BY id ASC"
     ).catch(() => [[]]);
 
     const matchStats = new Map();
     const ensureStat = (uid) => {
       if (!matchStats.has(uid)) {
-        matchStats.set(uid, { wins: 0, matches: 0, curStreak: 0, maxStreak: 0 });
+        matchStats.set(uid, { wins: 0, matches: 0, draws: 0, curStreak: 0, maxStreak: 0 });
       }
       return matchStats.get(uid);
     };
@@ -182,12 +183,15 @@ const rankingService = {
     for (const r of results || []) {
       const winnerId = Number(r.winner_id || 0);
       const participants = parseJsonIds(r.all_player_ids);
+      const teamWinners = parseJsonIds(r.winner_team_ids);
       if (winnerId && !participants.includes(winnerId)) participants.push(winnerId);
 
       for (const pid of participants) {
         const st = ensureStat(pid);
         st.matches += 1;
-        if (pid === winnerId) {
+        if (!winnerId) {
+          st.draws += 1;
+        } else if (pid === winnerId || teamWinners.includes(pid)) {
           st.wins += 1;
           st.curStreak += 1;
           if (st.curStreak > st.maxStreak) st.maxStreak = st.curStreak;
@@ -200,13 +204,14 @@ const rankingService = {
     // 3. Gộp hồ sơ đầy đủ cho từng người chơi
     const enriched = (users || []).map((u) => {
       const st = matchStats.get(Number(u.id)) || { wins: 0, matches: 0, curStreak: 0, maxStreak: 0 };
-      const losses = Math.max(0, st.matches - st.wins);
+      const losses = Math.max(0, st.matches - st.wins - (st.draws || 0));
       const winRate = st.matches > 0 ? Math.round((st.wins / st.matches) * 100) : 0;
       const dbExp = Number(u.exp || 0);
       // Nếu DB chưa tích lũy exp từ trước nhưng user đã có trận cũ, tự tính điểm khởi đầu từ lịch sử
-      const exp = dbExp > 0 ? dbExp : (st.wins * 35 + losses * 12);
+      const exp = seasonal ? Number(seasonPoints.get(Number(u.id))?.exp || 0)
+        : dbExp > 0 ? dbExp : (st.wins * 35 + losses * 12);
       const elo = exp; // backward-compat field
-      const tier = computeRankTier(exp);
+      const { tier } = seasonRankProgress(exp);
       const quizAcc = Number(u.quiz_total) > 0 ? Math.round((Number(u.quiz_correct) / Number(u.quiz_total)) * 100) : 0;
 
       return {
@@ -214,7 +219,7 @@ const rankingService = {
         username: u.display_name || u.username || `Player ${u.id}`,
         handle: u.username || "",
         active_avatar_id: Number(u.active_avatar_id || 1),
-        vip_tier: u.vip_tier || null,
+        vip_tier: normalizeVipTier(u.vip_tier) || getVipTierByTopup(u.total_topup_vnd),
         total_topup_vnd: Number(u.total_topup_vnd || 0),
         characterName: u.characterName || "Dark_Oracle",
         skin_id: Number(u.skin_id || 1),
@@ -225,6 +230,8 @@ const rankingService = {
         elo,
         tier_name: tier.name,
         tier_color: tier.color,
+        ...(seasonal ? { season_tier: tier.id } : {}),
+        lifetime_exp: dbExp,
         ecoin: Number(u.ecoin || 0),
         iq_score: Number(u.iq_score || 100),
         quiz_correct: Number(u.quiz_correct || 0),
@@ -238,17 +245,16 @@ const rankingService = {
 
     // 4. Sắp xếp theo đúng tiêu chí của từng Tab BXH
     if (tab === "wealth") {
-      enriched.sort((a, b) => b.ecoin - a.ecoin || b.wins - a.wins);
+      enriched.sort((a, b) => b.ecoin - a.ecoin || b.wins - a.wins || a.user_id - b.user_id);
     } else if (tab === "scholar") {
-      enriched.sort((a, b) => b.iq_score - a.iq_score || b.best_quiz_streak - a.best_quiz_streak || b.quiz_correct - a.quiz_correct);
+      enriched.sort((a, b) => b.iq_score - a.iq_score || b.best_quiz_streak - a.best_quiz_streak || b.quiz_correct - a.quiz_correct || a.user_id - b.user_id);
     } else if (tab === "streak") {
-      enriched.sort((a, b) => b.max_streak - a.max_streak || b.cur_streak - a.cur_streak || b.wins - a.wins);
-    } else {
-      // season: Cao Thủ Mùa Giải — xếp hạng theo Kinh Nghiệm (EXP / Cúp)
-      enriched.sort((a, b) => b.exp - a.exp || b.wins - a.wins || b.win_rate - a.win_rate);
+      enriched.sort((a, b) => b.max_streak - a.max_streak || b.cur_streak - a.cur_streak || b.wins - a.wins || a.user_id - b.user_id);
     }
 
-    const fullRanked = enriched.map((row, idx) => {
+    const byUser = new Map(enriched.map(row => [row.user_id, row]));
+    const candidates = seasonal ? seasonal.points.map(row => byUser.get(Number(row.user_id))).filter(Boolean) : enriched;
+    const fullRanked = candidates.map((row, idx) => {
       const rank = idx + 1;
       let primaryLabel = "";
       let secondaryLabel = "";
@@ -267,14 +273,18 @@ const rankingService = {
         secondaryLabel = row.cur_streak > 0 ? `Đang bất bại ${row.cur_streak} trận` : `Tổng ${row.wins} trận thắng`;
         titleBadge = rank === 1 ? "Chiến Thần Bất Bại" : rank <= 3 ? "Kẻ Hủy Diệt" : "Đấu Sĩ";
       } else {
+        const points = seasonPoints.get(row.user_id);
+        row = { ...row, wins: Number(points.wins), matches: Number(points.matches),
+          win_rate: Math.round(100 * points.wins / points.matches) };
         primaryLabel = `${row.exp.toLocaleString("vi-VN")} EXP • ${row.wins} Thắng`;
-        secondaryLabel = row.matches > 0 ? `Tỷ lệ thắng ${row.win_rate}% (${row.matches} trận)` : "Chưa có trận xếp hạng";
+        secondaryLabel = `Tỷ lệ thắng ${row.win_rate}% (${row.matches} trận)`;
         titleBadge = row.tier_name;
       }
 
       return {
         ...row,
         rank,
+        top_reward_eligible: canEarnTop(tab, { ...row, rank }),
         primary_label: primaryLabel,
         secondary_label: secondaryLabel,
         title_badge: titleBadge,
@@ -309,13 +319,114 @@ const rankingService = {
       me = { ...me, goal_hint: goalHint };
     }
 
+    if (seasonal && viewerId && !me) {
+      const viewer = byUser.get(Number(viewerId));
+      if (viewer) me = { ...viewer, rank: null, primary_label: "0 EXP", secondary_label: "Chưa có trận xếp hạng", goal_hint: "Hoàn thành một trận PvP để vào bảng xếp hạng." };
+    }
+    if (seasonal && me) me = { ...me, season_progress: seasonRankProgress(me.exp) };
     return {
       success: true,
       type: tab,
       total_players: fullRanked.length,
       ranking,
       me,
+      ...(seasonal ? { season: seasonal.season, recent_winners: seasonal.archive } : {}),
     };
+  },
+
+  async getTopSnapshot() {
+    if (topSnapshot && Date.now() < topSnapshotUntil) return topSnapshot;
+    topSnapshotUntil = Date.now() + 5_000;
+    topSnapshot = Promise.all(Object.keys(RANK_BOARDS).map(board => this.getLeaderboard(board, { limit: 3 })))
+      .then(boards => ({
+        season: boards.find(board => board.type === "season").season,
+        entries: boards.flatMap(board => board.ranking
+          .filter(row => canEarnTop(board.type, row))
+          .map(row => ({ userId: row.user_id, board: board.type, rank: row.rank }))),
+      })).catch(error => {
+        topSnapshot = null;
+        throw error;
+      });
+    return topSnapshot;
+  },
+
+  async getRankLocker(userId) {
+    const [snapshot, saved] = await Promise.all([this.getTopSnapshot(), rankSeason.getLocker(userId)]);
+    const { season } = snapshot;
+    const myEntries = snapshot.entries
+      .filter(entry => entry.userId === Number(userId))
+      .sort((a, b) => a.rank - b.rank);
+    if (!myEntries.length) return { ...saved, top_rewards: [], top_badges: [] };
+
+    const bestRank = Math.max(1, Math.min(3, Number(myEntries[0].rank) || 3));
+    const live = await rankSeason.getLiveClaims(userId, season.id);
+    const hasAnyClaimOnQualifyingBoard = (tierRank) =>
+      myEntries.some(entry => entry.rank <= tierRank && live.claimed.some(c => c.board === entry.board));
+
+    // Đạt Top 1 => mở khóa đủ cả 3 linh vật (Top 1 Kim Long + Top 2 Phượng Hoàng + Top 3 Huyền Vũ)
+    // Đạt Top 2 => mở khóa Top 2 Phượng Hoàng + Top 3 Huyền Vũ; Đạt Top 3 => mở khóa Top 3 Huyền Vũ
+    const seenGuardians = new Set();
+    const topRewards = [];
+    for (let tierRank = bestRank; tierRank <= 3; tierRank++) {
+      const guardian = season.rewards?.[tierRank - 1];
+      if (!guardian || seenGuardians.has(guardian.id)) continue;
+      seenGuardians.add(guardian.id);
+      const sourceEntry = myEntries.find(e => e.rank === tierRank) || myEntries[0];
+      const claimed = live.claimed.some(item => item.guardian_id === guardian.id) || hasAnyClaimOnQualifyingBoard(tierRank);
+      topRewards.push({
+        board: sourceEntry.board,
+        rank_position: tierRank,
+        achieved_rank: sourceEntry.rank,
+        season_id: season.id,
+        season_name: season.name,
+        guardian_id: guardian.id,
+        name: guardian.name,
+        palette: guardian.palette,
+        icon_url: guardian.icon_url,
+        background_url: guardian.background_url,
+        temporary: true,
+        claimed,
+      });
+    }
+
+    const unlocked = topRewards.filter(reward => reward.claimed);
+    const featured = unlocked.find(reward => reward.guardian_id === live.featured?.guardian_id) || saved.featured;
+    return {
+      cosmetics: [...saved.cosmetics, ...unlocked],
+      featured,
+      top_rewards: topRewards,
+      top_badges: myEntries.map(({ board, rank }) => ({ board, rank_position: rank })),
+    };
+  },
+
+  async claimTopReward(userId, board, requestedGuardianId = null) {
+    if (!isRankBoard(board)) return false;
+    const topBoard = await this.getLeaderboard(board, { viewerId: userId, limit: 3 });
+    if (!canEarnTop(board, topBoard.me)) return false;
+    const season = topBoard.season || (await rankSeason.leaderboard()).season;
+    const myRank = Math.max(1, Math.min(3, Number(topBoard.me.rank) || 3));
+    const eligibleGuardians = (season.rewards || []).slice(myRank - 1, 3).filter(Boolean);
+    if (!eligibleGuardians.length) return false;
+    const chosen = requestedGuardianId
+      ? eligibleGuardians.find(g => g.id === String(requestedGuardianId))
+      : eligibleGuardians[0];
+    if (!chosen) return false;
+    const claimed = await rankSeason.claimLive(userId, {
+      board,
+      season_id: season.id,
+      guardian_id: chosen.id,
+      unlock_guardian_ids: eligibleGuardians.map(g => g.id),
+    });
+    if (claimed) topSnapshotUntil = 0;
+    return claimed;
+  },
+
+  async getRankSticker(userId, guardianId, { historical = false } = {}) {
+    const permanent = await rankSeason.getSticker(userId, guardianId);
+    if (permanent) return permanent;
+    if (historical) return rankSeason.getHistoricalSticker(userId, guardianId);
+    const { cosmetics } = await this.getRankLocker(userId);
+    return cosmetics.find(item => item.guardian_id === guardianId) || null;
   },
 
   /**
@@ -364,10 +475,19 @@ const rankingService = {
       } catch {}
     }
 
+    const [{ featured, top_badges }, { me: lifetime }] = await Promise.all([
+      this.getRankLocker(tid), this.getLeaderboard("streak", { viewerId: tid }),
+    ]);
     return {
       success: true,
       profile: {
         ...profile,
+        wins: lifetime?.wins ?? 0,
+        matches: lifetime?.matches ?? 0,
+        win_rate: lifetime?.win_rate ?? 0,
+        max_streak: lifetime?.max_streak ?? 0,
+        season_cosmetic: featured,
+        top_badges,
         active_tarots: activeTarots,
         friend_status: friendStatus,
       },
@@ -415,8 +535,10 @@ const rankingService = {
   async getRankRewards(userId) {
     const uid = Number(userId);
     if (!uid) return { success: false, message: "Chưa đăng nhập" };
-    const board = await this.getLeaderboard("season", { viewerId: uid, limit: 100 });
-    const me = board.me || { exp: 0, elo: 0, tier_name: "Tập Sự", rank: null };
+    const [[user]] = await db.query("SELECT exp FROM users WHERE id = ?", [uid]);
+    const lifetime = Number(user?.exp) > 0 ? null : (await this.getLeaderboard("streak", { viewerId: uid })).me;
+    const exp = Number(user?.exp) || lifetime?.exp || 0;
+    const me = { exp, tier_name: seasonRankProgress(exp).tier.name };
 
     const [claimedRows] = await db.query(
       "SELECT milestone_key, claimed_at FROM user_rank_rewards WHERE user_id = ?",
@@ -460,24 +582,38 @@ const rankingService = {
       return { success: false, message: "Bạn đã nhận quà mốc Rank này rồi!" };
     }
 
-    const [ins] = await db.query(
-      "INSERT IGNORE INTO user_rank_rewards (user_id, milestone_key, reward_ecoin) VALUES (?, ?, ?)",
-      [uid, ms.key, ms.reward_ecoin]
-    );
-    if (ins.affectedRows === 0) {
-      return { success: false, message: "Bạn đã nhận quà mốc Rank này rồi!" };
-    }
-
-    await db.query("UPDATE users SET ecoin = COALESCE(ecoin, 0) + ? WHERE id = ?", [ms.reward_ecoin, uid]);
-    // Tặng kèm Sách Cổ May Mắn nâng cấp Tarot khi đạt mốc Rank (1-3 quyển)
     const bonusBooks = ms.min_exp >= 900 ? 3 : ms.min_exp >= 400 ? 2 : 1;
-    await db.query(
-      `INSERT INTO user_lab_buffs (user_id, buff_key, charges) VALUES (?, 'tarot_luck', ?)
-       ON DUPLICATE KEY UPDATE charges = charges + VALUES(charges)`,
-      [uid, bonusBooks]
-    ).catch(() => {});
-    const [[uRow]] = await db.query("SELECT ecoin FROM users WHERE id = ? LIMIT 1", [uid]);
-    const newEcoin = Number(uRow?.ecoin || 0);
+    const connection = await db.getConnection();
+    let newEcoin;
+    try {
+      await connection.beginTransaction();
+      const [[user]] = await connection.query("SELECT ecoin FROM users WHERE id = ? FOR UPDATE", [uid]);
+      if (!user) {
+        await connection.rollback();
+        return { success: false, message: "Không tìm thấy tài khoản." };
+      }
+      const [ins] = await connection.query(
+        "INSERT IGNORE INTO user_rank_rewards (user_id, milestone_key, reward_ecoin) VALUES (?, ?, ?)",
+        [uid, ms.key, ms.reward_ecoin]
+      );
+      if (!ins.affectedRows) {
+        await connection.rollback();
+        return { success: false, message: "Bạn đã nhận quà mốc Rank này rồi!" };
+      }
+      await connection.query("UPDATE users SET ecoin = COALESCE(ecoin, 0) + ? WHERE id = ?", [ms.reward_ecoin, uid]);
+      await connection.query(
+        `INSERT INTO user_lab_buffs (user_id, buff_key, charges) VALUES (?, 'tarot_luck', ?)
+         ON DUPLICATE KEY UPDATE charges = charges + VALUES(charges)`,
+        [uid, bonusBooks]
+      );
+      newEcoin = Number(user.ecoin || 0) + ms.reward_ecoin;
+      await connection.commit();
+    } catch (error) {
+      await connection.rollback();
+      throw error;
+    } finally {
+      connection.release();
+    }
     logger.ok("RANKING", `Claimed rank reward ${ms.key}`, { uid, add: ms.reward_ecoin, books: bonusBooks, bal: newEcoin });
 
     return {

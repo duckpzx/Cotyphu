@@ -1,0 +1,224 @@
+<!doctype html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Bản duyệt Tarot · LV2 VIP</title>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Signika:wght@400..700&display=swap">
+  <style>
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: Signika, sans-serif;
+      color: #fff6e5;
+      background: radial-gradient(ellipse at 50% 0, #245483, #142e54 58%, #102240);
+    }
+    main { max-width: 1220px; margin: auto; padding: 24px 18px; }
+    .heading { display: flex; justify-content: space-between; align-items: end; gap: 16px; margin-bottom: 19px; flex-wrap: wrap; }
+    h1 { margin: 0 0 4px; font-size: clamp(25px, 3.2vw, 33px); line-height: 1.1; }
+    p { margin: 0; color: #cfdfef; font-size: 15px; }
+    .views {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 4px;
+      padding: 4px;
+      background: #0c1f39c9;
+      border: 1px solid #537294;
+      border-radius: 13px;
+    }
+    button {
+      font: inherit;
+      font-weight: 700;
+      color: #d9e7f6;
+      background: transparent;
+      border: 1px solid transparent;
+      border-radius: 9px;
+      padding: 5px 12px;
+      cursor: pointer;
+    }
+    button:hover { background: #ffffff16; }
+    button[aria-pressed="true"] {
+      color: #3c2611;
+      background: linear-gradient(#fffae6, #f6d88f);
+      border-color: #fff3c8;
+      box-shadow: 0 2px 4px #0004;
+    }
+    button:focus-visible { outline: 2px solid #93e7ff; outline-offset: 2px; }
+    #pairs {
+      display: grid;
+      grid-template-columns: repeat(6, minmax(0, 1fr));
+      gap: 12px;
+      padding: 14px;
+      border: 1px solid #fff4d3;
+      border-radius: 19px;
+      background: linear-gradient(135deg, #fff5df, #f2e1bc 62%, #dec290);
+      box-shadow: 0 8px 24px #08172d69, inset 0 1px 0 #fff;
+    }
+    .pair { display: grid; min-width: 0; grid-template-rows: 1fr 1fr; gap: 9px; }
+    .card { position: relative; aspect-ratio: 2 / 3; min-width: 0; }
+    .face { display: none; width: 100%; height: 100%; }
+    [data-view="live"] .face { display: block; }
+    [data-view="live"] .new-face { display: none; }
+    .new-face {
+      display: grid;
+      grid-template-rows: 16% minmax(0, 1fr) 13%;
+      gap: 1px;
+      width: 100%;
+      height: 100%;
+      padding: 4px;
+      border: 1px solid color-mix(in srgb, var(--shine), white 24%);
+      border-radius: 11px;
+      background: linear-gradient(145deg, var(--shine), var(--tone) 44%, #122d3b 82%, var(--tone));
+      box-shadow: 0 2px 4px #3228164d, inset 0 0 0 1px #ffffff60;
+    }
+    .vip .new-face {
+      padding: 5px;
+      border-color: #a96322;
+      background: linear-gradient(137deg, #fff6bd, #f2c259 15%, #cf882f 33%, #fff3b7 50%, #e6a342 67%, #a75f25 79%, #fff0a6);
+      box-shadow: 0 3px 5px #643d2760, inset 0 0 0 1px #fff3bf;
+    }
+    .name {
+      display: grid;
+      place-items: center;
+      text-align: center;
+      margin: 0;
+      padding: 0 4px;
+      color: #f8fff9;
+      background: linear-gradient(165deg, var(--tone), var(--deep));
+      border: 1px solid #ffffff60;
+      border-radius: 7px 7px 3px 3px;
+      font-size: clamp(10px, 1.2vw, 14px);
+      line-height: 1.05;
+      font-weight: 700;
+      text-transform: uppercase;
+      text-wrap: balance;
+      text-shadow: 0 1px 2px #07172ca6;
+    }
+    .vip .name {
+      color: #fff1bb;
+      background: linear-gradient(150deg, var(--tone), var(--deep) 70%);
+      border-color: #ffef9db0;
+      box-shadow: inset 0 1px 0 #ffffff34;
+    }
+    .art {
+      position: relative;
+      background: url("tarot-ban-duyet-vip.webp") no-repeat;
+      background-size: 600% 200%;
+      background-position: var(--x) var(--y);
+      overflow: hidden;
+    }
+    .vip .art { box-shadow: inset 0 0 0 1px #fbdf8a7a; }
+    .level {
+      position: absolute;
+      bottom: 5px;
+      left: 5px;
+      padding: 2px 5px;
+      border: 1px solid #ffffff72;
+      border-radius: 4px;
+      font-size: clamp(10px, 1.1vw, 12px);
+      line-height: 1.1;
+      font-weight: 700;
+      color: #ecffff;
+      background: #122c43dc;
+      box-shadow: 0 1px 4px #0003;
+    }
+    .vip .level {
+      color: #3e240c;
+      border-color: #ffe8a0;
+      background: linear-gradient(#fff7d1, #f8c260 63%, #e89a33);
+    }
+    .details {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 4px;
+      padding: 0 6px;
+      border-radius: 3px 3px 6px 6px;
+      background: #152a40;
+      color: #ecf8ff;
+      font-size: clamp(10px, 1.15vw, 13px);
+      font-weight: 700;
+    }
+    .vip .details { color: #fff5d9; background: #38221a; }
+    .stars { color: #ffe184; white-space: nowrap; }
+    .live-details, .live-level { display: none; }
+    [data-view="live"] .live-details {
+      position: absolute;
+      display: flex;
+      bottom: 4%;
+      left: 5%;
+      right: 5%;
+      height: 12%;
+    }
+    [data-view="live"] .live-level { display: inline; bottom: 16.8%; left: 8%; }
+    @media (max-width: 925px) {
+      #pairs { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+      .card { width: min(100%, 185px); justify-self: center; }
+      .name { font-size: clamp(11px, 2.4vw, 14px); }
+      .details { font-size: 12px; }
+    }
+    @media (max-width: 540px) {
+      main { padding: 16px 10px; }
+      #pairs { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; padding: 8px; }
+    }
+  </style>
+</head>
+<body>
+  <main>
+    <header class="heading">
+      <div>
+        <h1>Sáu thẻ Tarot · LV2 VIP</h1>
+        <p>LV1 ở trên · LV2 ở dưới. Đổi chế độ xem để so với bộ đang dùng.</p>
+      </div>
+      <div class="views" aria-label="Phiên bản thẻ">
+        <button type="button" data-view="draft" aria-pressed="true">Mẫu mới</button>
+        <button type="button" data-view="live" aria-pressed="false">Ảnh đang dùng</button>
+      </div>
+    </header>
+    <div id="pairs" data-view="draft"></div>
+  </main>
+  <script>
+    const cards = [
+      { id: 11, name: "Phiếu Xây Dựng", turns: [5, 3], palette: ["#8debdc", "#218377", "#124148"] },
+      { id: 12, name: "Khiên Hộ Tống", turns: [6, 4], palette: ["#9cdeff", "#2a74b3", "#132b60"] },
+      { id: 13, name: "Thanh Khoản", turns: [5, 3], palette: ["#ffba94", "#af5841", "#5d2834"] },
+      { id: 14, name: "Xúc Xắc Cân Bằng", turns: [5, 3], palette: ["#dcb6ff", "#7a5aaa", "#3b265d"] },
+      { id: 15, name: "Học Bổng", turns: [4, 2], palette: ["#9bbdff", "#586db6", "#263265"] },
+      { id: 16, name: "Vé Qua Trạm", turns: [5, 3], palette: ["#9eeeb9", "#3b8962", "#224735"] },
+    ];
+    const pairs = document.getElementById("pairs");
+    for (const [column, card] of cards.entries()) {
+      const pair = document.createElement("section");
+      pair.className = "pair";
+      pair.setAttribute("aria-label", card.name);
+      const [shine, tone, deep] = card.palette;
+      for (const level of [1, 2]) {
+        const node = document.createElement("article");
+        const isVip = level === 2;
+        const stars = isVip ? "★★★" : "★★";
+        node.className = isVip ? "card vip" : "card";
+        node.style.cssText = `--x:${column * 20}%;--y:${(level - 1) * 100}%;--shine:${shine};--tone:${tone};--deep:${deep};`;
+        node.innerHTML = `<img class="face" src="../../assets/gameplay/tarot/lv${level}/card_${card.id}.png" alt="${card.name} LV${level}">
+          <div class="new-face">
+            <h2 class="name">${card.name}</h2>
+            <div class="art"><span class="level">LV${level}${isVip ? " · VIP" : ""}</span></div>
+            <div class="details"><span>${card.turns[level - 1]} lượt</span><span class="stars">${stars}</span></div>
+          </div>
+          <span class="level live-level">LV${level}</span>
+          <div class="details live-details"><span>${card.turns[level - 1]} lượt</span><span class="stars">${stars}</span></div>`;
+        pair.append(node);
+      }
+      pairs.append(pair);
+    }
+    const controls = document.querySelectorAll(".views button");
+    controls.forEach(button => button.addEventListener("click", () => {
+      pairs.dataset.view = button.dataset.view;
+      controls.forEach(item => item.setAttribute("aria-pressed", item === button));
+    }));
+    const atlas = new Image();
+    atlas.src = "tarot-ban-duyet-vip.webp";
+    Promise.all([...document.images, atlas].map(image => image.decode()).concat(document.fonts.ready))
+      .then(() => { document.body.dataset.test = "PASS"; });
+  </script>
+</body>
+</html>

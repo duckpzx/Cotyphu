@@ -1,12 +1,12 @@
 /**
  * vipTiers.js — Cấu hình dùng chung (Server & Client) cho Hệ Thống Cấp Đánh Giá (VIP / Tích Nạp)
  * 6 bậc: F -> E -> D -> C -> SS -> VIP
- * Dùng trực tiếp tọa độ 6 huy hiệu đã đo từ assets/ui/shared/item.png (256x171).
+ * Dùng trực tiếp tọa độ 6 huy hiệu đã đo từ assets/ui/shared/item.png (308x188, có padding giữa các icon).
  */
 
 export const VIP_BADGE_SHEET_PATH = "assets/ui/shared/item.png";
-export const VIP_BADGE_SHEET_W = 256;
-export const VIP_BADGE_SHEET_H = 171;
+export const VIP_BADGE_SHEET_W = 308;
+export const VIP_BADGE_SHEET_H = 188;
 
 export const VIP_TIER_ORDER = ["F", "E", "D", "C", "SS", "VIP"];
 
@@ -27,7 +27,7 @@ export const VIP_TIERS = [
     chest_tier: "standard",
     chest_desc: "Rương chuẩn cuối trận",
     milestone_reward: { ecoin: 30000, potions: 1 },
-    sprite: { x: 191, y: 61, w: 59, h: 41 },
+    sprite: { x: 235, y: 64, w: 65, h: 46 },
     accent: "#ea580c",
     nameColor: null,
   },
@@ -47,7 +47,7 @@ export const VIP_TIERS = [
     chest_tier: "boost_potion_1",
     chest_desc: "Tăng nhẹ tỷ lệ ra Lọ Nâng Thẻ",
     milestone_reward: { ecoin: 80000, potions: 2 },
-    sprite: { x: 130, y: 60, w: 59, h: 42 },
+    sprite: { x: 159, y: 64, w: 64, h: 46 },
     accent: "#0d9488",
     nameColor: null,
   },
@@ -67,7 +67,7 @@ export const VIP_TIERS = [
     chest_tier: "boost_potion_2",
     chest_desc: "Tăng tỷ lệ ra Lọ & Ecoin lớn",
     milestone_reward: { ecoin: 200000, potions: 3 },
-    sprite: { x: 68, y: 60, w: 60, h: 42 },
+    sprite: { x: 83, y: 64, w: 64, h: 46 },
     accent: "#2563eb",
     nameColor: null,
   },
@@ -87,7 +87,7 @@ export const VIP_TIERS = [
     chest_tier: "no_empty",
     chest_desc: "Không trúng ô trống cuối trận",
     milestone_reward: { ecoin: 400000, potions: 5 },
-    sprite: { x: 6, y: 60, w: 61, h: 42 },
+    sprite: { x: 6, y: 64, w: 65, h: 46 },
     accent: "#64748b",
     nameColor: null,
   },
@@ -107,7 +107,7 @@ export const VIP_TIERS = [
     chest_tier: "double_pick",
     chest_desc: "Mở 2/3 rương cuối trận (không ô trống)",
     milestone_reward: { ecoin: 900000, potions: 8 },
-    sprite: { x: 6, y: 114, w: 68, h: 44 },
+    sprite: { x: 6, y: 122, w: 73, h: 48 },
     accent: "#f59e0b",
     nameColor: "#ffd700",
   },
@@ -127,7 +127,7 @@ export const VIP_TIERS = [
     chest_tier: "vip_double_150",
     chest_desc: "Mở 2/3 rương + x1.5 giá trị phần thưởng",
     milestone_reward: { ecoin: 2000000, potions: 15 },
-    sprite: { x: 75, y: 104, w: 72, h: 56 },
+    sprite: { x: 91, y: 122, w: 77, h: 60 },
     accent: "#ec4899",
     nameColor: "#ffeb3b",
   },

@@ -4,11 +4,13 @@
     <meta charset="UTF-8" />
     <meta
     name="viewport"
-    content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no"
+    content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover"
     />
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Signika:wght@300..700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="src/presentationDemo.css">
+    <link rel="stylesheet" href="src/playerRewardMail.css">
     <title>Cờ tỷ phú - Phaser Demo</title>
     <link rel="icon" type="image/png" href="./assets/branding/app_icon.png">
     <style>
@@ -18,43 +20,94 @@
         margin: 0;
         padding: 0;
         overflow: hidden; 
-        font-family: "Rubik", sans-serif;
+        font-family: "Signika", sans-serif;
         }
 
         body {
-        background: url('./assets/scenes/bg_splash.png') no-repeat 100% 40% / cover;
+        background: #086799;
+        }
+
+        #game-viewport {
+        --screen-height: 100vh;
+        --safe-top: env(safe-area-max-inset-top, env(safe-area-inset-top, 0px));
+        --safe-right: env(safe-area-max-inset-right, env(safe-area-inset-right, 0px));
+        --safe-bottom: env(safe-area-max-inset-bottom, env(safe-area-inset-bottom, 0px));
+        --safe-left: env(safe-area-max-inset-left, env(safe-area-inset-left, 0px));
+        --viewport-width: calc(100vw - var(--safe-left) - var(--safe-right));
+        --viewport-height: calc(var(--screen-height) - var(--safe-top) - var(--safe-bottom));
+        position: absolute;
+        left: var(--safe-left);
+        top: var(--safe-top);
+        width: var(--viewport-width);
+        height: var(--viewport-height);
+        container-type: size;
         display: flex;
         justify-content: center;
         align-items: center;
+        }
+
+        @supports (height: 100dvh) {
+          #game-viewport {
+          --screen-height: 100dvh;
+          }
+        }
+
+        /* Base mobile layout on the space available with the browser toolbars visible. */
+        @supports (height: 100svh) {
+          @media (pointer: coarse), (max-width: 767px) {
+            #game-viewport {
+            --screen-height: 100svh;
+            }
+          }
         }
 
         #game-container {
-        display: flex;
-        align-items: center;
-        justify-content: center;
-        width: 100%;
-        height: 100%;
-        }
-
-        #root-game {
+        --book-ratio: calc(6824 / 3840);
+        --page-left: 0.10;
+        --page-top: 0.0862;
+        --page-right: 0.8971;
+        --page-bottom: 0.8841;
+        --page-width: calc(var(--page-right) - var(--page-left));
+        --page-height: calc(var(--page-bottom) - var(--page-top));
         position: relative;
-        width: 100vw;
-        height: 100vh;
-        background: rgb(255, 255, 255);
-        border: none;
-        box-shadow: 0 0 20px rgba(0, 0, 0, 0.3);
-        overflow: hidden;
+        width: min(var(--viewport-width), calc(var(--viewport-height) * var(--book-ratio)));
+        aspect-ratio: 6824 / 3840;
+        background: url('./assets/scenes/bg_splash.png') center / 100% 100% no-repeat;
         }
 
-        /* Desktop: giữ tỷ lệ 16:9 và max size */
-        @media (min-width: 768px) {
-        #root-game {
-            width: min(1128px, 95vw);
-            height: min(636px, calc(95vw * 636 / 1128));
-            max-width: 1128px;
-            max-height: 636px;
-            border: 2px solid #d1cfb7;
+        /* Keep the original desktop cover framing while keeping the play area on screen. */
+        @container (min-aspect-ratio: 8/5) {
+          #game-container {
+          --book-width: min(
+            max(var(--viewport-width), calc(var(--viewport-height) * var(--book-ratio))),
+            calc(var(--viewport-width) / var(--page-width)),
+            calc(var(--viewport-height) * var(--book-ratio) / var(--page-height))
+          );
+          --book-height: calc(var(--book-width) / var(--book-ratio));
+          --space-x: calc(var(--viewport-width) - var(--book-width));
+          --space-y: calc(var(--viewport-height) - var(--book-height));
+          position: absolute;
+          width: var(--book-width);
+          left: clamp(
+            calc(-1 * var(--book-width) * var(--page-left)),
+            min(var(--space-x), calc(var(--space-x) / 2)),
+            calc(var(--viewport-width) - var(--book-width) * var(--page-right))
+          );
+          top: clamp(
+            calc(-1 * var(--book-height) * var(--page-top)),
+            calc(var(--space-y) * 0.4),
+            calc(var(--viewport-height) - var(--book-height) * var(--page-bottom))
+          );
+          }
         }
+
+        #root-game {
+        position: absolute;
+        /* Bounds of the white opening in bg_splash.png. */
+        inset: calc(100% * var(--page-top)) calc(100% * (1 - var(--page-right)))
+          calc(100% * (1 - var(--page-bottom))) calc(100% * var(--page-left));
+        background: #020617;
+        overflow: hidden;
         }
 
         #root-game, canvas {
@@ -65,14 +118,37 @@
     </style>
   </head>
   <body>
-    <div id="game-container">
+    <div id="game-viewport">
+      <div id="game-container">
         <div id="root-game"></div>
+      </div>
     </div>
 
-    <script src="phaser.js"></script>
+    <button type="button" id="cp-demo-trigger" aria-haspopup="dialog" aria-controls="cp-demo-dialog" hidden>Demo · 0</button>
+    <dialog id="cp-demo-dialog" aria-labelledby="cp-demo-title">
+      <header class="cp-demo-header">
+        <div>
+          <h1 id="cp-demo-title">Trình diễn Cờ Tỷ Phú</h1>
+          <p>Chọn phần cần chiếu hoặc bấm phím số tương ứng.</p>
+        </div>
+        <button type="button" class="cp-demo-close" data-demo-close aria-label="Đóng bảng trình diễn" autofocus>
+          <img src="/assets/ui/shared/close.png" alt="">
+        </button>
+      </header>
+      <div class="cp-demo-content">
+        <div class="cp-demo-parts"></div>
+        <p class="cp-demo-status" role="status"></p>
+        <footer class="cp-demo-footer">
+          <span><kbd>0</kbd> mở bảng <span aria-hidden="true">·</span> <kbd>Esc</kbd> đóng bảng</span>
+          <button type="button" data-demo-leave>Thoát chế độ demo</button>
+        </footer>
+      </div>
+    </dialog>
+
+    <script src="dist/phaser.min.js"></script>
     <script src="/socket.io/socket.io.js"></script>
     <script src="/src/utils/securityMonitor.js"></script>
-    <script type="module" src="src/main.js"></script>
+    <script type="module" src="dist/game.bundle.js?v=1797931059"></script>
   </body>
   
 </html>

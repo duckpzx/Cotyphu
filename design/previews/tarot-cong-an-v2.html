@@ -1,0 +1,109 @@
+<!doctype html>
+<html lang="vi">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Duyệt lại thẻ Công An</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Signika:wght@400;600;700&display=swap">
+<style>
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; color: #fff7db; font-family: "Signika", sans-serif;
+    background: radial-gradient(ellipse at 50% 0, #2a5486, #101a38 74%);
+  }
+  main { max-width: 1180px; margin: auto; padding: 28px 24px 36px; }
+  h1 { font-size: 31px; margin: 0 0 3px; }
+  header p { color: #cfe3fb; margin: 0 0 21px; }
+  .proof {
+    display: grid; grid-template-columns: .82fr 1fr 1fr; gap: 15px;
+    background: linear-gradient(165deg, #fff8da, #ecd5a0); color: #533413;
+    padding: 19px; border: 3px solid #fff4d4; border-radius: 17px;
+    box-shadow: 0 12px 30px #06132b99, inset 0 0 0 1px #aa8554;
+  }
+  figure { margin: 0; display: grid; justify-items: center; align-content: start; gap: 10px; }
+  figure + figure { border-left: 1px dashed #be9a64; }
+  figcaption { font-size: 18px; font-weight: 700; text-align: center; }
+  .original { width: 204px; height: 306px; object-fit: contain; }
+  .card {
+    --dark: #1c3f0b; --mid: #4c8b13; --light: #aade3e; --metal: #fff4aa; --warm: #a97924;
+    width: 204px; aspect-ratio: 2/3; position: relative; border-radius: 10px; isolation: isolate;
+    box-shadow: 0 4px 9px #3e251e67, inset 0 0 0 1px #331c08, inset 0 0 0 3px var(--metal);
+    background: linear-gradient(90deg, var(--dark), var(--light) 3%, var(--mid) 7%, var(--dark) 11%, var(--dark) 91%, var(--mid) 95%, var(--light) 98%, var(--dark));
+    overflow: hidden; container-type: inline-size;
+  }
+  .card.red { --dark: #571222; --mid: #bb292b; --light: #fd8060; --metal: #ffe29b; --warm: #ae681e; }
+  .stage {
+    position: absolute; inset: 5.5% 5% 4.4%; overflow: hidden;
+    border: 1px solid var(--metal); background: url("cong-an-v2-san-khau.png") center / 100% 100%;
+    box-shadow: 0 0 3px #190c05;
+  }
+  .hero {
+    width: 134%; position: absolute; left: -14%; top: 1.5%; height: auto;
+    filter: drop-shadow(0 2px 2px #23143a) drop-shadow(0 0 4px #ffdc91aa);
+  }
+  .rail {
+    position: absolute; height: 3%; left: 3%; right: 3%; top: 1.5%;
+    border-radius: 9px; background: linear-gradient(#ffed9c, var(--warm) 34%, #ffe685 46%, var(--mid) 70%, var(--dark));
+    box-shadow: 0 1px 1px #3c2108;
+  }
+  .rail.bottom { top: auto; bottom: 1.5%; transform: rotate(180deg); }
+  .name {
+    position: absolute; inset: 8.7% 5.7% auto; text-align: center; line-height: 1.2;
+    padding: .21em 0 .31em; border: 1px solid var(--warm); color: #fff9d8;
+    font-size: 8.2cqw; font-weight: 700; letter-spacing: .05em;
+    text-shadow: 0 1px 1px #230c05, 0 0 2px #230c05;
+    background: linear-gradient(var(--light), var(--mid) 38%, var(--dark) 90%);
+    box-shadow: inset 0 1px 0 var(--metal), 0 1px 3px #1d0b19;
+  }
+  .lvl {
+    position: absolute; left: 10%; bottom: 6.5%; color: #fff5bd; font-size: 7.6cqw;
+    background: var(--dark); padding: .14em .43em; font-weight: 700;
+    border: 1px solid var(--metal); border-radius: .33em; box-shadow: 0 2px 3px #30132f88;
+  }
+  .corners { position: absolute; inset: .8%; pointer-events: none; }
+  .corners i {
+    width: 14%; aspect-ratio: 1; position: absolute; border: 1px solid var(--warm);
+    background: linear-gradient(150deg, #fff3a3, #ca8d33 44%, #ffe594 68%, #a16824);
+    border-radius: 32% 20% 80% 19%; box-shadow: 1px 1px 2px #321b09a8;
+  }
+  .corners i::after {
+    content: ""; width: 39%; height: 39%; position: absolute; left: 11%; top: 10%;
+    border-radius: 50%; border: 1px solid #8b541b;
+    background: radial-gradient(circle at 34% 27%, #fffcbd, var(--light) 30%, var(--mid) 53%, var(--dark) 80%);
+  }
+  .red .corners i::after { border-radius: 19%; transform: rotate(45deg); }
+  .corners i:nth-child(2) { right: 0; transform: scaleX(-1); }
+  .corners i:nth-child(3) { bottom: 0; transform: scaleY(-1); }
+  .corners i:nth-child(4) { right: 0; bottom: 0; transform: scale(-1); }
+  .mini { width: 102px; }
+  .note { font-size: 14px; margin: 2px 0 0; text-align: center; }
+  @media (max-width: 760px) {
+    .proof { grid-template-columns: 1fr 1fr; }
+    figure:first-child { grid-column: 1/-1; }
+    figure + figure { border: 0; }
+    .card, .original { max-width: 100%; height: auto; }
+  }
+</style>
+<main>
+  <header><h1>Thẻ Công An · Vệ Binh Trên Bục</h1>
+    <p>Bố cục Tarot cổ điển với sprite Nữ Vệ Binh từ trận đấu.</p>
+  </header>
+  <div class="proof">
+    <figure>
+      <figcaption>Thẻ gốc trong game</figcaption>
+      <img class="original" src="../../assets/gameplay/tarot/lv2/card_1.png" alt="Thẻ Công An gốc, viền vàng và nhân vật đứng trên bục">
+    </figure>
+    <figure><figcaption>Lv.1 · Men xanh lá</figcaption><div class="sample" data-level="1"></div><p class="note">102 × 153 px</p><div class="sample" data-level="1" data-small></div></figure>
+    <figure><figcaption>Lv.2 · Men đỏ</figcaption><div class="sample" data-level="2"></div><p class="note">102 × 153 px</p><div class="sample" data-level="2" data-small></div></figure>
+  </div>
+</main>
+<script>
+  for (const node of document.querySelectorAll(".sample")) {
+    const level = node.dataset.level;
+    node.innerHTML = `<div class="card ${level === "2" ? "red" : ""} ${node.hasAttribute("data-small") ? "mini" : ""}">
+      <div class="stage"><img class="hero" alt="Nữ Vệ Binh" src="../../assets/characters/Valkyrie/Valkyrie_1/PNG/PNG%20Sequences/Idle/0_Valkyrie_Idle_000.png"></div>
+      <div class="rail"></div><div class="rail bottom"></div><div class="name">CÔNG AN</div><div class="lvl">LV.${level}</div>
+      <div class="corners"><i></i><i></i><i></i><i></i></div>
+    </div>`;
+  }
+</script>
+</html>

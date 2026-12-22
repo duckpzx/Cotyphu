@@ -12,16 +12,29 @@ import BagScene from "./scenes/BagScene.js";
 import ShopScene from "./scenes/ShopScene.js";
 import RatingScene from "./scenes/RatingScene.js";
 import LabScene from "./scenes/LabScene.js";
+import RuinRaidScene from "./scenes/RuinRaidScene.js";
 
 import { SERVER_URL } from "./config.js";
+import { isBoardDemo, prepareBoardDemo } from "./utils/boardDemoEntry.js";
+import { installPresentationDemo } from "./utils/presentationDemo.js";
+import { needsStarterCharacter } from "./server/utils/playerData.js";
 import { initSnowEffect } from "./utils/snowEffect.js";
+import { bootstrapAdminPreviewMode, initLiveOpsClient } from "./utils/liveOpsClient.js";
 
-// ── CHECK DEMO SANDBOX MODE (?demo=board) ─────────────────────────
+// ── CHECK DEMO SANDBOX & ADMIN PREVIEW MODE ──────────────────────
 const urlParams = new URLSearchParams(window.location.search);
-const isDemoBoard = urlParams.get("demo") === "board";
+const isDemoBoard = isBoardDemo();
+const isPresentation = urlParams.get("demo") === "showcase";
+const previewReleaseParam = urlParams.get("preview_release");
+if (previewReleaseParam) {
+  try { sessionStorage.setItem("cp_preview_release_id", String(previewReleaseParam)); } catch {}
+}
 
-// ── CLEAN URL: Remove tracking params (giữ lại ?demo=board khi test UI) ──
-if (window.location.search && !isDemoBoard) {
+// Kích hoạt Admin Preview interceptor ngay trước khi tải weather / scenes
+bootstrapAdminPreviewMode();
+
+// ── CLEAN URL: Remove tracking params (giữ lại ?demo=board hoặc ?preview_release) ──
+if (window.location.search && !isDemoBoard && !isPresentation && !previewReleaseParam) {
   const cleanUrl = window.location.origin + window.location.pathname;
   window.history.replaceState({}, document.title, cleanUrl);
   console.log("🧹 Cleaned tracking params from URL");
@@ -59,6 +72,7 @@ window.onload = async function () {
 
   // ── Auto-login: kiểm tra token còn hợp lệ không ──────────────
   let startScene = "LoginScene";
+  let signedInPlayer = null;
 
   const saved = localStorage.getItem("playerData");
   if (saved) {
@@ -70,21 +84,26 @@ window.onload = async function () {
           headers: { Authorization: `Bearer ${token}` }
         });
         const data = await res.json();
-        if (data.success) {
+        if (data.legacy_demo) {
+          localStorage.removeItem("playerData");
+          localStorage.removeItem("activeGame");
+          localStorage.removeItem("gameState");
+        }
+        if (data.success && data.user) {
+          signedInPlayer = pd;
           // Token hợp lệ — cập nhật user mới nhất vào localStorage
           pd.user = data.user;
           localStorage.setItem("playerData", JSON.stringify(pd));
-          // Kiểm tra có đang trong ván đấu không
-          const gameState = localStorage.getItem("gameState");
-          if (gameState) {
-            try {
-              const gs = JSON.parse(gameState);
-              if (gs.scene === "BoardScene") startScene = "BoardScene";
-              else startScene = "LobbyScene";
-            } catch { startScene = "LobbyScene"; }
+          if (needsStarterCharacter(data.user)) {
+            startScene = "CreateCharacterScene";
           } else {
             startScene = "LobbyScene";
-          }        }
+            try {
+              const gameState = JSON.parse(localStorage.getItem("gameState") || "null");
+              if (!isDemoBoard && gameState?.scene === "BoardScene") startScene = "BoardScene";
+            } catch {}
+          }
+        }
       }
     } catch {
       // Network lỗi hoặc token hết hạn → về LoginScene
@@ -102,7 +121,7 @@ window.onload = async function () {
       width: 1128,
       height: 636,
     },
-    scene: [LoginScene, SplashScene, BoardScene, RegisterScene, RoomScene, LobbyScene, RoomListScene, CreateCharacterScene, TarotScene, BagScene, ShopScene, RatingScene, LabScene],
+    scene: [LoginScene, SplashScene, BoardScene, RegisterScene, RoomScene, LobbyScene, RoomListScene, CreateCharacterScene, TarotScene, BagScene, ShopScene, RatingScene, LabScene, RuinRaidScene],
     physics: {
       default: "arcade",
       arcade: { debug: false },
@@ -110,6 +129,7 @@ window.onload = async function () {
   };
 
   const game = new Phaser.Game(config);
+  initLiveOpsClient(game);
 
   // Catch Phaser boot errors
   game.events.once('boot', () => {
@@ -122,27 +142,17 @@ window.onload = async function () {
 
   // Start đúng scene
   game.events.once("ready", async () => {
-    if (isDemoBoard) {
-      try {
-        const r = await fetch(`${SERVER_URL}/api/demo/start-match`, { method: "POST" });
-        const j = await r.json();
-        if (j?.success && j.token && j.user && j.roomData) {
-          const pd = { token: j.token, user: j.user };
-          localStorage.setItem("playerData", JSON.stringify(pd));
-          game.registry.set("playerData", pd);
-          game.scene.stop("LoginScene");
-          game.scene.start("BoardScene", {
-            demoMode: true,
-            name: j.user.name,
-            characterName: "Dark_Oracle",
-            skin: 1,
-            roomData: j.roomData,
-          });
-          return;
-        }
-      } catch (err) {
-        console.error("Demo start error:", err);
+    if (signedInPlayer) game.registry.set("playerData", signedInPlayer);
+    installPresentationDemo(game, isPresentation);
+    if (isDemoBoard && signedInPlayer && startScene !== "CreateCharacterScene") {
+      const result = await prepareBoardDemo(signedInPlayer, game.registry);
+      if (result.success) {
+        game.scene.stop("LoginScene");
+        game.scene.start("BoardScene", result.data);
+        return;
       }
+      if (result.needs_character) startScene = "CreateCharacterScene";
+      else window.alert(result.message || "Không thể mở trận thử.");
     }
     if (startScene !== "LoginScene") {
       game.scene.stop("LoginScene");
@@ -212,13 +222,14 @@ window.onload = async function () {
 
   // ── WINDOW RESIZE ───────────────────────────────────────────────
   window.addEventListener("resize", () => {
+    game.scale.getParentBounds();
     game.scale.refresh();
   });
 
   // ── PREVENT ACCIDENTAL NAVIGATION ───────────────────────────────
   // Ngăn pull-to-refresh trên mobile
   document.body.addEventListener("touchmove", (e) => {
-    if (e.touches.length > 1) return; // Allow pinch zoom
+    if (e.touches.length > 1 || e.target?.closest?.("#cp-demo-dialog")) return;
     e.preventDefault();
   }, { passive: false });
 

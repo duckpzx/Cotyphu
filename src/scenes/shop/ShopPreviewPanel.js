@@ -13,10 +13,12 @@ import { fetchMyVipStatus } from "../../utils/vipBadge.js";
 import { applyShopVipDiscount } from "../../shared/vipTiers.js";
 import { avatarImagePath, AVATAR_TOTAL } from "../../utils/avatarBadge.js";
 import { createCandyPillButton } from "../../utils/candyButton.js";
+import { createJellyBadge, getJellyBadgeBgTexture } from "../../utils/jellyBadge.js";
 import { drawCreamBoxPanel, applyFolderTabStyle, drawCandyStripedFrame } from "../../utils/creamPanel.js";
 import { createCardSelectionGlow, createOrbitingBorderGlow } from "../../utils/selectionGlow.js";
 import { createGlassCornerRibbon } from "../../utils/glassRibbon.js";
 import { getCharacterDisplayName, getCharacterSkinName } from "../../shared/characterCatalog.js";
+import { setCharacterWing } from "../../utils/wingAnimation.js";
 
 // src/scenes/ShopScene.js
 
@@ -108,7 +110,26 @@ export const ShopPreviewPanelMethods = {
         };
 
         if (item) {
-            if (item.type === "avatar") {
+            if (item.type === "wing") {
+                const activeCharId = Number(this.playerData?.user?.active_character_id);
+                const activeChar = (this.ownedCharacters || []).find(c => Number(c.character_id || c.id) === activeCharId)
+                    || (this.ownedCharacters || [])[0]
+                    || (this.allCharacters || []).find(c => Number(c.id) === activeCharId)
+                    || (this.allCharacters || [])[0];
+                const charName = activeChar?.name || activeChar?.character_name || "";
+                const skinNum = Number(activeChar?.active_skin_number || activeChar?.skin_number || 1);
+                const frame0 = `shop_${charName}_${skinNum}_idle_000`;
+                const animKey = `shop_${charName}_${skinNum}_idle`;
+                if (charName && this.textures.exists(frame0)) {
+                    const src = this.textures.get(frame0).getSourceImage();
+                    const charScale = Math.min((PREVIEW_W - 20) / src.width, (PREVIEW_H - 20) / src.height) * 0.92;
+                    const charCY = PREVIEW_Y + PREVIEW_H / 2 + 1;
+                    const charSprite = push(this.add.sprite(leftCX, charCY, frame0));
+                    charSprite.setScale(charScale).setDepth(7);
+                    if (this.anims.exists(animKey)) charSprite.play(animKey);
+                    setCharacterWing(this, charSprite, charName, skinNum, item.id);
+                }
+            } else if (item.type === "avatar") {
                 const avKey = `avatar_96_${item.id}`;
                 const avCY = PREVIEW_Y + PREVIEW_H / 2 - 2;
                 const avSize = 122;
@@ -167,6 +188,7 @@ export const ShopPreviewPanelMethods = {
                         const charSprite = push(this.add.sprite(leftCX, charCY, frame0));
                         charSprite.setScale(charScale).setDepth(7);
                         if (this.anims.exists(animKey)) charSprite.play(animKey);
+                        setCharacterWing(this, charSprite, charName, skinNum, this.activeWingId);
                     }
                 }
             } else {
@@ -182,6 +204,9 @@ export const ShopPreviewPanelMethods = {
                     const charSprite = push(this.add.sprite(leftCX, charCY, frame0));
                     charSprite.setScale(charScale).setDepth(7);
                     if (this.anims.exists(animKey)) charSprite.play(animKey);
+                    if (this._isItemOwned(item)) {
+                        setCharacterWing(this, charSprite, charName, skinNum, this.activeWingId);
+                    }
                 }
             }
         }
@@ -224,159 +249,128 @@ export const ShopPreviewPanelMethods = {
             resolution: 2,
         }).setOrigin(0.5, 0.5).setDepth(10));
 
-        // 2) Thẻ giá tiền / trạng thái đặt cân đối ở đáy khung preview (gradient đồng bộ ruy-băng khi Đang sử dụng / Đã sở hữu)
-        const pillH  = 28;
-        const pillR  = 8;
+        // 2) Thẻ giá tiền / trạng thái đặt cân đối ở đáy khung preview (nhãn 3D Jelly đồng bộ Túi Đồ)
+        const pillH  = 30;
+        const pillR  = 9.5;
         const pillCY = PREVIEW_Y + PREVIEW_H - 30;
-        const drawStagePill = (pw, variant = "price") => {
-            const rw = Math.round(pw);
-            const rh = pillH;
-            if (variant === "used" || variant === "owned") {
-                const pKey = `shop_stage_pill_v1_${variant}_${rw}x${rh}`;
-                if (!this.textures.exists(pKey)) {
-                    const dpr = 2;
-                    const cvs = document.createElement("canvas");
-                    cvs.width = rw * dpr;
-                    cvs.height = rh * dpr;
-                    const ctx = cvs.getContext("2d");
-                    ctx.scale(dpr, dpr);
-                    const trace = (x, y, w, h, r) => {
-                        const k = Math.min(r, w / 2, h / 2);
-                        ctx.beginPath();
-                        ctx.moveTo(x + k, y);
-                        ctx.lineTo(x + w - k, y);
-                        ctx.arcTo(x + w, y, x + w, y + k, k);
-                        ctx.arcTo(x + w, y + h, x + w - k, y + h, k);
-                        ctx.lineTo(x + k, y + h);
-                        ctx.arcTo(x, y + h, x, y + h - k, k);
-                        ctx.arcTo(x, y, x + k, y, k);
-                        ctx.closePath();
-                    };
-                    trace(0.75, 0.75, rw - 1.5, rh - 1.5, pillR);
-                    const g = ctx.createLinearGradient(0, rh, rw, 0);
-                    if (variant === "used") {
-                        g.addColorStop(0, "rgba(56, 189, 248, 0.88)");
-                        g.addColorStop(0.5, "rgba(2, 132, 199, 0.84)");
-                        g.addColorStop(1, "rgba(29, 78, 216, 0.88)");
-                    } else {
-                        g.addColorStop(0, "rgba(74, 222, 128, 0.88)");
-                        g.addColorStop(0.5, "rgba(22, 163, 74, 0.84)");
-                        g.addColorStop(1, "rgba(15, 118, 110, 0.88)");
-                    }
-                    ctx.fillStyle = g;
-                    ctx.fill();
-
-                    // Ánh phản chiếu nửa trên đồng bộ ruy-băng kính mờ
-                    ctx.save();
-                    trace(1.5, 1.5, rw - 3, rh - 3, pillR - 1);
-                    ctx.clip();
-                    ctx.fillStyle = "rgba(255, 255, 255, 0.24)";
-                    ctx.fillRect(0, 0, rw, rh * 0.46);
-                    ctx.restore();
-
-                    trace(0.75, 0.75, rw - 1.5, rh - 1.5, pillR);
-                    ctx.lineWidth = 1.4;
-                    ctx.strokeStyle = variant === "used" ? "rgba(224, 242, 254, 0.92)" : "rgba(220, 252, 231, 0.92)";
-                    ctx.stroke();
-                    this.textures.addCanvas(pKey, cvs);
-                }
-                push(this.add.image(Math.round(leftCX), Math.round(pillCY), pKey)
-                    .setDisplaySize(rw, rh).setDepth(10));
-                return;
-            }
-            const px = Math.round(leftCX - rw / 2);
-            const py = Math.round(pillCY - rh / 2);
-            const pg = push(this.add.graphics().setDepth(10));
-            pg.fillStyle(0x0e2648, 0.62);
-            pg.fillRoundedRect(px, py, rw, rh, pillR);
-            pg.lineStyle(1, 0xffffff, 0.26);
-            pg.lineBetween(px + pillR, py + 1.5, px + rw - pillR, py + 1.5);
-            pg.lineStyle(1.5, 0xbee8ff, 0.65);
-            pg.strokeRoundedRect(px, py, rw, rh, pillR);
-        };
 
         const vipDisc = applyShopVipDiscount(price, this.myVipTier);
         const effectivePrice = vipDisc.final_price;
 
         if (!isOwned && price > 0) {
             const iconSize = 23;
+            const drawPriceBg = (pw) => {
+                const bg = getJellyBadgeBgTexture(this, {
+                    width: pw,
+                    height: pillH,
+                    palette: "amber",
+                    radius: pillR,
+                });
+                push(this.add.image(Math.round(leftCX), Math.round(pillCY), bg.key)
+                    .setDisplaySize(bg.w, bg.h).setDepth(10));
+            };
             if (vipDisc.discount_pct > 0) {
                 const origTxt = push(this.add.text(0, pillCY, this._formatMoney(price), {
-                    fontFamily: "Signika", fontSize: "11.5px", color: "#cbd5e1", fontStyle: "bold", resolution: 2,
+                    fontFamily: "Signika", fontSize: "11.5px", color: "#fff0d1", fontStyle: "bold",
+                    stroke: "#3d1a00", strokeThickness: 2.2, resolution: 2,
                 }).setOrigin(0, 0.5).setDepth(11));
                 const discTxt = push(this.add.text(0, pillCY, `${this._formatMoney(effectivePrice)} (-${vipDisc.discount_pct}%)`, {
-                    fontFamily: "Signika", fontSize: "13.5px", color: "#86efac", fontStyle: "bold",
-                    stroke: "#092b16", strokeThickness: 2.8, resolution: 2,
+                    fontFamily: "Signika", fontSize: "13.5px", color: "#d9ff9e", fontStyle: "bold",
+                    stroke: "#261200", strokeThickness: 3, resolution: 2,
                 }).setOrigin(0, 0.5).setDepth(11));
                 const innerContentW = iconSize + 6 + origTxt.width + 6 + discTxt.width;
-                const pillW = Math.min(PREVIEW_W - 18, Math.max(150, innerContentW + 24));
-                drawStagePill(pillW);
+                const pillW = Math.min(PREVIEW_W - 18, Math.max(154, innerContentW + 26));
+                drawPriceBg(pillW);
                 const startX = leftCX - innerContentW / 2;
                 push(this.add.image(startX + iconSize / 2, pillCY, "coin")
                     .setDisplaySize(iconSize, iconSize).setDepth(11));
                 const origX = startX + iconSize + 6;
                 origTxt.setX(origX);
                 const strikeG = push(this.add.graphics().setDepth(12));
-                strikeG.lineStyle(1.4, 0xf87171, 0.95);
+                strikeG.lineStyle(1.5, 0xff6b6b, 0.95);
                 strikeG.lineBetween(origX - 1, pillCY, origX + origTxt.width + 1, pillCY);
                 discTxt.setX(origX + origTxt.width + 6);
             } else {
                 const priceStr = this._formatMoney(price);
                 const priceTxt = push(this.add.text(0, pillCY, priceStr, {
-                    fontFamily: "Signika", fontSize: "15px", color: "#fff3b0", fontStyle: "bold",
-                    stroke: "#2b1600", strokeThickness: 3, resolution: 2,
+                    fontFamily: "Signika", fontSize: "15px", color: "#fffef5", fontStyle: "bold",
+                    stroke: "#3d1a00", strokeThickness: 3.2, resolution: 2,
                 }).setOrigin(0, 0.5).setDepth(11));
                 const innerContentW = iconSize + 7 + priceTxt.width;
-                const pillW = Math.min(PREVIEW_W - 36, Math.max(122, innerContentW + 28));
-                drawStagePill(pillW);
+                const pillW = Math.min(PREVIEW_W - 36, Math.max(126, innerContentW + 30));
+                drawPriceBg(pillW);
                 const startX = leftCX - innerContentW / 2;
                 push(this.add.image(startX + iconSize / 2, pillCY, "coin")
                     .setDisplaySize(iconSize, iconSize).setDepth(11));
                 priceTxt.setX(startX + iconSize + 7);
             }
         } else if (!isOwned && price === 0) {
-            const freeTxt = push(this.add.text(leftCX, pillCY, "Miễn phí", {
-                fontFamily: "Signika", fontSize: "13.5px", color: "#ffffff", fontStyle: "bold",
-                stroke: "#052e16", strokeThickness: 2.2, resolution: 2,
-            }).setOrigin(0.5).setDepth(11));
-            drawStagePill(Math.min(PREVIEW_W - 36, Math.max(106, freeTxt.width + 28)), "owned");
+            const freeBadge = createJellyBadge(this, {
+                text: "Miễn phí",
+                palette: "green",
+                height: pillH,
+                fontSize: 13.5,
+                radius: pillR,
+                padX: 16,
+                minWidth: 112,
+                maxWidth: PREVIEW_W - 36,
+                x: leftCX,
+                y: pillCY,
+                originX: 0.5,
+                originY: 0.5,
+                depth: 10,
+            });
+            push(freeBadge.img);
         } else {
-            const stTxt = push(this.add.text(leftCX, pillCY,
-                isActive ? "Đang sử dụng" : "Đã sở hữu", {
-                fontFamily: "Signika", fontSize: "13px", fontStyle: "bold",
-                color: "#ffffff",
-                stroke: isActive ? "#071d49" : "#052e16", strokeThickness: 2.2, resolution: 2,
-            }).setOrigin(0.5).setDepth(11));
-            drawStagePill(Math.min(PREVIEW_W - 36, Math.max(122, stTxt.width + 28)), isActive ? "used" : "owned");
+            const stateBadge = createJellyBadge(this, {
+                text: isActive ? "Đang sử dụng" : "Đã sở hữu",
+                palette: isActive ? "blue" : "green",
+                height: pillH,
+                fontSize: 13.5,
+                radius: pillR,
+                padX: 16,
+                minWidth: 124,
+                maxWidth: PREVIEW_W - 36,
+                x: leftCX,
+                y: pillCY,
+                originX: 0.5,
+                originY: 0.5,
+                depth: 10,
+            });
+            push(stateBadge.img);
         }
 
-        // 3) Khung kỹ năng / mô tả phẳng Mẫu 4 + Nút Candy Pill — không shadow, sạch sắc nét
-        const skillOpts = { flat: true, fontSize: 12, padX: 4, lineSpacing: 2.2 };
+        // 3) Khung kỹ năng / mô tả phẳng Mẫu 4 + Nút Candy Pill căn bố cục cân đối 3 khoảng thoáng
+        const previewSkinNum = Number(item?.skinNum ?? item?.skin_number ?? 1);
+        const skillOpts = { flat: true, fontSize: 11.8, padX: 4, lineSpacing: 1.8, skinNum: previewSkinNum };
         const skillH = skill ? measureCharSkillBox(this, innerW, skill, skillOpts) : 0;
         const descH  = skill ? 0 : 38;
         const btnW   = 198;
         const btnH   = 38;
-        const gap    = 14;
-        const totalBlockH = (skill ? skillH : descH) + gap + btnH;
 
-        let cy = Math.max(infoY + padY, Math.round(infoY + (trayH - totalBlockH) / 2));
+        // Đặt nút Mua Ngay / Sử Dụng cân đối phía trên viền đáy panel
+        const btnBY = Math.round(infoBot - btnH / 2 - 4);
+        const contentTop = infoY - 2;
+        const contentBot = btnBY - btnH / 2 - 10;
+        const contentH   = Math.max(40, contentBot - contentTop);
+        const blockH     = skill ? skillH : descH;
+        const cy         = Math.max(contentTop, Math.round(contentTop + (contentH - blockH) / 2));
 
         if (skill) {
-            const boxH = renderCharSkillBox(this, push, leftCX, cy, innerW, skill, skillOpts);
-            cy += boxH + gap;
+            renderCharSkillBox(this, push, leftCX, cy, innerW, skill, skillOpts);
         } else {
             const descLabel = item.type === "avatar"
                 ? "Ảnh đại diện hiển thị trên hồ sơ & bảng xếp hạng."
-                : "Phông nền sân khấu nhân vật trong phòng chờ & tủ đồ.";
+                : item.type === "wing"
+                    ? `Hạng ${item.tier} • Trang bị ngoại hình`
+                    : "Phông nền sân khấu nhân vật trong phòng chờ & tủ đồ.";
             push(this.add.text(leftCX, cy + 4, descLabel, {
                 fontFamily: "Signika", fontSize: "13px", color: "#5a3708", fontStyle: "bold",
                 align: "center", lineSpacing: 3, wordWrap: { width: innerW - 12 }, resolution: 2,
             }).setOrigin(0.5, 0).setDepth(5));
-            cy += descH + gap;
         }
 
-        // 4) Nút Candy Pill căn đều dưới khung kỹ năng
-        const btnBY = Math.min(infoBot - padY - btnH / 2, Math.round(cy + btnH / 2));
+        // 4) Nút Candy Pill đặt cân đối dưới cùng, tách thoáng khỏi thẻ kỹ năng
         this._buildShopPillBtn(push, leftCX, btnBY, btnW, btnH, item, isOwned, isActive, effectivePrice);
     },
 
@@ -420,10 +414,11 @@ export const ShopPreviewPanelMethods = {
 
         const { rightCX, RIGHT_W, PANEL_Y } = this._layout;
 
-        const tabs = ["NHÂN VẬT", "TRANG PHỤC", "PHÔNG NỀN", "AVATAR"];
-        const ids  = ["character", "skin", "background", "avatar"];
+        const tabs = ["NHÂN VẬT", "TRANG PHỤC", "PHÔNG NỀN", "AVATAR", "ĐÔI CÁNH"];
+        const ids  = ["character", "skin", "background", "avatar", "wing"];
         const gap  = 6;
-        const tabW = 148;
+        const sidePadding = 16;
+        const tabW = Math.min(148, Math.floor((RIGHT_W - sidePadding * 2 - (tabs.length - 1) * gap) / tabs.length));
         const tabH = 48;
         const totalW = tabs.length * tabW + (tabs.length - 1) * gap;
         const startX = rightCX - totalW / 2;
@@ -465,7 +460,7 @@ export const ShopPreviewPanelMethods = {
     },
 
     _drawAllTabs(startX, panelTopY, tabW, tabH, gap) {
-        const ids = ["character", "skin", "background", "avatar"];
+        const ids = ["character", "skin", "background", "avatar", "wing"];
         this._tabGraphics.forEach((img, i) => {
             const tx     = startX + i * (tabW + gap);
             const active = this.activeTab === ids[i];
@@ -507,6 +502,12 @@ export const ShopPreviewPanelMethods = {
                 id: a.id, type: "avatar", name: a.name, label: a.name,
                 description: `Hạng ${a.tier}`,
                 price: Number(a.price_ecoin) || 0, imgKey: `avatar_96_${a.id}`,
+            };
+        } else if (this.activeTab === "wing" && this.allWings?.length > 0) {
+            const wing = this.allWings[0];
+            this.selectedItem = {
+                id: wing.id, type: "wing", name: wing.name, label: wing.name,
+                tier: wing.tier, price: Number(wing.price_ecoin) || 0,
             };
         } else {
             this.selectedItem = null;

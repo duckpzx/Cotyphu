@@ -1,6 +1,10 @@
 // =============================================================================
 // src/admin/modules/assetStudio.module.js — Asset & Sprite Studio (NPCs, Skins, Tarots, BGs, Orbs, Maps, Lobby, Scenes)
 // =============================================================================
+import { tarotImagePath } from "../../utils/tarotLevel.js";
+import { BOARD_LIMITS, BOARD_ROLES, CHEST_EFFECTS, boardCellRole, validateBoardPath, validateChestWeights } from "../../shared/boardLayout.js";
+import { createMapDraft, isMapCellCount, isMapCellPlaced, resizeMapDraft } from "./mapLayoutDraft.js";
+
 export function createAssetStudioModule(ctx) {
   const { $, esc, fmtMoney, fmtDate, showToast, api, openModal, closeModal, setTabHtml } = ctx;
   const loadTab = (...a) => ctx.loadTab(...a);
@@ -11,14 +15,17 @@ export function createAssetStudioModule(ctx) {
 // ═══════════════════════════════════════════════════════════════
 //  10. ASSET & SPRITE STUDIO (NPC / SKINS / TAROTS / BACKGROUNDS)
 // ═══════════════════════════════════════════════════════════════
+
 let spritePreviewTimer = null;
 // npcs | skins | tarots | backgrounds | orbs | maps
 let cacheSkins = [];
 let cacheBackgrounds = [];
 let cacheOrbs = [];
 const MAP_BACKUP_KEY = "cotyphu_map_coords_backup";
+const MAP_MANUAL_BACKUP_KEY = "cotyphu_map_coords_manual_backup";
 let mapEditorState = {
   editingId: null,
+  sourceMapId: null,
   name: "",
   imageUrl: "/assets/scenes/bg_board_default.jpg",
   pickedImageDataUrl: null,
@@ -28,18 +35,24 @@ let mapEditorState = {
   autoAdvance: false,
   maps: [],
   activeMapId: "default",
+  chestWeights: validateChestWeights(),
   undoStack: [],
   redoStack: [],
 };
 
 function clonePath(arr) {
-  return (arr || []).map(c => ({ ...c }));
+  return (arr || []).map((c, index) => ({ ...c, index, role: boardCellRole({ ...c, index }, arr.length) }));
+}
+
+function mapCellOptions() {
+  return mapEditorState.boardPath.map(c => `<option value="${c.index}">Ô #${c.index}${c.role !== "land" ? ` · ${BOARD_ROLES[c.role]}` : ""}${isMapCellPlaced(c) ? "" : " · Chưa đặt"}</option>`).join("");
 }
 
 function pushMapUndoSnapshot(reason = "") {
   if (!mapEditorState.boardPath?.length) return;
   mapEditorState.undoStack.push({
     boardPath: clonePath(mapEditorState.boardPath),
+    chestWeights: { ...mapEditorState.chestWeights },
     selectedCell: mapEditorState.selectedCell,
     reason,
   });
@@ -48,13 +61,15 @@ function pushMapUndoSnapshot(reason = "") {
   updateMapHistoryButtons();
 }
 
-function autoBackupMapCoords() {
+function autoBackupMapCoords(key = MAP_BACKUP_KEY) {
   try {
     if (!mapEditorState.boardPath?.length) return;
-    localStorage.setItem(MAP_BACKUP_KEY, JSON.stringify({
+    localStorage.setItem(key, JSON.stringify({
       saved_at: new Date().toISOString(),
       name: $("mapNameInput")?.value?.trim() || mapEditorState.name || "Auto-backup",
       board_path: clonePath(mapEditorState.boardPath),
+      selected_cell: mapEditorState.selectedCell,
+      chest_weights: mapEditorState.chestWeights,
     }));
   } catch (_) {}
 }
@@ -62,11 +77,11 @@ function autoBackupMapCoords() {
 function updateMapHistoryButtons() {
   if ($("mapUndoBtn")) {
     $("mapUndoBtn").disabled = mapEditorState.undoStack.length === 0;
-    $("mapUndoBtn").textContent = `↶ Undo (${mapEditorState.undoStack.length})`;
+    $("mapUndoBtn").textContent = `↶ Hoàn tác (${mapEditorState.undoStack.length})`;
   }
   if ($("mapRedoBtn")) {
     $("mapRedoBtn").disabled = mapEditorState.redoStack.length === 0;
-    $("mapRedoBtn").textContent = `↷ Redo (${mapEditorState.redoStack.length})`;
+    $("mapRedoBtn").textContent = `↷ Làm lại (${mapEditorState.redoStack.length})`;
   }
 }
 
@@ -74,10 +89,12 @@ function performMapUndo() {
   if (!mapEditorState.undoStack.length) return showToast("Không có bước nào để hoàn tác", "error");
   mapEditorState.redoStack.push({
     boardPath: clonePath(mapEditorState.boardPath),
+    chestWeights: { ...mapEditorState.chestWeights },
     selectedCell: mapEditorState.selectedCell,
   });
   const snap = mapEditorState.undoStack.pop();
   mapEditorState.boardPath = snap.boardPath;
+  mapEditorState.chestWeights = snap.chestWeights || mapEditorState.chestWeights;
   mapEditorState.selectedCell = snap.selectedCell;
   syncSelectedCellInputs();
   drawMapPinsAndPath();
@@ -90,10 +107,12 @@ function performMapRedo() {
   if (!mapEditorState.redoStack.length) return;
   mapEditorState.undoStack.push({
     boardPath: clonePath(mapEditorState.boardPath),
+    chestWeights: { ...mapEditorState.chestWeights },
     selectedCell: mapEditorState.selectedCell,
   });
   const snap = mapEditorState.redoStack.pop();
   mapEditorState.boardPath = snap.boardPath;
+  mapEditorState.chestWeights = snap.chestWeights || mapEditorState.chestWeights;
   mapEditorState.selectedCell = snap.selectedCell;
   syncSelectedCellInputs();
   drawMapPinsAndPath();
@@ -680,20 +699,21 @@ async function renderStudioSkins() {
 // ── SUB-TAB 3: ẢNH THẺ BÀI TAROT ────────────────────────────────
 async function renderStudioTarots() {
   const res = await api("/tarots");
+  ctx.state.tarotStudioReady = res.studio_version === 1;
+  ctx.state.tarotVfxReady = res.ability_vfx_version === 1;
   ctx.state.cacheTarots = res.tarots || [];
-  const v = Date.now();
-
   setTabHtml(`
     ${studioSubTabsHtml()}
     <div class="panel">
       <div class="panel-head">
         <h3>[ KHO ẢNH THẺ BÀI TAROT (${ctx.state.cacheTarots.length}) ]</h3>
-        <span class="muted">Ghi trực tiếp vào <code>assets/gameplay/tarot/lv1</code> &amp; <code>lv2</code></span>
+        <span class="muted">Ảnh mới được lưu trong bản nháp Tarot</span>
       </div>
       <div class="asset-card-grid">
         ${ctx.state.cacheTarots.map(t => {
-          const lv1Url = `/assets/gameplay/tarot/lv1/card_${t.id}.png?v=${v}`;
-          const lv2Url = `/assets/gameplay/tarot/lv2/card_${t.id}.png?v=${v}`;
+          const card = t.draft || t;
+          const lv1Url = "/" + tarotImagePath(t.id, 1, true, card);
+          const lv2Url = "/" + tarotImagePath(t.id, 2, true, card);
           return `
             <div class="asset-item-card">
               <div style="display:grid;grid-template-columns:1fr 1fr;gap:6px">
@@ -707,8 +727,8 @@ async function renderStudioTarots() {
                 </div>
               </div>
               <div><strong>#${t.id} ${esc(t.name)}</strong></div>
-              <div class="muted">CD: ${Number(t.cooldown_seconds || 0)} lượt • <code>${esc(t.effect_type || "")}</code></div>
-              <button class="btn btn-primary btn-sm" data-act="upload-tarot-img" data-id="${t.id}">THAY ẢNH &amp; SỬA</button>
+              <div class="muted">CD: ${Number(card.cooldown_lv1)} / ${Number(card.cooldown_lv2)} lượt • <code>${esc(t.effect_type || "")}</code></div>
+              <button class="btn btn-primary btn-sm" data-act="edit-tarot" data-id="${t.id}">THAY ẢNH &amp; SỬA</button>
             </div>
           `;
         }).join("")}
@@ -717,76 +737,7 @@ async function renderStudioTarots() {
   `);
 }
 
-function openTarotImageModal(tarotId) {
-  const t = ctx.state.cacheTarots.find(x => Number(x.id) === Number(tarotId));
-  if (!t) return;
-  const v = Date.now();
-  const lv1Url = `/assets/gameplay/tarot/lv1/card_${t.id}.png?v=${v}`;
-  const lv2Url = `/assets/gameplay/tarot/lv2/card_${t.id}.png?v=${v}`;
-  let pickedDataUrl = null;
 
-  openModal(`THAY ẢNH THẺ TAROT #${t.id}`, `
-    <form id="tarotImgForm">
-      <div style="text-align:center;margin-bottom:12px">
-        <img id="tarotModalPreview" class="tarot-thumb" style="max-width:170px;height:200px;margin:0 auto" src="${lv1Url}" />
-      </div>
-      <div class="form-grid-2">
-        <div class="field">
-          <label>CHỌN CẤP THẺ CẦN THAY ẢNH</label>
-          <select id="tarotLevelSelect" name="level">
-            <option value="1" selected>Cấp 1 (Tarot_1 — Xanh)</option>
-            <option value="2">Cấp 2 (Tarot_2 — Vàng)</option>
-          </select>
-        </div>
-        <div class="field">
-          <label>CHỌN ẢNH MỚI (PNG/WEBP/JPG)</label>
-          <input id="tarotFileInput" type="file" accept="image/png,image/webp,image/jpeg" />
-        </div>
-      </div>
-      <div class="form-grid-2">
-        <div class="field"><label>Tên thẻ</label><input name="name" value="${esc(t.name)}" required /></div>
-        <div class="field"><label>Hồi chiêu (lượt)</label><input name="cooldown_seconds" type="number" min="0" value="${Number(t.cooldown_seconds || 0)}" /></div>
-      </div>
-      <div class="field"><label>Mô tả</label><textarea name="description">${esc(t.description || "")}</textarea></div>
-      <div class="modal-footer">
-        <button type="button" class="btn btn-ghost" onclick="document.getElementById('modalCloseBtn').click()">Hủy</button>
-        <button type="submit" class="btn btn-primary">Lưu ảnh &amp; thông tin</button>
-      </div>
-    </form>
-  `);
-
-  $("tarotLevelSelect").onchange = (e) => {
-    if (!pickedDataUrl) {
-      $("tarotModalPreview").src = Number(e.target.value) === 2 ? lv2Url : lv1Url;
-    }
-  };
-
-  $("tarotFileInput").onchange = async (e) => {
-    const f = e.target.files?.[0];
-    if (!f) return;
-    pickedDataUrl = (await readFilesAsDataUrls([f]))[0];
-    $("tarotModalPreview").src = pickedDataUrl;
-  };
-
-  $("tarotImgForm").onsubmit = async (e) => {
-    e.preventDefault();
-    const fd = new FormData(e.target);
-    const res = await api(`/assets/tarots/${t.id}/upload`, {
-      method: "POST",
-      body: JSON.stringify({
-        level: Number(fd.get("level") || 1),
-        name: fd.get("name"),
-        cooldown_seconds: Number(fd.get("cooldown_seconds") || 0),
-        description: fd.get("description"),
-        image_data_url: pickedDataUrl,
-      }),
-    });
-    if (!res.success) return showToast(res.message, "error");
-    showToast(res.message);
-    closeModal();
-    renderStudioTarots();
-  };
-}
 
 // ── SUB-TAB 4: PHÔNG NỀN (BACKGROUNDS) ──────────────────────────
 async function renderStudioBackgrounds() {
@@ -969,80 +920,161 @@ function openOrbUploadModal(orbKey) {
   };
 }
 
-// ── SUB-TAB 6: BẢN ĐỒ GAME THEO MÙA (VISUAL MAP EDITOR 37 Ô) ────
-function drawMapPinsAndPath() {
-  const stage = $("mapEditorStage");
-  const svg = $("mapEditorSvg");
-  if (!stage || !svg) return;
+// ── SUB-TAB 6: BẢN ĐỒ GAME THEO MÙA ────
+function drawMapRoute(movingCell, point) {
+  const path = point ? mapEditorState.boardPath.map(cell => cell === movingCell ? point : cell)
+    : mapEditorState.boardPath;
+  const allPlaced = path.every(isMapCellPlaced);
+  const segments = path.flatMap((from, i) => {
+    const to = path[i + 1] ?? (allPlaced ? path[0] : null);
+    if (!to || !isMapCellPlaced(from) || !isMapCellPlaced(to)) return [];
+    const x = from.x * 100, y = from.y * 100;
+    const endX = to.x * 100, endY = to.y * 100;
+    return `M${x},${y} L${(x + endX) / 2},${(y + endY) / 2} L${endX},${endY}`;
+  }).join(" ");
+  $("mapRouteShadow").setAttribute("d", segments);
+  $("mapRoute").setAttribute("d", segments);
+}
 
-  // Xóa các pin cũ
-  stage.querySelectorAll(".map-pin").forEach(el => el.remove());
+function mapPoint(event, stage) {
+  const rect = stage.getBoundingClientRect();
+  const coordinate = value => Number(Math.max(.02, Math.min(.98, value)).toFixed(4));
+  return {
+    x: coordinate((event.clientX - rect.left - stage.clientLeft) / stage.clientWidth),
+    y: coordinate((event.clientY - rect.top - stage.clientTop) / stage.clientHeight),
+  };
+}
 
-  const pathArr = mapEditorState.boardPath || [];
-  if (!pathArr.length) return;
+function mapPointTaken(point, cell) {
+  return mapEditorState.boardPath.some(other => other !== cell && other.x === point.x && other.y === point.y);
+}
 
-  // Vẽ đường nối 0 -> 1 -> ... -> 36 -> 0
-  const points = [...pathArr, pathArr[0]].map(c => `${(c.x * 100).toFixed(2)},${(c.y * 100).toFixed(2)}`).join(" ");
-  svg.innerHTML = `<polyline points="${points}" fill="none" stroke="rgba(0, 216, 255, 0.55)" stroke-width="0.35" stroke-dasharray="0.9 0.6" />`;
-
-  pathArr.forEach(c => {
-    const pin = document.createElement("div");
-    let cls = "map-pin";
-    if (c.index === 0) cls += " pin-start";
-    else if (c.index === 9) cls += " pin-chest";
-    else if (c.index === 18) cls += " pin-teacher";
-    else if (c.index === 28) cls += " pin-monster";
-    if (c.index === mapEditorState.selectedCell) cls += " pin-selected";
-    pin.className = cls;
-    pin.style.left = `${(c.x * 100).toFixed(3)}%`;
-    pin.style.top = `${(c.y * 100).toFixed(3)}%`;
-    pin.textContent = c.index;
-    pin.title = `Ô #${c.index} (${c.x}, ${c.y})`;
-    pin.dataset.cellIndex = c.index;
-
-    pin.onmousedown = (ev) => {
-      ev.stopPropagation();
-      mapEditorState.selectedCell = c.index;
-      syncSelectedCellInputs();
-      drawMapPinsAndPath();
-
-      const beforeDrag = clonePath(mapEditorState.boardPath);
-      let didDrag = false;
-      const rect = stage.getBoundingClientRect();
-      const onMove = (me) => {
-        didDrag = true;
-        const nx = Math.min(0.98, Math.max(0.02, (me.clientX - rect.left) / rect.width));
-        const ny = Math.min(0.98, Math.max(0.02, (me.clientY - rect.top) / rect.height));
-        c.x = Number(nx.toFixed(4));
-        c.y = Number(ny.toFixed(4));
-        syncSelectedCellInputs();
-        drawMapPinsAndPath();
-      };
-      const onUp = () => {
-        window.removeEventListener("mousemove", onMove);
-        window.removeEventListener("mouseup", onUp);
-        if (didDrag) {
-          mapEditorState.undoStack.push({ boardPath: beforeDrag, selectedCell: c.index, reason: `drag #${c.index}` });
-          if (mapEditorState.undoStack.length > 60) mapEditorState.undoStack.shift();
-          mapEditorState.redoStack = [];
-          autoBackupMapCoords();
-          updateMapHistoryButtons();
-        }
-      };
-      window.addEventListener("mousemove", onMove);
-      window.addEventListener("mouseup", onUp);
-    };
-
-    stage.appendChild(pin);
+function selectMapCell(index) {
+  mapEditorState.selectedCell = index;
+  syncSelectedCellInputs();
+  $("mapEditorStage").querySelectorAll(".map-pin").forEach(pin => {
+    pin.classList.toggle("pin-selected", Number(pin.dataset.cellIndex) === index);
   });
 }
 
+function positionMapPin(pin, cell) {
+  pin.style.left = `${cell.x * 100}%`;
+  pin.style.top = `${cell.y * 100}%`;
+}
+
+function drawMapPinsAndPath() {
+  const stage = $("mapEditorStage");
+  if (!stage) return;
+  drawMapRoute();
+  stage.querySelectorAll(".map-pin").forEach(el => el.remove());
+  const pins = document.createDocumentFragment();
+  for (const cell of mapEditorState.boardPath) {
+    if (!isMapCellPlaced(cell)) continue;
+    const pin = document.createElement("button");
+    pin.type = "button";
+    pin.className = `map-pin pin-${cell.role}`;
+    pin.classList.toggle("pin-selected", cell.index === mapEditorState.selectedCell);
+    pin.textContent = cell.index;
+    pin.title = `#${cell.index} · ${BOARD_ROLES[cell.role]}`;
+    pin.dataset.cellIndex = cell.index;
+    positionMapPin(pin, cell);
+    pin.onclick = event => {
+      event.stopPropagation();
+      selectMapCell(cell.index);
+    };
+    pin.onpointerdown = event => {
+      if (!event.isPrimary || event.button !== 0) return;
+      selectMapCell(cell.index);
+      pin.setPointerCapture(event.pointerId);
+      const { clientX, clientY, pointerId } = event;
+      let point;
+      pin.onpointermove = move => {
+        if (move.pointerId !== pointerId || !pin.hasPointerCapture(pointerId)) return;
+        if (!point && Math.hypot(move.clientX - clientX, move.clientY - clientY) < 4) return;
+        point = mapPoint(move, stage);
+        positionMapPin(pin, point);
+        drawMapRoute(cell, point);
+      };
+      const reset = () => {
+        pin.onpointermove = pin.onpointerup = pin.onpointercancel = pin.onlostpointercapture = null;
+        positionMapPin(pin, cell);
+        drawMapRoute();
+      };
+      pin.onpointercancel = pin.onlostpointercapture = reset;
+      pin.onpointerup = up => {
+        if (up.pointerId !== pointerId) return;
+        if (point && mapPointTaken(point, cell)) showToast("Vị trí này đã có ô khác.", "error");
+        else if (point && (cell.x !== point.x || cell.y !== point.y)) {
+          pushMapUndoSnapshot(`drag #${cell.index}`);
+          Object.assign(cell, point);
+          syncSelectedCellInputs();
+          autoBackupMapCoords();
+        }
+        reset();
+      };
+    };
+    pins.append(pin);
+  }
+  stage.append(pins);
+}
+
 function syncSelectedCellInputs() {
+  mapEditorState.selectedCell = Math.min(mapEditorState.selectedCell, mapEditorState.boardPath.length - 1);
   const c = mapEditorState.boardPath?.[mapEditorState.selectedCell];
   if (!c) return;
-  if ($("mapCellSelect")) $("mapCellSelect").value = String(c.index);
-  if ($("mapCellXInput")) $("mapCellXInput").value = c.x;
-  if ($("mapCellYInput")) $("mapCellYInput").value = c.y;
+  if ($("mapCellSelect")) {
+    const options = mapCellOptions();
+    if ($("mapCellSelect").dataset.list !== options) {
+      $("mapCellSelect").innerHTML = options;
+      $("mapCellSelect").dataset.list = options;
+    }
+    $("mapCellSelect").value = String(c.index);
+  }
+  const path = mapEditorState.boardPath;
+  const missing = path.filter(cell => !isMapCellPlaced(cell)).length;
+  const totalInput = $("mapTotalCells");
+  if (totalInput && Number(totalInput.dataset.count) !== path.length) {
+    totalInput.dataset.count = totalInput.value = path.length;
+  }
+  if ($("mapPlacedProgress")) {
+    $("mapPlacedProgress").max = path.length;
+    $("mapPlacedProgress").value = path.length - missing;
+    $("mapPlacedCount").textContent = `${path.length - missing}/${path.length} ô đã đặt`;
+    $("mapPlacementPrompt").textContent = isMapCellPlaced(c)
+      ? `Ô #${c.index} · ${BOARD_ROLES[c.role]} · Kéo ghim hoặc bấm vào vị trí mới.`
+      : `Bấm vào tâm ô #${c.index} · ${BOARD_ROLES[c.role]}`;
+    $("mapEditorStage").classList.toggle("is-placing", missing > 0);
+    for (const id of ["mapSaveOnlyBtn", "mapSaveActivateBtn", "mapUpdateExistingBtn"]) {
+      if ($(id)) $(id).disabled = missing > 0;
+    }
+    $("mapRoleSummary").querySelectorAll("button").forEach(button => {
+      const cell = path.find(item => item.role === button.dataset.role);
+      button.textContent = `#${cell.index} ${BOARD_ROLES[cell.role]}`;
+      button.dataset.placed = isMapCellPlaced(cell);
+      button.setAttribute("aria-pressed", String(cell.index === c.index));
+    });
+  }
+  if ($("mapCellXInput")) {
+    $("mapCellXInput").value = c.x ?? "";
+    $("mapCellXInput").disabled = !isMapCellPlaced(c);
+    $("mapCellYInput").disabled = !isMapCellPlaced(c);
+  }
+  if ($("mapCellYInput")) $("mapCellYInput").value = c.y ?? "";
+  if ($("mapCellCount")) $("mapCellCount").textContent = `${mapEditorState.boardPath.length} ô (0–${mapEditorState.boardPath.length - 1})`;
+  if ($("mapRoleSelect")) {
+    $("mapRoleSelect").value = c.role;
+    $("mapRoleSelect").disabled = c.index === 0;
+  }
+  if ($("mapRemoveCell")) $("mapRemoveCell").disabled = c.role !== "land" || mapEditorState.boardPath.length <= BOARD_LIMITS.min;
+  if ($("mapChestTitle")) {
+    $("mapChestTitle").textContent = `Rương cơ hội · Ô #${mapEditorState.boardPath.find(cell => cell.role === "chest")?.index ?? "?"}`;
+    const total = Object.values(mapEditorState.chestWeights).reduce((sum, value) => sum + value, 0);
+    $("mapChestTitle").closest("details").querySelectorAll("[data-chest-weight]").forEach(input => {
+      const value = mapEditorState.chestWeights[input.dataset.chestWeight];
+      input.value = value;
+      input.nextElementSibling.textContent = total ? `${(100 * value / total).toLocaleString("vi-VN", { maximumFractionDigits: 1 })}%` : "0%";
+    });
+  }
 }
 
 async function renderStudioMaps() {
@@ -1055,26 +1087,21 @@ async function renderStudioMaps() {
     const activeObj = mapEditorState.maps.find(m => m.id === mapEditorState.activeMapId) || mapEditorState.maps[0];
     if (activeObj) {
       mapEditorState.editingId = null; // Luôn mặc định ở chế độ thêm map mới, tránh ghi đè map cũ
-      mapEditorState.name = "";
+      mapEditorState.sourceMapId = activeObj.id;
+      mapEditorState.name = `Bản sao · ${activeObj.name}`;
       mapEditorState.imageUrl = activeObj.image_url + (activeObj.version ? `?v=${activeObj.version}` : "");
-      mapEditorState.boardPath = (activeObj.board_path || mapEditorState.defaultBoardPath).map(c => ({ ...c }));
+      mapEditorState.boardPath = clonePath(activeObj.board_path || mapEditorState.defaultBoardPath);
+      mapEditorState.chestWeights = validateChestWeights(activeObj.chest_weights);
     }
   }
-
-  const curCell = mapEditorState.boardPath[mapEditorState.selectedCell] || { index: 0, x: 0.24, y: 0.59 };
 
   setTabHtml(`
     ${studioSubTabsHtml()}
 
     <div class="panel">
       <div class="panel-head">
-        <h3>[ TRÌNH CHỈNH BẢN ĐỒ &amp; TỌA ĐỘ 37 Ô (VISUAL MAP EDITOR) ]</h3>
-        <span class="muted">
-          <span class="accent-green">● 0:START</span> •
-          <span class="amber-val">● 9:Rương</span> •
-          <span class="cyan-val">● 18:Thầy giáo</span> •
-          <span class="red-val">● 28:Quái vật</span>
-        </span>
+        <h3>[ TRÌNH CHỈNH BẢN ĐỒ ]</h3>
+        <span id="mapCellCount" class="badge badge-online"></span>
       </div>
 
       <div class="form-grid-2" style="margin-bottom:12px">
@@ -1083,41 +1110,91 @@ async function renderStudioMaps() {
           <input id="mapNameInput" value="${esc(mapEditorState.name)}" placeholder="Nhập tên bản đồ..." />
         </div>
         <div class="field" style="margin-bottom:0">
-          <label>UPLOAD ẢNH BẢN ĐỒ MỚI (TỈ LỆ 16:9 — PNG/JPG/WEBP)</label>
+          <label>ẢNH BẢN ĐỒ MỚI (16:9 · PNG/JPG/WEBP)</label>
           <input id="mapImageFileInput" type="file" accept="image/png,image/webp,image/jpeg" />
+          <small class="muted">Có thể lưu bằng ảnh đang xem nếu chỉ chỉnh đường đi hoặc Rương.</small>
         </div>
       </div>
 
-      <div class="toolbar" style="margin-bottom:10px;justify-content:space-between">
-        <div class="toolbar">
-          <label class="muted" style="display:flex;align-items:center;gap:6px;cursor:pointer">
-            <input id="mapAutoAdvanceChk" type="checkbox" style="width:auto" ${mapEditorState.autoAdvance ? "checked" : ""} />
-            <span style="color:var(--green);font-weight:700">CHẾ ĐỘ CLICK CHẤM NHANH (0 → 36)</span>
-          </label>
-          <select id="mapCellSelect" style="min-width:110px">
-            ${mapEditorState.boardPath.map(c => `<option value="${c.index}" ${c.index === mapEditorState.selectedCell ? "selected" : ""}>Ô #${c.index}${c.index === 0 ? " (START)" : c.index === 9 ? " (Rương)" : c.index === 18 ? " (Thầy)" : c.index === 28 ? " (Quái)" : ""}</option>`).join("")}
-          </select>
-          <span class="muted">X:</span>
-          <input id="mapCellXInput" type="number" step="0.001" min="0.02" max="0.98" value="${curCell.x}" style="width:86px;min-width:86px" />
-          <span class="muted">Y:</span>
-          <input id="mapCellYInput" type="number" step="0.001" min="0.02" max="0.98" value="${curCell.y}" style="width:86px;min-width:86px" />
+      <section class="map-workflow">
+        <div class="map-workflow-setup">
+          <h4>1 · Chọn số ô</h4>
+          <div class="map-control-row">
+            <label for="mapTotalCells">Tổng số ô</label>
+            <input id="mapTotalCells" type="number" min="${BOARD_LIMITS.min}" max="${BOARD_LIMITS.max}"
+              step="1" value="${mapEditorState.boardPath.length}" aria-describedby="mapCountHelp">
+            <button id="mapNewPath" class="btn btn-primary btn-sm" type="button">Tạo đường mới</button>
+            <button id="mapResizePath" class="btn btn-secondary btn-sm" type="button">Đổi số ô đường hiện tại</button>
+          </div>
+          <p id="mapCountHelp">Nhập ${BOARD_LIMITS.min}–${BOARD_LIMITS.max} ô, tính cả Xuất phát.
+            Khi tăng, ô mới nằm sau ô đang chọn. Khi giảm, ưu tiên bỏ ô chưa đặt, sau đó bỏ ô thường từ cuối đường.</p>
         </div>
-        <div class="toolbar">
-          <button id="mapUndoBtn" class="btn btn-secondary btn-sm" title="Hoàn tác (Ctrl+Z)">↶ Undo (${mapEditorState.undoStack.length})</button>
-          <button id="mapRedoBtn" class="btn btn-secondary btn-sm" title="Làm lại (Ctrl+Y)">↷ Redo (${mapEditorState.redoStack.length})</button>
-          <button id="mapSaveBackupBtn" class="btn btn-ghost btn-sm" title="Lưu mốc Backup vị trí 37 ô">Lưu Backup</button>
-          <button id="mapRestoreBackupBtn" class="btn btn-warning btn-sm" title="Khôi phục bản Backup vị trí 37 ô gần nhất">↺ Khôi phục Backup</button>
-          <button id="mapExportJsonBtn" class="btn btn-ghost btn-sm" title="Tải file JSON backup tọa độ">⬇ JSON</button>
-          <button id="mapImportJsonBtn" class="btn btn-ghost btn-sm" title="Nạp file JSON tọa độ đã backup">⬆ JSON</button>
-          <input id="mapImportJsonFile" type="file" accept=".json,application/json" class="hidden" />
-          <button id="mapResetCoordsBtn" class="btn btn-ghost btn-sm">↺ Tọa độ gốc</button>
+        <div class="map-workflow-status">
+          <h4>2 · Chấm ô theo chiều di chuyển</h4>
+          <div class="map-control-row">
+            <progress id="mapPlacedProgress" aria-label="Tiến độ đặt ô"></progress>
+            <strong id="mapPlacedCount"></strong>
+          </div>
+          <p>Bắt đầu từ ô #0. Đường sẽ tự nối và khép vòng khi đủ ô.</p>
         </div>
-      </div>
+      </section>
+
+      <section class="map-tools" aria-label="Chỉnh từng ô">
+        <div class="map-control-row">
+          <label for="mapCellSelect">Ô đang chọn</label>
+          <select id="mapCellSelect">${mapCellOptions()}</select>
+          <label for="mapRoleSelect">Loại ô</label>
+          <select id="mapRoleSelect">${Object.entries(BOARD_ROLES).map(([role, label]) =>
+            `<option value="${role}" ${role === "start" ? "disabled" : ""}>${label}</option>`).join("")}</select>
+          <label class="map-check"><input id="mapAutoAdvanceChk" type="checkbox" ${mapEditorState.autoAdvance ? "checked" : ""}> Tự chuyển sang ô tiếp theo</label>
+          <button id="mapRemoveCell" class="btn btn-ghost btn-sm" type="button">Bỏ ô đang chọn</button>
+        </div>
+        <div class="map-control-row" id="mapRoleSummary" aria-label="Chọn nhanh ô đặc biệt">
+          ${Object.keys(BOARD_ROLES).filter(role => role !== "land").map(role =>
+            `<button type="button" class="map-role" data-role="${role}">${BOARD_ROLES[role]}</button>`).join("")}
+        </div>
+        <div class="map-control-row map-placement-row">
+          <strong id="mapPlacementPrompt" role="status"></strong>
+          <button id="mapUndoBtn" class="btn btn-secondary btn-sm" type="button" title="Ctrl+Z">↶ Hoàn tác</button>
+          <button id="mapRedoBtn" class="btn btn-secondary btn-sm" type="button" title="Ctrl+Y">↷ Làm lại</button>
+        </div>
+      </section>
 
       <div id="mapEditorStage" class="map-stage-wrap">
-        <img id="mapStageImg" class="map-stage-img" src="${esc(mapEditorState.pickedImageDataUrl || mapEditorState.imageUrl)}" alt="Game Map" />
-        <svg id="mapEditorSvg" class="map-stage-svg" viewBox="0 0 100 100" preserveAspectRatio="none"></svg>
+        <img id="mapStageImg" class="map-stage-img" src="${esc(mapEditorState.pickedImageDataUrl || mapEditorState.imageUrl)}" alt="Ảnh bản đồ để đặt ô">
+        <svg class="map-stage-svg" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
+          <defs>
+            <marker id="mapRouteArrow" viewBox="0 0 8 8" markerWidth="3" markerHeight="3" refX="4" refY="4" orient="auto">
+              <path d="M1,1 L7,4 L1,7 Z" fill="#7cecff" stroke="#103246" stroke-width="1"/>
+            </marker>
+          </defs>
+          <path id="mapRouteShadow" fill="none" stroke="#082432" stroke-width="4" vector-effect="non-scaling-stroke" opacity=".77"/>
+          <path id="mapRoute" fill="none" stroke="#71e6ff" stroke-width="2" marker-mid="url(#mapRouteArrow)" vector-effect="non-scaling-stroke"/>
+        </svg>
       </div>
+      <details class="map-chest-editor map-advanced">
+        <summary>Tọa độ và sao lưu</summary>
+        <div class="map-control-row">
+          <label for="mapCellXInput">X</label>
+          <input id="mapCellXInput" type="number" step="0.0001" min="0.02" max="0.98">
+          <label for="mapCellYInput">Y</label>
+          <input id="mapCellYInput" type="number" step="0.0001" min="0.02" max="0.98">
+          <button id="mapSaveBackupBtn" class="btn btn-ghost btn-sm" type="button">Lưu sao lưu</button>
+          <button id="mapRestoreBackupBtn" class="btn btn-secondary btn-sm" type="button">Khôi phục sao lưu</button>
+          <button id="mapExportJsonBtn" class="btn btn-ghost btn-sm" type="button">Xuất JSON</button>
+          <button id="mapImportJsonBtn" class="btn btn-ghost btn-sm" type="button">Nhập JSON</button>
+          <input id="mapImportJsonFile" type="file" accept=".json,application/json" class="hidden">
+          <button id="mapResetCoordsBtn" class="btn btn-ghost btn-sm" type="button">Nạp đường đi mặc định</button>
+        </div>
+      </details>
+      <details class="map-chest-editor">
+        <summary id="mapChestTitle"></summary>
+        <p class="muted">Đặt 0 để tắt hiệu ứng. Tỷ lệ bằng trọng số chia cho tổng trọng số đang bật. Cấu hình được lưu theo bản đồ.</p>
+        <div class="map-chest-grid">${Object.entries(CHEST_EFFECTS).map(([key, label]) => `
+          <label>${label}<input type="number" min="0" max="100" step="1" data-chest-weight="${key}" aria-label="Trọng số: ${label}"><output></output></label>`).join("")}
+        </div>
+        <button id="mapResetChest" class="btn btn-ghost btn-sm" type="button">Khôi phục tỷ lệ đều</button>
+      </details>
 
       <div class="toolbar" style="margin-top:12px;justify-content:space-between">
         <div class="muted">&gt; ${mapEditorState.editingId ? `Đang chỉnh sửa map ID: <b class="cyan-val">${esc(mapEditorState.editingId)}</b>` : `Chế độ: <b class="accent-green">THÊM MAP MỚI</b> (giữ nguyên toàn bộ map cũ)`}</div>
@@ -1160,23 +1237,98 @@ async function renderStudioMaps() {
   drawMapPinsAndPath();
 
   // Click trực tiếp lên ảnh bản đồ để đặt tọa độ cho ô đang chọn
-  $("mapEditorStage").onclick = (ev) => {
-    if (ev.target.classList.contains("map-pin")) return;
-    pushMapUndoSnapshot(`click #${mapEditorState.selectedCell}`);
-    const rect = $("mapEditorStage").getBoundingClientRect();
-    const nx = Math.min(0.98, Math.max(0.02, (ev.clientX - rect.left) / rect.width));
-    const ny = Math.min(0.98, Math.max(0.02, (ev.clientY - rect.top) / rect.height));
-    const cell = mapEditorState.boardPath[mapEditorState.selectedCell];
-    if (!cell) return;
-    cell.x = Number(nx.toFixed(4));
-    cell.y = Number(ny.toFixed(4));
-
-    if (mapEditorState.autoAdvance) {
-      mapEditorState.selectedCell = (mapEditorState.selectedCell + 1) % mapEditorState.boardPath.length;
-    }
+  const afterLayoutEdit = () => {
     syncSelectedCellInputs();
     drawMapPinsAndPath();
     autoBackupMapCoords();
+  };
+  syncSelectedCellInputs();
+  const applyCellCount = asNew => {
+    const count = Number($("mapTotalCells").value);
+    if (!isMapCellCount(count)) {
+      $("mapTotalCells").reportValidity();
+      return showToast(`Nhập số nguyên từ ${BOARD_LIMITS.min} đến ${BOARD_LIMITS.max}.`, "error");
+    }
+    const { boardPath: path, selectedCell: selected } = mapEditorState;
+    if (!asNew && count === path.length) return;
+    pushMapUndoSnapshot(asNew ? "new_path" : "resize_path");
+    const next = asNew ? createMapDraft(count) : resizeMapDraft(path, count, selected);
+    mapEditorState.boardPath = clonePath(next);
+    const unplaced = next.findIndex(cell => !isMapCellPlaced(cell));
+    mapEditorState.selectedCell = unplaced === -1 ? Math.min(selected, count - 1) : unplaced;
+    if (unplaced >= 0) {
+      mapEditorState.autoAdvance = true;
+      $("mapAutoAdvanceChk").checked = true;
+    }
+    afterLayoutEdit();
+  };
+  $("mapNewPath").onclick = () => applyCellCount(true);
+  $("mapResizePath").onclick = () => applyCellCount(false);
+  $("mapRoleSummary").onclick = event => {
+    const role = event.target.closest("button")?.dataset.role;
+    const cell = mapEditorState.boardPath.find(item => item.role === role);
+    if (cell) selectMapCell(cell.index);
+  };
+  $("mapRemoveCell").onclick = () => {
+    const path = mapEditorState.boardPath;
+    if (path.length <= BOARD_LIMITS.min || path[mapEditorState.selectedCell]?.role !== "land") return;
+    pushMapUndoSnapshot("remove_cell");
+    path.splice(mapEditorState.selectedCell, 1);
+    mapEditorState.boardPath = clonePath(path);
+    afterLayoutEdit();
+  };
+  $("mapRoleSelect").onchange = event => {
+    const cell = mapEditorState.boardPath[mapEditorState.selectedCell];
+    const role = event.target.value;
+    if (!cell?.index || role === "start" || cell.role === role) return;
+    if (role === "land" && cell.role !== "land") {
+      syncSelectedCellInputs();
+      return showToast("Để dời ô đặc biệt, chọn ô đích rồi gán loại ô vào đó.", "error");
+    }
+    pushMapUndoSnapshot("change_role");
+    const other = role !== "land" && mapEditorState.boardPath.find(item => item.role === role);
+    if (other) { other.role = cell.role; other.type = other.role === "land" ? "land" : "skill"; }
+    cell.role = role;
+    cell.type = role === "land" ? "land" : "skill";
+    afterLayoutEdit();
+  };
+  $("mapChestTitle").closest("details").onchange = event => {
+    const key = event.target.dataset.chestWeight;
+    if (!key) return;
+    try {
+      const next = validateChestWeights({ ...mapEditorState.chestWeights, [key]: Number(event.target.value) });
+      pushMapUndoSnapshot("chest_weight");
+      mapEditorState.chestWeights = next;
+      afterLayoutEdit();
+    } catch (error) {
+      showToast(error.message, "error");
+      syncSelectedCellInputs();
+    }
+  };
+  $("mapResetChest").onclick = () => {
+    pushMapUndoSnapshot("reset_chest");
+    mapEditorState.chestWeights = validateChestWeights();
+    afterLayoutEdit();
+  };
+
+  $("mapEditorStage").onclick = event => {
+    if (event.target.closest(".map-pin")) return;
+    const path = mapEditorState.boardPath;
+    const cell = path[mapEditorState.selectedCell];
+    if (!cell) return;
+    const point = mapPoint(event, $("mapEditorStage"));
+    if (mapPointTaken(point, cell)) return showToast("Vị trí này đã có ô khác.", "error");
+
+    const wasLastUnplaced = !isMapCellPlaced(cell);
+    pushMapUndoSnapshot(`click #${cell.index}`);
+    Object.assign(cell, point);
+    if (mapEditorState.autoAdvance) {
+      const ordered = [...path.slice(cell.index + 1), ...path.slice(0, cell.index)];
+      const next = ordered.find(item => !isMapCellPlaced(item));
+      if (next) mapEditorState.selectedCell = next.index;
+      else if (!wasLastUnplaced) mapEditorState.selectedCell = (cell.index + 1) % path.length;
+    }
+    afterLayoutEdit();
   };
 
   $("mapUndoBtn").onclick = performMapUndo;
@@ -1184,20 +1336,23 @@ async function renderStudioMaps() {
   updateMapHistoryButtons();
 
   $("mapSaveBackupBtn").onclick = () => {
-    autoBackupMapCoords();
-    showToast("Đã lưu bản Backup 37 tọa độ thành công!");
+    autoBackupMapCoords(MAP_MANUAL_BACKUP_KEY);
+    showToast("Đã lưu tọa độ và cấu hình Rương.");
   };
 
   $("mapRestoreBackupBtn").onclick = () => {
     try {
-      const raw = localStorage.getItem(MAP_BACKUP_KEY);
+      const raw = localStorage.getItem(MAP_MANUAL_BACKUP_KEY) || localStorage.getItem(MAP_BACKUP_KEY);
       if (!raw) return showToast("Chưa có bản Backup tọa độ nào!", "error");
       const bkp = JSON.parse(raw);
-      if (!Array.isArray(bkp?.board_path) || bkp.board_path.length !== 37) {
-        return showToast("Dữ liệu Backup không hợp lệ!", "error");
-      }
+      const path = validateBoardPath(bkp?.board_path, { allowUnplaced: true });
+      const weights = validateChestWeights(bkp?.chest_weights);
       pushMapUndoSnapshot("restore_backup");
-      mapEditorState.boardPath = clonePath(bkp.board_path);
+      mapEditorState.boardPath = path;
+      mapEditorState.chestWeights = weights;
+      const pending = path.find(cell => !isMapCellPlaced(cell));
+      mapEditorState.selectedCell = path[bkp.selected_cell]?.index ?? pending?.index ?? 0;
+      if (pending) $("mapAutoAdvanceChk").checked = mapEditorState.autoAdvance = true;
       syncSelectedCellInputs();
       drawMapPinsAndPath();
       showToast(`↺ Đã khôi phục Backup (${fmtDate(bkp.saved_at)})`);
@@ -1211,6 +1366,7 @@ async function renderStudioMaps() {
       name: $("mapNameInput")?.value?.trim() || mapEditorState.name || "map_coords",
       exported_at: new Date().toISOString(),
       board_path: clonePath(mapEditorState.boardPath),
+      chest_weights: mapEditorState.chestWeights,
     };
     const blob = new Blob([JSON.stringify(data, null, 2)], { type: "application/json" });
     const url = URL.createObjectURL(blob);
@@ -1219,7 +1375,7 @@ async function renderStudioMaps() {
     a.download = `map_coords_backup_${Date.now()}.json`;
     a.click();
     URL.revokeObjectURL(url);
-    showToast("⬇ Đã tải file JSON backup 37 tọa độ!");
+    showToast("Đã xuất JSON bản đồ.");
   };
 
   $("mapImportJsonBtn").onclick = () => $("mapImportJsonFile").click();
@@ -1228,57 +1384,49 @@ async function renderStudioMaps() {
     if (!f) return;
     try {
       const parsed = JSON.parse(await f.text());
-      const arr = Array.isArray(parsed) ? parsed : parsed?.board_path;
-      if (!Array.isArray(arr) || arr.length !== 37) {
-        return showToast("File JSON phải chứa đủ 37 tọa độ ô!", "error");
-      }
+      const path = validateBoardPath(Array.isArray(parsed) ? parsed : parsed?.board_path, { allowUnplaced: true });
+      const weights = validateChestWeights(parsed?.chest_weights);
       pushMapUndoSnapshot("import_json");
-      mapEditorState.boardPath = mapEditorState.defaultBoardPath.map((def, i) => ({
-        ...def,
-        x: Number(Math.min(0.98, Math.max(0.02, Number(arr[i]?.x ?? def.x))).toFixed(4)),
-        y: Number(Math.min(0.98, Math.max(0.02, Number(arr[i]?.y ?? def.y))).toFixed(4)),
-      }));
+      mapEditorState.boardPath = path;
+      mapEditorState.chestWeights = weights;
       syncSelectedCellInputs();
       drawMapPinsAndPath();
       autoBackupMapCoords();
-      showToast(`⬆ Đã nạp thành công 37 tọa độ từ ${f.name}!`);
-    } catch {
-      showToast("File JSON không đúng định dạng!", "error");
+      showToast(`Đã nạp ${path.length} ô từ ${f.name}.`);
+    } catch (error) {
+      showToast(error.message, "error");
     }
     e.target.value = "";
   };
 
   $("mapAutoAdvanceChk").onchange = (e) => { mapEditorState.autoAdvance = e.target.checked; };
   $("mapCellSelect").onchange = (e) => {
-    mapEditorState.selectedCell = Number(e.target.value);
-    syncSelectedCellInputs();
-    drawMapPinsAndPath();
+    selectMapCell(Number(e.target.value));
   };
-  $("mapCellXInput").oninput = (e) => {
-    const v = Number(e.target.value);
-    if (Number.isFinite(v) && mapEditorState.boardPath[mapEditorState.selectedCell]) {
-      pushMapUndoSnapshot(`edit_x #${mapEditorState.selectedCell}`);
-      mapEditorState.boardPath[mapEditorState.selectedCell].x = Number(Math.min(0.98, Math.max(0.02, v)).toFixed(4));
-      drawMapPinsAndPath();
-      autoBackupMapCoords();
-    }
-  };
-  $("mapCellYInput").oninput = (e) => {
-    const v = Number(e.target.value);
-    if (Number.isFinite(v) && mapEditorState.boardPath[mapEditorState.selectedCell]) {
-      pushMapUndoSnapshot(`edit_y #${mapEditorState.selectedCell}`);
-      mapEditorState.boardPath[mapEditorState.selectedCell].y = Number(Math.min(0.98, Math.max(0.02, v)).toFixed(4));
-      drawMapPinsAndPath();
-      autoBackupMapCoords();
-    }
-  };
+  for (const axis of ["x", "y"]) {
+    const input = $(axis === "x" ? "mapCellXInput" : "mapCellYInput");
+    input.onchange = () => {
+      const cell = mapEditorState.boardPath[mapEditorState.selectedCell];
+      const value = input.valueAsNumber;
+      const point = { ...cell, [axis]: Number(value.toFixed(4)) };
+      if (!input.value || !input.validity.valid || mapPointTaken(point, cell)) {
+        showToast("Tọa độ cần nằm trong khoảng 0,02 đến 0,98 và không trùng ô khác.", "error");
+        syncSelectedCellInputs();
+        return;
+      }
+      if (cell[axis] === point[axis]) return;
+      pushMapUndoSnapshot(`edit_${axis} #${cell.index}`);
+      cell[axis] = point[axis];
+      afterLayoutEdit();
+    };
+  }
   $("mapResetCoordsBtn").onclick = () => {
     pushMapUndoSnapshot("reset_default");
-    mapEditorState.boardPath = mapEditorState.defaultBoardPath.map(c => ({ ...c }));
+    mapEditorState.boardPath = clonePath(mapEditorState.defaultBoardPath);
     syncSelectedCellInputs();
     drawMapPinsAndPath();
     autoBackupMapCoords();
-    showToast("Đã đặt lại 37 tọa độ về bản đồ gốc (có thể Ctrl+Z để quay lại)");
+    showToast(`Đã nạp đường mặc định gồm ${mapEditorState.boardPath.length} ô.`);
   };
   $("mapImageFileInput").onchange = async (e) => {
     const f = e.target.files?.[0];
@@ -1291,30 +1439,35 @@ async function renderStudioMaps() {
   const doSaveMap = async ({ asNew = true, activate = true }) => {
     const name = $("mapNameInput").value.trim();
     if (!name) return showToast("Vui lòng nhập tên bản đồ!", "error");
-    if (asNew && !mapEditorState.pickedImageDataUrl) {
-      return showToast("Hãy chọn file ảnh cho bản đồ mới!", "error");
-    }
+    let path;
+    try { path = validateBoardPath(mapEditorState.boardPath); }
+    catch (error) { return showToast(error.message, "error"); }
     const resSave = await api("/assets/maps/save", {
       method: "POST",
       body: JSON.stringify({
         id: asNew ? null : mapEditorState.editingId,
         name,
+        source_map_id: mapEditorState.sourceMapId,
         image_data_url: mapEditorState.pickedImageDataUrl,
-        board_path: mapEditorState.boardPath,
+        board_path: path,
+        chest_weights: mapEditorState.chestWeights,
         activate,
       }),
     });
     if (!resSave.success) return showToast(resSave.message, "error");
     showToast(resSave.message);
-    mapEditorState.editingId = null;
-    mapEditorState.name = "";
+    mapEditorState.editingId = resSave.map.id;
+    mapEditorState.sourceMapId = resSave.map.id;
+    mapEditorState.name = resSave.map.name;
     mapEditorState.pickedImageDataUrl = null;
     mapEditorState.imageUrl = resSave.map?.image_url + (resSave.map?.version ? `?v=${resSave.map.version}` : "");
     renderStudioMaps();
   };
 
   if ($("mapUpdateExistingBtn")) {
-    $("mapUpdateExistingBtn").onclick = () => doSaveMap({ asNew: false, activate: true });
+    $("mapUpdateExistingBtn").onclick = () => doSaveMap({
+      asNew: false, activate: mapEditorState.editingId === mapEditorState.activeMapId,
+    });
   }
   $("mapSaveOnlyBtn").onclick = () => doSaveMap({ asNew: true, activate: false });
   $("mapSaveActivateBtn").onclick = () => doSaveMap({ asNew: true, activate: true });
@@ -1985,7 +2138,6 @@ async function renderStudioScenes() {
     studioSubTabsHtml,
     renderSpriteStudio,
     renderStudioSkins,
-    openTarotImageModal,
     openBackgroundModal,
     renderStudioOrbs,
     openOrbUploadModal,

@@ -18,7 +18,7 @@ import {
   buildDiceFaceTextures,
 } from "./dice/dicePresetsAndMath.js";
 import { diceCanvasRendererMethods } from "./dice/diceCanvasRenderer.js";
-import { createDiceStudioPreview } from "./dice/diceStudioPreview.js";
+import { createDiceStudioPreviewFactory } from "./dice/diceStudioPreview.js";
 
 export {
   DICE_SKINS,
@@ -27,12 +27,14 @@ export {
   DICE_THROW_DIRS,
   DEFAULT_DICE_CONFIG,
   resolveDiceSkinPalette,
-  createDiceStudioPreview,
 };
 
 export default class PowerDiceSystem {
-  constructor(scene) {
+  constructor(scene, { singleDie = false, onRoll = null, inputDepth = 215 } = {}) {
     this.scene        = scene;
+    this.singleDie    = singleDie;
+    this.onRoll       = onRoll;
+    this.inputDepth   = inputDepth;
     this.isHolding    = false;
     this.chargeLevel  = 0;
     this.chargeDir    = 1;
@@ -114,11 +116,12 @@ export default class PowerDiceSystem {
 
     // Overlay Canvas 2D siêu nhẹ trong #root-game để vẽ khối 3D bo tròn 60fps
     this._host = document.getElementById("root-game") || document.body;
-    const prev = document.getElementById("power-dice-3d-canvas");
+    const canvasId = this.singleDie ? "power-dice-forest-canvas" : "power-dice-3d-canvas";
+    const prev = document.getElementById(canvasId);
     if (prev) prev.remove();
 
     const cv = document.createElement("canvas");
-    cv.id = "power-dice-3d-canvas";
+    cv.id = canvasId;
     cv.style.cssText = [
       "position: absolute",
       "inset: 0",
@@ -159,7 +162,7 @@ export default class PowerDiceSystem {
 
     // Phaser interactive hit zone đặt khớp ngay trên nút tròn vàng trung tâm
     this._hitZone = sc.add.circle(this.btnX, this.btnY, 64 * S, 0x000000, 0)
-      .setDepth(215)
+      .setDepth(this.inputDepth)
       .setVisible(false)
       .setInteractive({ useHandCursor: true });
 
@@ -178,8 +181,8 @@ export default class PowerDiceSystem {
     sc.input.keyboard.on("keyup-SPACE", this._kbUp);
 
     sc.events.on("update", this._update, this);
-    sc.events.once("shutdown", () => this.destroy());
-    sc.events.once("destroy", () => this.destroy());
+    sc.events.once("shutdown", this.destroy, this);
+    sc.events.once("destroy", this.destroy, this);
 
     // Tải cấu hình Xúc Xắc & Nút Bấm từ Admin + nghe cập nhật real-time qua Socket.IO
     this._syncConfigFromServer();
@@ -266,6 +269,12 @@ export default class PowerDiceSystem {
     this.rolling = true;
     if (this._hitZone) this._hitZone.setVisible(false);
 
+    if (this.onRoll) {
+      this._phase = "idle";
+      this.onRoll();
+      return;
+    }
+
     const power = Math.max(0.2, Math.min(1, this.chargeLevel || 0.5));
     this._launchDiceFromTopRight(power, null, null);
 
@@ -306,8 +315,8 @@ export default class PowerDiceSystem {
         delay: 0,
         startX: W * dirDef.s1[0],
         startY: H * dirDef.s1[1],
-        endX: cx + d1dx * S,
-        endY: cy + d1dy * S,
+        endX: this.singleDie ? cx : cx + d1dx * S,
+        endY: this.singleDie ? cy : cy + d1dy * S,
         isoRx: 0.92,
         isoRy: 0.34,
         isoRz: -0.22,
@@ -328,7 +337,7 @@ export default class PowerDiceSystem {
     ];
 
     const spins = 2 + Math.round(power * 2);
-    this._dice = configs.map((cfg) => {
+    this._dice = (this.singleDie ? configs.slice(0, 1) : configs).map((cfg) => {
       const tgt = FACE_TARGET_ROT[cfg.val] || FACE_TARGET_ROT[1];
       return {
         ...cfg,
@@ -377,7 +386,11 @@ export default class PowerDiceSystem {
     }
 
     let d1, d2, total;
-    if (typeof resultData === "object" && resultData !== null) {
+    if (this.singleDie) {
+      total = Math.min(6, Math.max(1, Number(resultData) || 1));
+      d1 = total;
+      d2 = null;
+    } else if (typeof resultData === "object" && resultData !== null) {
       d1 = Number(resultData.dice1) || 1;
       d2 = Number(resultData.dice2) || 1;
       total = Number(resultData.dice) || (d1 + d2);
@@ -389,11 +402,11 @@ export default class PowerDiceSystem {
 
     this._resultData = { d1, d2, total };
     this._onHandoff = onHandoff || null;
-    this._isDouble = (d1 === d2);
+    this._isDouble = !this.singleDie && d1 === d2;
     this._orbPop = 0;
 
     // Nếu xúc xắc chưa bay (ví dụ chế độ Auto) -> tung ngay từ trên-phải sang
-    if (this._phase !== "flying" || this._dice.length < 2) {
+    if (this._phase !== "flying" || this._dice.length !== (this.singleDie ? 1 : 2)) {
       this.rolling = true;
       this.active = false;
       if (this._hitZone) this._hitZone.setVisible(false);
@@ -478,7 +491,7 @@ export default class PowerDiceSystem {
     if (this._phase === "idle") return;
 
     // Làm tối nền map mượt mà bằng Phaser depth 50 (chỉ tối bàn cờ, giữ SÁNG Thẻ Bài / Nội tại / Kỹ năng / Chat / HUD)
-    const targetDim = (this._phase === "ready" || this._phase === "charging") ? 0.44 : 0;
+    const targetDim = !this.singleDie && (this._phase === "ready" || this._phase === "charging") ? 0.44 : 0;
     this._dimAlpha += (targetDim - this._dimAlpha) * Math.min(1, dt * 8);
     if (this._boardDimRect) {
       if (this._dimAlpha > 0.005) {
@@ -563,10 +576,10 @@ export default class PowerDiceSystem {
 
       if (this._phase === "flying" && allLanded && this._resultData) {
         this._phase = "settled";
-        this._phaseTimer = 2.25; // Giữ mặt xúc xắc + cầu số + THÊM LƯỢT lâu hơn (~2.25s)
+        this._phaseTimer = this.singleDie ? 0.48 : 2.25;
         this._orbPop = 0;
         // Nổ thêm hào quang nếu ra Đôi
-        if (this._resultData.d1 === this._resultData.d2) {
+        if (this._isDouble) {
           this._dice.forEach(d => this._spawnGroundImpact(d.x, d.y + 20, true));
         }
       } else if (this._phase === "settled") {
@@ -606,7 +619,11 @@ export default class PowerDiceSystem {
     this.isHolding = false;
 
     const sc = this.scene;
-    if (sc?.events) sc.events.off("update", this._update, this);
+    if (sc?.events) {
+      sc.events.off("update", this._update, this);
+      sc.events.off("shutdown", this.destroy, this);
+      sc.events.off("destroy", this.destroy, this);
+    }
     if (sc?.socket && this._onDiceCfgSocket) {
       sc.socket.off("dice:config_updated", this._onDiceCfgSocket);
       this._onDiceCfgSocket = null;
@@ -639,3 +656,5 @@ export default class PowerDiceSystem {
 }
 
 Object.assign(PowerDiceSystem.prototype, diceCanvasRendererMethods);
+
+export const createDiceStudioPreview = createDiceStudioPreviewFactory(PowerDiceSystem);

@@ -8,6 +8,10 @@ import { createAssetStudioModule } from "./modules/assetStudio.module.js";
 import { createAssetStudioMediaModule } from "./modules/assetStudioMedia.module.js";
 import { createPaymentsModule } from "./modules/payments.module.js";
 import { createSupportCskhModule } from "./modules/supportCskh.module.js";
+import { createLiveOpsModule } from "./modules/liveOps.module.js";
+import { installAdminNavIcons } from "./navIcons.js";
+import { renderRankSeasons } from "./modules/rankSeasons.module.js";
+import { boardCellRole, validateChestWeights } from "../shared/boardLayout.js";
 
 const ctx = {
   state: {
@@ -16,6 +20,7 @@ const ctx = {
     consoleCategory: "ALL",
     paymentSubTab: "history",
     supportSubTab: "queue",
+    liveOpsSubTab: "radar",
     cacheUsers: [],
     cacheQuestions: [],
     cacheTarots: [],
@@ -45,6 +50,8 @@ const TAB_POLL_MS = {
   console: 2000,
   payments: 5000,
   support: 4000,
+  liveops: 3000,
+  rankSeasons: 60000,
 };
 
 // Cache dữ liệu hiện tại để mở modal nhanh
@@ -99,28 +106,43 @@ async function api(path, options = {}) {
   const data = await res.json().catch(() => ({ success: false, message: "Phản hồi không hợp lệ" }));
 
   if (res.status === 401 && path !== "/login") {
-    localStorage.removeItem(TOKEN_KEY);
-    showLogin();
+    if (token === localStorage.getItem(TOKEN_KEY)) {
+      localStorage.removeItem(TOKEN_KEY);
+      showLogin(data.message || "Phiên đăng nhập hết hạn");
+    }
     throw new Error(data.message || "Phiên đăng nhập hết hạn");
   }
   return data;
 }
 
-function openModal(title, html) {
+let disposeModal = null;
+
+function openModal(title, html, { wide = false, onClose = null } = {}) {
+  disposeModal?.();
+  disposeModal = onClose;
+  $("modalOverlay").classList.toggle("ops-wide-modal", wide);
   $("modalTitle").textContent = `[ ${title} ]`;
   $("modalBody").innerHTML = html;
   $("modalOverlay").classList.remove("hidden");
 }
 
 function closeModal() {
+  disposeModal?.();
+  disposeModal = null;
   $("modalOverlay").classList.add("hidden");
+  $("modalOverlay").classList.remove("ops-wide-modal");
   $("modalBody").innerHTML = "";
 }
 
-function showLogin() {
+function showLogin(message = "") {
+  currentAdmin = null;
   stopAutoRefresh();
+  ctx.stopOverviewTelemetry?.();
+  closeModal();
   $("appView").classList.add("hidden");
   $("loginView").classList.remove("hidden");
+  $("loginError").textContent = message;
+  $("loginError").classList.toggle("hidden", !message);
 }
 
 function showApp() {
@@ -128,6 +150,7 @@ function showApp() {
   $("appView").classList.remove("hidden");
   $("adminProfile").textContent = `ADMIN: ${currentAdmin?.name || currentAdmin?.username || "ROOT"}`;
   syncLoginLockoutButton();
+  api("/liveops/overview").then(r => { if (r?.success && r.state) updateSidebarServerBadge(r.state); }).catch(() => {});
   loadTab(ctx.state.currentTab);
   scheduleAutoRefresh();
 }
@@ -161,8 +184,14 @@ function updateLiveIndicator() {
   const intervalSec = Math.round((TAB_POLL_MS[ctx.state.currentTab] || 3000) / 1000);
   const label = $("liveToggleLabel");
   const btn = $("liveToggleBtn");
-  if (label) label.textContent = autoRefreshEnabled ? `LIVE ${intervalSec}s` : "PAUSED";
-  if (btn) btn.style.opacity = autoRefreshEnabled ? "1" : "0.55";
+  if (label) {
+    const liveLabel = ctx.state.currentTab === "overview" ? "LIVE" : `LIVE ${intervalSec}s`;
+    label.textContent = autoRefreshEnabled ? liveLabel : "PAUSED";
+  }
+  if (btn) {
+    btn.style.opacity = autoRefreshEnabled ? "1" : "0.55";
+    btn.setAttribute("aria-pressed", String(autoRefreshEnabled));
+  }
 }
 
 function markSyncedNow() {
@@ -189,7 +218,8 @@ function scheduleAutoRefresh() {
   const ms = TAB_POLL_MS[ctx.state.currentTab] || 3000;
   autoRefreshTimer = setTimeout(async () => {
     const modalOpen = !$("modalOverlay")?.classList.contains("hidden");
-    if (!document.hidden && !modalOpen && !isUserEditingFilter() && !isTabFetching) {
+    const editingFilter = ctx.state.currentTab !== "overview" && isUserEditingFilter();
+    if (!document.hidden && !modalOpen && !editingFilter && !isTabFetching) {
       await loadTab(ctx.state.currentTab, { silent: true });
     }
     scheduleAutoRefresh();
@@ -197,8 +227,8 @@ function scheduleAutoRefresh() {
 }
 
 const TAB_TITLES = {
-  overview: "[ TỔNG QUAN HỆ THỐNG ]",
-  users: "[ QUẢN LÝ NGƯỜI CHƠI & BAN / MUTE ]",
+  overview: "[ TỔNG QUAN VẬN HÀNH ]",
+  users: "[ QUẢN LÝ NGƯỜI CHƠI ]",
   rooms: "[ GIÁM SÁT PHÒNG ĐẤU — LIVE & DB ]",
   questions: "[ NGÂN HÀNG CÂU HỎI QUIZ ]",
   tarots: "[ KHO THẺ TAROT ]",
@@ -210,14 +240,23 @@ const TAB_TITLES = {
   console: "[ SYSTEM CONSOLE — LIVE TAIL TOÀN HỆ THỐNG ]",
   payments: "[ QUẢN LÝ NẠP TIỀN, TÀI KHOẢN GỐC & DOANH THU ]",
   support: "[ TRUNG TÂM HỖ TRỢ NGƯỜI CHƠI — AI / SLA / CSAT ]",
+  liveops: "[ PHÁT HÀNH ĐỒNG BỘ 1 LẦN & BẢO TRÌ MÁY CHỦ — LIVEOPS ]",
+  rankSeasons: "[ MÙA GIẢI & LINH VẬT ]",
 };
+
+function getMainScroller() {
+  return document.querySelector(".main-content");
+}
 
 function setTabHtml(html, silent = _silentRender) {
   const el = $("tabContent");
-  const prevScroll = window.scrollY;
+  const scroller = getMainScroller();
+  const prevMainScroll = scroller ? scroller.scrollTop : 0;
+  const prevWinScroll = window.scrollY;
   if (silent) {
     el.innerHTML = html;
-    window.scrollTo(0, prevScroll);
+    if (scroller) scroller.scrollTop = prevMainScroll;
+    if (prevWinScroll) window.scrollTo(0, prevWinScroll);
     return;
   }
   el.classList.remove("hud-enter");
@@ -229,17 +268,20 @@ function setTabHtml(html, silent = _silentRender) {
 let _silentRender = false;
 
 async function loadTab(tab, { silent = false } = {}) {
+  if (silent && tab !== ctx.state.currentTab) return;
   const prevTab = ctx.state.currentTab;
+  if (tab !== "overview" && prevTab === "overview") ctx.stopOverviewTelemetry();
   ctx.state.currentTab = tab;
   $("pageTitle").textContent = TAB_TITLES[tab] || "[ ADMIN ]";
   document.querySelectorAll(".nav-item").forEach(btn => {
-    btn.classList.toggle("active", btn.dataset.tab === tab);
+    const selected = btn.dataset.tab === tab;
+    btn.classList.toggle("active", selected);
+    if (selected) btn.setAttribute("aria-current", "page");
+    else btn.removeAttribute("aria-current");
   });
 
   // Giữ nguyên bộ lọc hiện tại nếu đang silent refresh trên cùng 1 tab
   const keepFilters = silent && prevTab === tab;
-  const userSearch = keepFilters ? ($("userSearchInput")?.value || "") : "";
-  const userStatus = keepFilters ? ($("userStatusSelect")?.value || "all") : "all";
   const roomStatus = keepFilters ? ($("roomStatusSelect")?.value || "all") : "all";
   const qSearch    = keepFilters ? ($("qSearchInput")?.value || "") : "";
   const secSev     = keepFilters ? ($("secSevSelect")?.value || "all") : "all";
@@ -259,17 +301,26 @@ async function loadTab(tab, { silent = false } = {}) {
   if (silent && tab === "support" && ctx.state.supportSubTab !== "queue") {
     return;
   }
+  if (silent && tab === "liveops" && ctx.state.liveOpsSubTab !== "radar") {
+    return;
+  }
+  if (silent && tab === "rankSeasons") return;
 
   if (prevTab !== tab) stopSpritePreview();
   if (!silent) {
+    const scroller = getMainScroller();
+    if (scroller && prevTab !== tab) scroller.scrollTop = 0;
     $("tabContent").innerHTML = `<div class="empty-state">&gt; đang tải telemetry...</div>`;
   }
 
   isTabFetching = true;
   _silentRender = silent;
   try {
-    if (tab === "overview") await renderOverview();
-    else if (tab === "users") await renderUsers(userSearch, userStatus);
+    if (tab === "overview") {
+      await renderOverview();
+      ctx.startOverviewTelemetry();
+    }
+    else if (tab === "users") await renderUsers();
     else if (tab === "rooms") await renderRooms(roomStatus);
     else if (tab === "questions") await renderQuestions(qSearch);
     else if (tab === "tarots") await renderTarots();
@@ -281,6 +332,8 @@ async function loadTab(tab, { silent = false } = {}) {
     else if (tab === "console") await renderSystemConsole(ctx.state.consoleCategory, conSearch);
     else if (tab === "payments") await renderPayments(payStatus, paySearch);
     else if (tab === "support") await renderSupport(supStatus, supCat, supSearch);
+    else if (tab === "liveops") await renderLiveOps();
+    else if (tab === "rankSeasons") await renderRankSeasons(ctx);
     markSyncedNow();
   } catch (err) {
     if (!silent) {
@@ -306,6 +359,7 @@ Object.assign(ctx, {
   closeModal,
   setTabHtml,
   loadTab,
+  canStreamOverview: () => Boolean(currentAdmin && autoRefreshEnabled && !document.hidden && ctx.state.currentTab === "overview"),
 });
 
 Object.assign(ctx, createOverviewUsersModule(ctx));
@@ -315,6 +369,7 @@ Object.assign(ctx, createAssetStudioModule(ctx));
 Object.assign(ctx, createAssetStudioMediaModule(ctx));
 Object.assign(ctx, createPaymentsModule(ctx));
 Object.assign(ctx, createSupportCskhModule(ctx));
+Object.assign(ctx, createLiveOpsModule(ctx));
 
 const {
   renderOverview,
@@ -344,7 +399,6 @@ const {
   stopSpritePreview,
   renderSpriteStudio,
   renderStudioSkins,
-  openTarotImageModal,
   openBackgroundModal,
   renderStudioOrbs,
   openOrbUploadModal,
@@ -356,6 +410,8 @@ const {
   renderStudioDice,
   renderPayments,
   renderSupport,
+  renderLiveOps,
+  updateSidebarServerBadge,
 } = ctx;
 
 // ═══════════════════════════════════════════════════════════════
@@ -374,11 +430,11 @@ document.addEventListener("click", async (e) => {
     else if (act === "unban-user") {
       const res = await api(`/users/${id}/unban`, { method: "POST" });
       showToast(res.message, res.success ? "success" : "error");
-      renderUsers($("userSearchInput")?.value || "", $("userStatusSelect")?.value || "all");
+      if (ctx.state.currentTab === "users") await renderUsers();
     } else if (act === "unmute-user") {
       const res = await api(`/users/${id}/unmute`, { method: "POST" });
       showToast(res.message, res.success ? "success" : "error");
-      renderUsers($("userSearchInput")?.value || "", $("userStatusSelect")?.value || "all");
+      if (ctx.state.currentTab === "users") await renderUsers();
     } else if (act === "close-room") {
       if (!confirm(`Buộc đóng phòng #${id}?`)) return;
       const res = await api(`/rooms/${id}/close`, { method: "POST" });
@@ -396,12 +452,7 @@ document.addEventListener("click", async (e) => {
       showToast(res.message, res.success ? "success" : "error");
       renderQuestions($("qSearchInput")?.value || "");
     } else if (act === "edit-tarot") openTarotModal(id);
-    else if (act === "delete-tarot") {
-      if (!confirm(`Xóa thẻ Tarot #${id}?`)) return;
-      const res = await api(`/tarots/${id}`, { method: "DELETE" });
-      showToast(res.message, res.success ? "success" : "error");
-      renderTarots();
-    } else if (act === "edit-char") openCharacterModal(id);
+    else if (act === "edit-char") openCharacterModal(id);
     else if (act === "quick-block-ip") openBlockIpModal(btn.dataset.ip || "");
     else if (act === "unblock-ip") {
       if (!confirm("Gỡ chặn địa chỉ IP này?")) return;
@@ -448,8 +499,6 @@ document.addEventListener("click", async (e) => {
       showToast(res.message, res.success ? "success" : "error");
       skinStudioState.idleDataUrls = []; skinStudioState.runDataUrls = []; skinStudioState.hurtDataUrls = [];
       renderStudioSkins();
-    } else if (act === "upload-tarot-img") {
-      openTarotImageModal(id);
     } else if (act === "edit-bg-asset") {
       openBackgroundModal(id);
     } else if (act === "upload-orb-img") {
@@ -470,11 +519,16 @@ document.addEventListener("click", async (e) => {
       const found = mapEditorState.maps.find(m => m.id === mapId);
       if (found) {
         mapEditorState.editingId = found.is_custom ? found.id : null;
+        mapEditorState.sourceMapId = found.id;
         mapEditorState.name = found.is_custom ? found.name : "Bản sao từ Mặc định";
         mapEditorState.imageUrl = found.image_url + (found.version ? `?v=${found.version}` : "");
         mapEditorState.pickedImageDataUrl = null;
-        mapEditorState.boardPath = (found.board_path || mapEditorState.defaultBoardPath).map(c => ({ ...c }));
+        const path = found.board_path || mapEditorState.defaultBoardPath;
+        mapEditorState.boardPath = path.map((c, index) => ({ ...c, index, role: boardCellRole({ ...c, index }, path.length) }));
+        mapEditorState.chestWeights = validateChestWeights(found.chest_weights);
         mapEditorState.selectedCell = 0;
+        mapEditorState.undoStack = [];
+        mapEditorState.redoStack = [];
         renderStudioMaps();
       }
     } else if (act === "delete-map") {
@@ -483,6 +537,7 @@ document.addEventListener("click", async (e) => {
       const res = await api(`/assets/maps/${encodeURIComponent(mapId)}`, { method: "DELETE" });
       showToast(res.message, res.success ? "success" : "error");
       if (mapEditorState.editingId === mapId) mapEditorState.editingId = null;
+      if (mapEditorState.sourceMapId === mapId) mapEditorState.sourceMapId = null;
       renderStudioMaps();
     } else if (act === "activate-lobby") {
       const lid = btn.dataset.id;
@@ -588,8 +643,15 @@ document.addEventListener("click", async (e) => {
   }
 });
 
+installAdminNavIcons();
 document.querySelectorAll(".nav-item").forEach(btn => {
-  btn.addEventListener("click", () => loadTab(btn.dataset.tab));
+  // Ngăn trình duyệt tự động focus-scroll làm giật thanh sidebar khi click chuột
+  btn.addEventListener("mousedown", (e) => {
+    e.preventDefault();
+  });
+  btn.addEventListener("click", () => {
+    if (btn.dataset.tab !== ctx.state.currentTab) loadTab(btn.dataset.tab);
+  });
 });
 
 $("liveToggleBtn").onclick = () => {
@@ -601,6 +663,7 @@ $("liveToggleBtn").onclick = () => {
     scheduleAutoRefresh();
   } else {
     stopAutoRefresh();
+    ctx.stopOverviewTelemetry();
   }
 };
 
@@ -616,19 +679,18 @@ if ($("loginLockoutToggleBtn")) {
       if (res?.success) {
         loginLockoutEnabled = Boolean(res.enabled);
         renderLoginLockoutButton();
-        toast(res.message || (loginLockoutEnabled ? "Đã bật khóa đăng nhập sai" : "Đã tắt khóa đăng nhập sai"));
+        showToast(res.message || (loginLockoutEnabled ? "Đã bật khóa đăng nhập sai" : "Đã tắt khóa đăng nhập sai"));
       }
     } catch (e) {
-      toast(e.message || "Không thể đổi trạng thái khóa đăng nhập", true);
+      showToast(e.message || "Không thể đổi trạng thái khóa đăng nhập", "error");
     } finally {
       btn.disabled = false;
     }
   };
 }
 document.addEventListener("visibilitychange", () => {
-  if (!document.hidden && autoRefreshEnabled && currentAdmin) {
-    loadTab(ctx.state.currentTab, { silent: true });
-  }
+  if (document.hidden) ctx.stopOverviewTelemetry();
+  else if (autoRefreshEnabled && currentAdmin && !isTabFetching) loadTab(ctx.state.currentTab, { silent: true });
 });
 $("modalCloseBtn").onclick = closeModal;
 $("modalOverlay").onclick = (e) => { if (e.target === $("modalOverlay")) closeModal(); };
@@ -692,9 +754,9 @@ startHudClock();
       currentAdmin = res.admin;
       showApp();
     } else {
-      showLogin();
+      showLogin(res.message || "Phiên Admin không còn hiệu lực");
     }
-  } catch {
-    showLogin();
+  } catch (err) {
+    showLogin(err.message || "Không thể kết nối server");
   }
 })();

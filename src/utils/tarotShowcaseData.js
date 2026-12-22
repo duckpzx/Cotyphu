@@ -1,9 +1,46 @@
 // =============================================================================
 // src/utils/tarotShowcaseData.js — Effect Metadata & Modal Stylesheet
 // =============================================================================
+export const MODAL_ID = "tarotShowcaseModalOverlay";
 const STYLE_ID = "tarotShowcaseModalStyles";
 
 export const EFFECT_META = {
+  tarot_build_coupon: {
+    badge: "Đầu tư", palette: "green",
+    trigger: "Dùng trước khi tung trong lượt của bạn.",
+    tip: "Ưu tiên khi có nhiều ô trống hoặc Tinh Cầu Lv.1 ở trước mặt.",
+    phases: ["Dùng phiếu", "Đặt hoặc nâng", "Giảm 15% phí"],
+  },
+  tarot_safety_ward: {
+    badge: "Phòng thủ", palette: "blue",
+    trigger: "Dùng trước khi tung. Khiên còn đến đầu lượt sau của bạn.",
+    tip: "Dùng khi đường đi có Bẫy Độc hoặc đối thủ sắp đến ô Quái Vật.",
+    phases: ["Tạo khiên", "Gặp nguy hiểm", "Chặn một lần"],
+  },
+  tarot_liquidation: {
+    badge: "Kinh tế", palette: "amber",
+    trigger: "Chọn một Tinh Cầu của bạn để bán ngay.",
+    tip: "Bán ô lẻ để lấy tiền dự phòng. Bán một ô trong chuỗi sẽ mất lợi thế liền kề.",
+    phases: ["Chọn Tinh Cầu", "Trả lại ô trống", "Thu 60% vốn"],
+  },
+  tarot_balanced_dice: {
+    badge: "Kiểm soát di chuyển", palette: "purple",
+    trigger: "Dùng ngay trước lần tung bạn muốn giới hạn.",
+    tip: "Có thể loại các ô cách 2, 3, 11 hoặc 12 bước khỏi tầm tung cơ bản.",
+    phases: ["Dùng thẻ", "Giới hạn hai viên", "Tổng từ 4 đến 10"],
+  },
+  tarot_scholarship: {
+    badge: "Kiến thức", palette: "gold",
+    trigger: "Dùng trước khi tung. Đáp đúng tại ô Thầy Giáo trong lượt này.",
+    tip: "Giá trị nhất khi ô Thầy Giáo nằm gần giữa tầm tung.",
+    phases: ["Dùng thẻ", "Trả lời đúng", "Thưởng thêm"],
+  },
+  tarot_start_ticket: {
+    badge: "Kinh tế", palette: "green",
+    trigger: "Dùng trước khi tung. Đi tới hoặc qua ô Xuất Phát trong lượt này.",
+    tip: "Canh dùng khi đã gần hết vòng để tăng khả năng nhận thưởng.",
+    phases: ["Dùng vé", "Qua Xuất Phát", "Thưởng thêm"],
+  },
   skip_turn_enemy: {
     badge: "Khống chế • Chọn đối thủ",
     palette: "red",
@@ -92,7 +129,7 @@ export function injectStyles() {
       display: flex;
       align-items: center;
       justify-content: center;
-      font-family: "Signika", "Nunito", "Segoe UI", sans-serif;
+      font-family: "Signika", sans-serif;
       padding: 16px 20px;
       box-sizing: border-box;
       animation: tsFadeIn 0.16s ease-out;
@@ -240,7 +277,7 @@ export function injectStyles() {
       padding: 0;
       background: transparent;
       border-radius: 8px;
-      font-family: "Signika", "Nunito", sans-serif;
+      font-family: "Signika", sans-serif;
       cursor: pointer;
       transition: transform 0.13s ease, filter 0.13s ease;
       filter: drop-shadow(0 3px 5px rgba(0, 0, 0, 0.38));
@@ -273,7 +310,7 @@ export function injectStyles() {
       display: inline-flex;
       align-items: baseline;
       gap: 1.5px;
-      font-family: 'Baloo 2', 'Signika', sans-serif;
+      font-family: "Signika", sans-serif;
       font-weight: 800;
       font-style: italic;
       line-height: 1;

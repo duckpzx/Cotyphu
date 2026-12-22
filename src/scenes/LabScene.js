@@ -4,7 +4,9 @@ import { SERVER_URL }   from "../config.js";
 import { openTarotUpgradeModal } from "./components/TarotUpgradeModal.js";
 import { openQuizSprintModal, openCodexModal, openLabBuffsModal } from "../utils/labModals.js";
 import EcoinManager from "../server/utils/ecoinManager.js";
-import { createCandyPillButton } from "../utils/candyButton.js";
+import { preloadWingAnimation, setCharacterWing } from "../utils/wingAnimation.js";
+import { createLabWizard, preloadLabWizard } from "./labWizardVfx.js";
+import { createLabBackdrop, createLabHeading, createLabStation, preloadLabInterface } from "./labInterface.js";
 
 // ── Tọa độ 6 tảng đá (lấy từ debug mode) ────────────────────────
 const PLATFORM_SPOTS = [
@@ -21,6 +23,8 @@ export default class LabScene extends Phaser.Scene {
 
     // ────────────────────────────────────────────────────────────────
     preload() {
+        preloadWingAnimation(this);
+        preloadLabInterface(this);
         this.load.image("lab-bg", "assets/scenes/bg_lab_default.png");
         this.load.image("out",    "assets/ui/shared/return.png");
 
@@ -40,13 +44,7 @@ export default class LabScene extends Phaser.Scene {
             }
         });
 
-        // Load 5 idle frames phù thủy cho Spot 3
-        for (let i = 0; i <= 4; i++) {
-            const num = String(i).padStart(3, "0");
-            this.load.image(`wizard_idle_${num}`,
-                `./assets/characters/Wizard/PNG/wizard/1_IDLE_${num}.png`
-            );
-        }
+        preloadLabWizard(this);
 
         // Chỉ load nhân vật của mình
         try {
@@ -69,6 +67,8 @@ export default class LabScene extends Phaser.Scene {
     create() {
         const { width, height } = this.scale;
         setupClickSound(this);
+        this.events.once("shutdown", this.shutdown, this);
+        this._pendingMembers = new Map();
 
         this._memberSprites = {}; // user_id → { sprite, shadow, nameText }
         this._mySpotIndex   = null;
@@ -90,27 +90,23 @@ export default class LabScene extends Phaser.Scene {
         const bgKey = (customBgKey && this.textures.exists(customBgKey)) ? customBgKey : "lab-bg";
         const bg = this.add.image(width / 2, height / 2, bgKey);
         bg.setScale(Math.max(width / bg.width, height / bg.height));
+        createLabBackdrop(this, width, height);
 
         // ── Nút Back ─────────────────────────────────────────────────
         const backBtn = this.add.image(48, 48, "out")
-            .setScale(1).setDepth(200).setInteractive({ cursor: "pointer" });
+            .setScale(0.9).setDepth(202).setInteractive({ cursor: "pointer" });
         backBtn.on("pointerdown", () => {
             playOutSound(this);
             this.tweens.add({ targets: backBtn, scale: 0.7, duration: 80, yoyo: true });
             this.time.delayedCall(160, () => {
                 this.cameras.main.fadeOut(200);
                 this.cameras.main.once("camerafadeoutcomplete", () => {
-                    this._leaveLabRoom();
                     this.scene.start("LobbyScene");
                 });
             });
         });
 
-        this.add.text(105, 55, "NGHIÊN CỨU", {
-            fontFamily: "Signika", fontSize: "32px", color: "#ffffff", fontStyle: "bold",
-            stroke: "#003388", strokeThickness: 6,
-            shadow: { offsetX: 2, offsetY: 3, color: "#001166", blur: 6, fill: true },
-        }).setOrigin(0, 0.5).setPadding(8, 6, 8, 6).setDepth(200);
+        createLabHeading(this);
 
         // ── Phù thủy NPC tại Spot 3 ──────────────────────────────────
         this._spawnWizard(width, height);
@@ -127,430 +123,53 @@ export default class LabScene extends Phaser.Scene {
             try { EcoinManager.set(this, newEcoin); } catch {}
         };
 
-        // 1. Thanh 3 nút Candy Pill 3D góc trên phải đồng bộ toàn game: Luyện Thi 60s | Bách Khoa | Chế Tạo Bùa
-        const actions = [
-            { label: "Luyện Thi 60s", variant: "blue",   fn: () => openQuizSprintModal({ scene: this, onEcoinUpdated }) },
-            { label: "Bách Khoa",     variant: "orange", fn: () => openCodexModal({ scene: this, onEcoinUpdated }) },
-            { label: "Chế Tạo Bùa",   variant: "cyan",   fn: () => openLabBuffsModal({ scene: this, onEcoinUpdated }) },
+        const islands = [
+            ["codex", 1, openCodexModal],
+            ["quiz", 4, openQuizSprintModal],
+            ["craft", 5, openLabBuffsModal],
         ];
-        const btnW = 152, btnH = 38, gap = 10;
-        const totalW = actions.length * btnW + (actions.length - 1) * gap;
-        const startX = width - totalW - 18 + btnW / 2;
-        const btnY = 48;
-
-        actions.forEach((a, i) => {
-            createCandyPillButton(this, {
-                x: startX + i * (btnW + gap),
-                y: btnY,
-                w: btnW,
-                h: btnH,
-                label: a.label,
-                variant: a.variant,
-                fontSize: 13.5,
-                depth: 210,
-                zoneDepth: 215,
-                onClick: a.fn,
+        const offset = 105 * Math.min(width / 1128, height / 636);
+        for (const [key, index, open] of islands) {
+            const spot = this._spots[index];
+            const floorY = spot.ry * height + 2;
+            createLabStation(this, key, spot.rx * width, Math.max(94, floorY - offset), {
+                floorY,
+                onOpen: () => open({ scene: this, onEcoinUpdated }),
             });
-        });
+        }
 
-        // 2. Điểm tương tác trực tiếp ngay trên các đảo phụ của bản đồ (Đảo Tuần Lộc bên phải & Ngôi nhà bên trái)
-        const createIslandStation = (rx, ry, label, glowHex, textColor, strokeColor, onClick) => {
-            const x = width * rx, y = height * ry;
-            const c = this.add.container(x, y).setDepth(15);
-            const ring = this.add.circle(0, 14, 24, glowHex, 0.22).setStrokeStyle(2, glowHex, 0.85);
-            const lbl = this.add.text(0, -14, label, {
-                fontFamily: "Signika", fontSize: "14.5px", fontStyle: "bold",
-                color: textColor, stroke: strokeColor, strokeThickness: 4.5,
-                shadow: { offsetX: 0, offsetY: 2, color: "#000000", blur: 6, fill: true },
-            }).setOrigin(0.5);
-            const z = this.add.zone(0, 0, 140, 62).setInteractive({ cursor: "pointer" });
-            z.on("pointerover", () => this.tweens.add({ targets: c, scale: 1.09, duration: 110 }));
-            z.on("pointerout",  () => this.tweens.add({ targets: c, scale: 1, duration: 110 }));
-            z.on("pointerup", onClick);
-            c.add([ring, lbl, z]);
-            this.tweens.add({ targets: lbl, y: -20, duration: 1150, yoyo: true, repeat: -1, ease: "Sine.easeInOut" });
-            this.tweens.add({ targets: ring, scale: { from: 0.9, to: 1.15 }, alpha: { from: 0.9, to: 0.45 }, duration: 1200, yoyo: true, repeat: -1 });
-        };
-
-        createIslandStation(0.835, 0.44, "THỬ THÁCH QUIZ 60S", 0x38bdf8, "#e0f2fe", "#0c4a6e", () => openQuizSprintModal({ scene: this, onEcoinUpdated }));
-        createIslandStation(0.185, 0.365, "BÁCH KHOA CHIẾN THUẬT", 0xffd65c, "#fef9c3", "#713f12", () => openCodexModal({ scene: this, onEcoinUpdated }));
+        createLabStation(this, "raid", width / 2, height - 42);
     }
 
     // ────────────────────────────────────────────────────────────────
     //  Phù thủy NPC tĩnh tại Spot 3 (không phải player)
     // ────────────────────────────────────────────────────────────────
     _spawnWizard(width, height) {
-        const spot = (this._spots || PLATFORM_SPOTS)[2]; // Spot 3 = index 2
+        const spot = (this._spots || PLATFORM_SPOTS)[2];
         if (!spot) return;
-
-        const minR = Math.min(width / 1920, height / 1080);
-        const sx   = spot.rx * width;
-        const sy   = spot.ry * height;
-
-        // Tạo animation idle phù thủy (5 frames)
-        if (!this.anims.exists("wizard_idle")) {
-            const frames = [];
-            for (let i = 0; i <= 4; i++)
-                frames.push({ key: `wizard_idle_${String(i).padStart(3,"0")}` });
-            this.anims.create({
-                key: "wizard_idle", frames,
-                frameRate: 8, repeat: -1
-            });
-        }
-
-        // Shadow
-        this.add.ellipse(sx, sy + 6, 62 * minR, 22 * minR, 0x000000, 0.32)
-            .setOrigin(0.5).setDepth(9);
-
-        // Sprite phù thủy — phóng to hài hòa trên bục trung tâm
-        const wizard = this.add.sprite(sx, sy, "wizard_idle_000")
-            .setScale(0.56 * minR).setOrigin(0.5, 0.8).setDepth(10)
-            .setFlipX(spot.flipX ?? false);
-
-        if (this.anims.exists("wizard_idle")) wizard.play("wizard_idle");
-
-        // Hiệu ứng Magic Buff màu tím đa lớp (vòng ma pháp dưới chân + dải xoáy 3D trước/sau + tia sáng bay lên + hạt mana)
-        this._buildWizardMagicAura(sx, sy, minR);
-
-        // Lưu để dùng lại nếu cần
-        this._wizardSprite = wizard;
-
-        // ── Click phù thủy / nút để mở Lò Luyện Tarot ───────────────
-        const openUpgrade = () => openTarotUpgradeModal(this);
-        wizard.setInteractive({ cursor: "pointer", pixelPerfect: false });
-        wizard.on("pointerup", openUpgrade);
-        wizard.on("pointerover", () => wizard.setTint(0xe0c0ff));
-        wizard.on("pointerout",  () => wizard.clearTint());
-
-        // Nhãn "NÂNG CẤP THẺ BÀI" không khung nền: chữ gradient tím-hồng + quầng sáng blur đồng bộ hiệu ứng ma pháp bên dưới
-        const bx = sx, by0 = sy - 158 * minR;
-        const btnWrap = this.add.container(bx, by0).setDepth(14);
-
-        const lblW = Math.round(250 * minR);
-        const lblH = Math.round(64 * minR);
-        const lblKey = `lab_upgrade_label_${lblW}x${lblH}`;
-        if (!this.textures.exists(lblKey)) {
-            const DPR = 2;
-            const cTex = this.textures.createCanvas(lblKey, lblW * DPR, lblH * DPR);
-            const ctx = cTex.getContext();
-            ctx.scale(DPR, DPR);
-            const cx = lblW / 2, cy = lblH / 2;
-
-            // Quầng sáng tím-hồng blur mềm phía sau chữ (trùng màu magic buff bên dưới)
-            ctx.save();
-            ctx.filter = "blur(10px)";
-            const halo = ctx.createRadialGradient(cx, cy, 4, cx, cy, lblW * 0.45);
-            halo.addColorStop(0,    "rgba(232, 121, 249, 0.72)");
-            halo.addColorStop(0.45, "rgba(168, 85, 247, 0.42)");
-            halo.addColorStop(1,    "rgba(126, 34, 206, 0)");
-            ctx.fillStyle = halo;
-            ctx.fillRect(0, 0, lblW, lblH);
-            ctx.restore();
-
-            // Chữ "NÂNG CẤP THẺ BÀI" gradient trắng → hồng tím sáng + viền tím đậm sắc nét
-            const fz = Math.max(15, Math.round(18 * minR));
-            ctx.font = `900 ${fz}px Signika, Arial, sans-serif`;
-            ctx.textAlign = "center";
-            ctx.textBaseline = "middle";
-            ctx.lineJoin = "round";
-
-            ctx.save();
-            ctx.shadowColor = "rgba(192, 38, 211, 0.9)";
-            ctx.shadowBlur = 10;
-            ctx.lineWidth = 4.5;
-            ctx.strokeStyle = "#2e0659";
-            ctx.strokeText("NÂNG CẤP THẺ BÀI", cx, cy);
-            ctx.restore();
-
-            const tGrad = ctx.createLinearGradient(cx, cy - fz * 0.6, cx, cy + fz * 0.6);
-            tGrad.addColorStop(0,    "#ffffff");
-            tGrad.addColorStop(0.55, "#f5d0fe");
-            tGrad.addColorStop(1,    "#e879f9");
-            ctx.fillStyle = tGrad;
-            ctx.fillText("NÂNG CẤP THẺ BÀI", cx, cy);
-            cTex.refresh();
-        }
-
-        const lblImg = this.add.image(0, 0, lblKey)
-            .setDisplaySize(lblW, lblH)
-            .setInteractive({ cursor: "pointer" });
-        btnWrap.add(lblImg);
-
-        lblImg.on("pointerover", () => {
-            this.tweens.add({ targets: btnWrap, scaleX: 1.07, scaleY: 1.07, duration: 110, ease: "Sine.easeOut" });
-        });
-        lblImg.on("pointerout", () => {
-            this.tweens.add({ targets: btnWrap, scaleX: 1, scaleY: 1, duration: 110, ease: "Sine.easeOut" });
-        });
-        lblImg.on("pointerup", () => {
-            this.tweens.add({
-                targets: btnWrap, scaleX: 0.93, scaleY: 0.93, duration: 60, yoyo: true,
-                onComplete: openUpgrade,
-            });
-        });
-
-        this.tweens.add({ targets: btnWrap, y: by0 - 5 * minR, duration: 950, yoyo: true, repeat: -1, ease: "Sine.easeInOut" });
-    }
-
-    // ────────────────────────────────────────────────────────────────
-    //  Hiệu ứng Magic Buff màu tím 3D xung quanh Phù Thủy (ADD blend)
-    // ────────────────────────────────────────────────────────────────
-    _buildWizardMagicAura(sx, sy, minR) {
-        const footY = sy + 14 * minR;
-
-        // 1. Tạo CanvasTexture vòng tròn ma pháp tím phát sáng (cache 1 lần)
-        const runeKey = "wizard_arcane_rune_256";
-        if (!this.textures.exists(runeKey)) {
-            const sz = 256;
-            const cTex = this.textures.createCanvas(runeKey, sz, sz);
-            const ctx = cTex.getContext();
-            const cx = sz / 2, cy = sz / 2;
-
-            // Quầng plasma hồng-tím rực dưới chân
-            const coreGrad = ctx.createRadialGradient(cx, cy, 8, cx, cy, sz * 0.48);
-            coreGrad.addColorStop(0,    "rgba(255, 220, 255, 0.95)");
-            coreGrad.addColorStop(0.28, "rgba(232, 74, 255, 0.78)");
-            coreGrad.addColorStop(0.60, "rgba(155, 38, 255, 0.35)");
-            coreGrad.addColorStop(1,    "rgba(120, 20, 220, 0)");
-            ctx.fillStyle = coreGrad;
-            ctx.fillRect(0, 0, sz, sz);
-
-            // Vòng tròn ma pháp đồng tâm + 12 vạch rune
-            ctx.strokeStyle = "rgba(255, 190, 255, 0.92)";
-            ctx.lineWidth = 3;
-            ctx.beginPath();
-            ctx.arc(cx, cy, sz * 0.37, 0, Math.PI * 2);
-            ctx.stroke();
-
-            ctx.strokeStyle = "rgba(216, 110, 255, 0.75)";
-            ctx.lineWidth = 2;
-            ctx.beginPath();
-            ctx.arc(cx, cy, sz * 0.28, 0, Math.PI * 2);
-            ctx.stroke();
-
-            // 12 ký tự / vạch sáng quanh vòng ma pháp
-            for (let i = 0; i < 12; i++) {
-                const a = (i / 12) * Math.PI * 2;
-                ctx.save();
-                ctx.translate(cx, cy);
-                ctx.rotate(a);
-                ctx.strokeStyle = i % 2 === 0 ? "rgba(255, 240, 255, 0.95)" : "rgba(236, 72, 255, 0.85)";
-                ctx.lineWidth = i % 2 === 0 ? 3 : 2;
-                ctx.beginPath();
-                ctx.moveTo(sz * 0.29, 0);
-                ctx.lineTo(sz * 0.36, 0);
-                ctx.stroke();
-                ctx.restore();
-            }
-
-            // 3 vệt xoáy năng lượng mềm
-            for (let k = 0; k < 3; k++) {
-                const startA = (k / 3) * Math.PI * 2;
-                ctx.strokeStyle = "rgba(244, 114, 255, 0.65)";
-                ctx.lineWidth = 5;
-                ctx.lineCap = "round";
-                ctx.beginPath();
-                ctx.arc(cx, cy, sz * 0.42, startA, startA + 1.15);
-                ctx.stroke();
-            }
-            cTex.refresh();
-        }
-
-        // 2. Tạo CanvasTexture tia năng lượng dọc (beam) & đốm sao sáng (spark)
-        const beamKey = "wizard_arcane_beam_32x128";
-        if (!this.textures.exists(beamKey)) {
-            const bw = 32, bh = 128;
-            const bTex = this.textures.createCanvas(beamKey, bw, bh);
-            const ctx = bTex.getContext();
-            const gV = ctx.createLinearGradient(0, 0, 0, bh);
-            gV.addColorStop(0,   "rgba(255, 255, 255, 0)");
-            gV.addColorStop(0.35,"rgba(245, 160, 255, 0.92)");
-            gV.addColorStop(0.7, "rgba(217, 70, 239, 0.95)");
-            gV.addColorStop(1,   "rgba(168, 85, 247, 0)");
-            ctx.fillStyle = gV;
-            ctx.fillRect(bw / 2 - 4, 0, 8, bh);
-
-            // Lõi trắng rực mảnh ở giữa tia
-            const gCore = ctx.createLinearGradient(0, 0, 0, bh);
-            gCore.addColorStop(0,   "rgba(255, 255, 255, 0)");
-            gCore.addColorStop(0.45,"rgba(255, 255, 255, 1)");
-            gCore.addColorStop(0.75,"rgba(255, 220, 255, 0.9)");
-            gCore.addColorStop(1,   "rgba(255, 255, 255, 0)");
-            ctx.fillStyle = gCore;
-            ctx.fillRect(bw / 2 - 1.5, bh * 0.1, 3, bh * 0.8);
-            bTex.refresh();
-        }
-
-        const sparkKey = "wizard_arcane_spark_24";
-        if (!this.textures.exists(sparkKey)) {
-            const s = 24;
-            const sTex = this.textures.createCanvas(sparkKey, s, s);
-            const ctx = sTex.getContext();
-            const g = ctx.createRadialGradient(s / 2, s / 2, 1, s / 2, s / 2, s / 2);
-            g.addColorStop(0,   "rgba(255, 255, 255, 1)");
-            g.addColorStop(0.35,"rgba(244, 140, 255, 0.9)");
-            g.addColorStop(0.7, "rgba(192, 38, 211, 0.35)");
-            g.addColorStop(1,   "rgba(168, 85, 247, 0)");
-            ctx.fillStyle = g;
-            ctx.fillRect(0, 0, s, s);
-            sTex.refresh();
-        }
-
-        // 3. Đặt 2 lớp vòng ma pháp nằm phẳng hoàn toàn trên mặt đất như bóng (Container scaleY = 0.42)
-        // Khi xoay runeOuter/runeInner bên trong Container dẹt, vòng tròn xoay mượt trên mặt phẳng đất không bị lật đứng!
-        const groundContainer = this.add.container(sx, footY + 4 * minR)
-            .setDepth(8)
-            .setScale(1, 0.42);
-
-        const runeOuter = this.add.image(0, 0, runeKey)
-            .setBlendMode(Phaser.BlendModes.ADD)
-            .setScale(0.92 * minR)
-            .setAlpha(0.86);
-        const runeInner = this.add.image(0, 0, runeKey)
-            .setBlendMode(Phaser.BlendModes.ADD)
-            .setScale(0.62 * minR)
-            .setAlpha(0.76);
-        groundContainer.add([runeOuter, runeInner]);
-
-        // Nhịp thở phát sáng mềm cho vòng ma pháp dưới chân
-        this.tweens.add({
-            targets: runeOuter,
-            alpha: { from: 0.70, to: 0.96 },
-            duration: 1300,
-            yoyo: true,
-            repeat: -1,
-            ease: "Sine.easeInOut",
-        });
-
-        // 4. Dải năng lượng xoáy 3D ôm rộng quanh thân Phù Thủy (tách lớp Back depth 9 & Front depth 11)
-        const vortexBack  = this.add.graphics().setDepth(9).setBlendMode(Phaser.BlendModes.ADD);
-        const vortexFront = this.add.graphics().setDepth(11).setBlendMode(Phaser.BlendModes.ADD);
-
-        let phase = 0;
-        const drawSwirlRibbons = () => {
-            if (!vortexBack?.active || !vortexFront?.active) return;
-            phase += 0.042;
-            runeOuter.rotation += 0.012;
-            runeInner.rotation -= 0.020;
-
-            vortexBack.clear();
-            vortexFront.clear();
-
-            // 2 vòng ribbon nghiêng xoáy rộng quanh người Phù Thủy
-            const ribbons = [
-                { rx: 68 * minR, ry: 23 * minR, cy: sy - 14 * minR, tilt: 0.14, speed: 1,     color: 0xe879f9, width: 3.2 * minR },
-                { rx: 56 * minR, ry: 18 * minR, cy: sy - 38 * minR, tilt: -0.18, speed: -1.35, color: 0xc026d3, width: 2.5 * minR },
-            ];
-
-            ribbons.forEach((rb, ri) => {
-                const segs = 36;
-                const arcLen = Math.PI * 1.45;
-                const startA = phase * rb.speed + ri * 2.1;
-                for (let i = 0; i < segs; i++) {
-                    const t0 = i / segs;
-                    const t1 = (i + 1) / segs;
-                    const a0 = startA + t0 * arcLen;
-                    const a1 = startA + t1 * arcLen;
-                    const env = Math.sin(t0 * Math.PI); // mờ 2 đầu dải năng lượng
-
-                    const x0 = sx + Math.cos(a0) * rb.rx;
-                    const y0 = rb.cy + Math.sin(a0) * rb.ry + Math.cos(a0) * rb.rx * rb.tilt;
-                    const x1 = sx + Math.cos(a1) * rb.rx;
-                    const y1 = rb.cy + Math.sin(a1) * rb.ry + Math.cos(a1) * rb.rx * rb.tilt;
-
-                    // sin(a) >= 0 nằm phía TRƯỚC Phù Thủy, < 0 nằm phía SAU
-                    const targetG = Math.sin((a0 + a1) * 0.5) >= 0 ? vortexFront : vortexBack;
-                    targetG.lineStyle(rb.width * (0.55 + 0.6 * env), rb.color, 0.72 * env);
-                    targetG.beginPath();
-                    targetG.moveTo(x0, y0);
-                    targetG.lineTo(x1, y1);
-                    targetG.strokePath();
-
-                    // Lõi trắng hồng mỏng sáng rực bên trong dải xoáy
-                    targetG.lineStyle(rb.width * 0.35 * env, 0xffffff, 0.65 * env);
-                    targetG.beginPath();
-                    targetG.moveTo(x0, y0);
-                    targetG.lineTo(x1, y1);
-                    targetG.strokePath();
-                }
-            });
+        const scale = Math.min(width / 1920, height / 1080);
+        const x = spot.rx * width;
+        const y = spot.ry * height;
+        const { hitArea, focus, cast } = createLabWizard(this, { x, y, scale, flipX: spot.flipX });
+        const openUpgrade = () => {
+            if (this._tarotModal) return;
+            focus(false);
+            cast({ onReveal: () => this.input.enabled && openTarotUpgradeModal(this, {
+                onUpgradeSuccess: ({ critical }) => { if (this.sys.isActive()) cast({ critical }); },
+            }) });
         };
-        drawSwirlRibbons();
-        this._wizardAuraTimer = this.time.addEvent({ delay: 20, loop: true, callback: drawSwirlRibbons });
-
-        // 5. Các tia ánh sáng tím bay thẳng lên (giống mẫu buff tím)
-        const beamCount = 8;
-        for (let i = 0; i < beamCount; i++) {
-            const isFront = i % 2 === 0;
-            const beam = this.add.image(sx, footY, beamKey)
-                .setDepth(isFront ? 11 : 9)
-                .setBlendMode(Phaser.BlendModes.ADD)
-                .setOrigin(0.5, 1)
-                .setAlpha(0);
-
-            const launchBeam = () => {
-                if (!beam?.active) return;
-                const offsetX = Phaser.Math.FloatBetween(-48, 48) * minR;
-                const startY  = footY + Phaser.Math.FloatBetween(-8, 6) * minR;
-                const scaleX  = Phaser.Math.FloatBetween(0.32, 0.75) * minR;
-                const scaleY  = Phaser.Math.FloatBetween(0.55, 1.15) * minR;
-                beam.setPosition(sx + offsetX, startY).setScale(scaleX, scaleY * 0.4).setAlpha(0);
-
-                this.tweens.add({
-                    targets: beam,
-                    y: startY - Phaser.Math.FloatBetween(68, 125) * minR,
-                    scaleY: scaleY,
-                    alpha: { from: 0, to: 0.9 },
-                    duration: Phaser.Math.Between(650, 1050),
-                    ease: "Cubic.easeOut",
-                    onComplete: () => {
-                        if (!beam?.active) return;
-                        this.tweens.add({
-                            targets: beam,
-                            y: beam.y - 32 * minR,
-                            alpha: 0,
-                            duration: Phaser.Math.Between(350, 550),
-                            ease: "Quad.easeIn",
-                            onComplete: () => this.time.delayedCall(Phaser.Math.Between(120, 650), launchBeam),
-                        });
-                    },
-                });
-            };
-            this.time.delayedCall(i * 190, launchBeam);
-        }
-
-        // 6. Các hạt mana tím-trắng lơ lửng bay xoáy lên quanh Phù Thủy
-        for (let i = 0; i < 12; i++) {
-            const sp = this.add.image(sx, footY, sparkKey)
-                .setDepth(11)
-                .setBlendMode(Phaser.BlendModes.ADD)
-                .setAlpha(0);
-
-            const launchSpark = () => {
-                if (!sp?.active) return;
-                const ox = Phaser.Math.FloatBetween(-50, 50) * minR;
-                const oy = footY + Phaser.Math.FloatBetween(-10, 8) * minR;
-                const sc = Phaser.Math.FloatBetween(0.32, 0.78) * minR;
-                sp.setPosition(sx + ox, oy).setScale(sc).setAlpha(0);
-
-                this.tweens.add({
-                    targets: sp,
-                    x: sx + ox + Phaser.Math.FloatBetween(-22, 22) * minR,
-                    y: oy - Phaser.Math.FloatBetween(75, 138) * minR,
-                    alpha: { from: 0.95, to: 0 },
-                    scale: sc * 0.25,
-                    duration: Phaser.Math.Between(1100, 1800),
-                    ease: "Sine.easeOut",
-                    onComplete: () => this.time.delayedCall(Phaser.Math.Between(80, 500), launchSpark),
-                });
-            };
-            this.time.delayedCall(i * 140, launchSpark);
-        }
+        const station = createLabStation(this, "upgrade", x, Math.max(95, y - 213 * scale), {
+            floorY: y + 39 * scale,
+            beamWidthScale: 1.32,
+            skipFloorZone: true,
+            onOpen: openUpgrade,
+            onHover: focus,
+        });
+        hitArea.on("pointerup", openUpgrade);
+        hitArea.on("pointerover", () => station?.setStationHover?.(true));
+        hitArea.on("pointerout", () => station?.setStationHover?.(false));
     }
 
-    // ────────────────────────────────────────────────────────────────
-    //  Kết nối socket (hoặc dùng lại socket đã có) → join lab room
-    // ────────────────────────────────────────────────────────────────
     _connectAndJoin() {
         const pd      = getPlayerData(this);
         const profile = getActiveProfile(this);
@@ -558,7 +177,8 @@ export default class LabScene extends Phaser.Scene {
 
         // Dùng lại socket từ registry nếu có
         let socket = this.registry.get("gameSocket");
-        if (socket && socket.connected) {
+        this._ownsSocket = !socket;
+        if (socket) {
             this._socket = socket;
         } else {
             this._socket = io(SERVER_URL, {
@@ -578,18 +198,18 @@ export default class LabScene extends Phaser.Scene {
         this._skin     = skin;
         this._myName   = name;
 
-        const doJoin = () => {
+        this._joinLab = () => {
             this._socket.emit("lab:join", { name, charName, skin });
         };
 
-        if (this._socket.connected) {
-            doJoin();
-        } else {
-            this._socket.once("connect", doJoin);
-        }
+        this._socket.on("connect", this._joinLab);
+        if (this._socket.connected) this._joinLab();
+        else if (!this._socket.active) this._socket.connect();
 
         // ── Nhận danh sách phòng khi vào ─────────────────────────────
         this._socket.on("lab:joined", (data) => {
+            this._pendingMembers.clear();
+            for (const id of Object.keys(this._memberSprites)) this._removeMember(id);
             this._labId      = data.lab_id;
             this._mySpotIndex = data.spot_index;
             this._buildLabInfo(data.lab_id);
@@ -605,6 +225,7 @@ export default class LabScene extends Phaser.Scene {
 
         // ── Người rời ────────────────────────────────────────────────
         this._socket.on("lab:member_left", (data) => {
+            this._pendingMembers.delete(data.user_id);
             this._removeMember(data.user_id);
         });
     }
@@ -648,7 +269,11 @@ export default class LabScene extends Phaser.Scene {
                     );
                 }
             }
+            this._pendingMembers.set(member.user_id, member);
             this.load.once("complete", () => {
+                if (!this.sys.isActive() || this._pendingMembers.get(member.user_id) !== member) return;
+                this._pendingMembers.delete(member.user_id);
+                if (!this.textures.exists(frame0)) return;
                 this._buildAnim(animKey, character, skin);
                 this._doSpawnMember(member, sx, sy, minR, animKey);
             });
@@ -681,7 +306,7 @@ export default class LabScene extends Phaser.Scene {
         const frame0    = `${character}_${skin}_idle_000`;
 
         const sprite = this.add.sprite(sx, sy, frame0)
-            .setScale(0.35 * minR).setOrigin(0.5, 0.8).setDepth(10 + (isMe ? 1 : 0))
+            .setScale(0.29 * minR).setOrigin(0.5, 0.8).setDepth(10 + (isMe ? 1 : 0))
             .setFlipX(shouldFlip);
         if (this.anims.exists(animKey)) sprite.play(animKey);
 
@@ -690,31 +315,26 @@ export default class LabScene extends Phaser.Scene {
             sprite.setTint(0xeeffee);
         }
 
-        const shadow = this.add.ellipse(sx, sy + 5, 52 * minR, 18 * minR, 0x000000, 0.32)
+        const shadow = this.add.ellipse(sx, sy + 5, 44 * minR, 15 * minR, 0x000000, 0.32)
             .setOrigin(0.5).setDepth(9);
 
         const nameColor = isMe ? "#ffff88" : "#ffffff";
-        const nameText  = this.add.text(sx, sy - 156 * minR, member.name || "Player", {
-            fontFamily: "Signika", fontSize: Math.floor(24 * minR) + "px",
+        const nameText  = this.add.text(sx, sy - 178 * minR, member.name || "Player", {
+            fontFamily: "Signika", fontSize: Math.round(27 * minR) + "px",
             color: nameColor, fontStyle: "bold",
             stroke: "#000000", strokeThickness: 5,
+            shadow: { offsetX: 0, offsetY: 2, color: "#000000", blur: 3, fill: true },
+            resolution: 2,
         }).setOrigin(0.5).setDepth(12);
 
-        // Nhãn "Bạn" nếu là mình
-        let meTag = null;
-        if (isMe) {
-            meTag = this.add.text(sx, sy - 182 * minR, "[ Bạn ]", {
-                fontFamily: "Signika", fontSize: Math.floor(15 * minR) + "px",
-                color: "#88ffcc", stroke: "#000", strokeThickness: 3,
-            }).setOrigin(0.5).setDepth(12);
-        }
-
-        this._memberSprites[member.user_id] = { sprite, shadow, nameText, meTag };
+        this._memberSprites[member.user_id] = { sprite, shadow, nameText };
 
         // Hiệu ứng nhảy xuống khi xuất hiện
         const origY = sy;
         sprite.y = sy - 80 * minR;
         sprite.setAlpha(0);
+        const activeWingId = member.active_wing_id ?? (isMe ? getPlayerData(this)?.user?.active_wing_id : undefined);
+        setCharacterWing(this, sprite, character, skin, activeWingId, member.user_id);
         this.tweens.add({
             targets: sprite, y: origY, alpha: 1,
             duration: 400, ease: "Bounce.easeOut",
@@ -740,7 +360,7 @@ export default class LabScene extends Phaser.Scene {
 
     _showNotice(msg) {
         const { width, height } = this.scale;
-        const t = this.add.text(width / 2, height - 60, msg, {
+        const t = this.add.text(width / 2, height - 94, msg, {
             fontFamily: "Signika", fontSize: "16px",
             color: "#aaffdd", stroke: "#000", strokeThickness: 3,
             backgroundColor: "#00000077", padding: { x: 12, y: 5 },
@@ -766,6 +386,8 @@ export default class LabScene extends Phaser.Scene {
         this._memberSprites = {};
         // Tắt các socket listeners của lab để không bị duplicate
         if (this._socket) {
+            this._socket.off("connect", this._joinLab);
+            if (this._ownsSocket) this._socket.disconnect();
             this._socket.off("lab:joined");
             this._socket.off("lab:member_joined");
             this._socket.off("lab:member_left");

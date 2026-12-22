@@ -26,7 +26,7 @@ const STYLES = {
     @import url('https://fonts.googleapis.com/css2?family=Signika:wght@700&display=swap');
 
     #splash-ui {
-      position: fixed;
+      position: absolute;
       inset: 0;
       display: flex;
       flex-direction: column;
@@ -111,7 +111,7 @@ const STYLES = {
 
     /* Chữ — trắng ngà, viền teal nhẹ, hòa tông */
     #splash-label {
-      font-family: 'Signika', sans-serif;
+      font-family: Signika, sans-serif;
       font-size: 17px;
       font-weight: 700;
       color: #f4f4f6ac;
@@ -130,10 +130,10 @@ const STYLES = {
 
   /* ── ENERGY ORB ─────────────────────────────────────── */
   orb: `
-    @import url('https://fonts.googleapis.com/css2?family=Orbitron:wght@700&display=swap');
+    @import url('https://fonts.googleapis.com/css2?family=Signika:wght@300..700&display=swap');
 
     #splash-ui {
-      position: fixed;
+      position: absolute;
       inset: 0;
       display: flex;
       flex-direction: column;
@@ -197,7 +197,7 @@ const STYLES = {
     }
 
     #splash-label {
-      font-family: 'Orbitron', monospace;
+      font-family: "Signika", sans-serif;
       font-size: 14px;
       font-weight: 700;
       word-space: 1px;
@@ -215,10 +215,10 @@ const STYLES = {
 
   /* ── SHIMMER PILL ───────────────────────────────────── */
   shimmer: `
-    @import url('https://fonts.googleapis.com/css2?family=Nunito:wght@800&display=swap');
+    @import url('https://fonts.googleapis.com/css2?family=Signika:wght@300..700&display=swap');
 
     #splash-ui {
-      position: fixed;
+      position: absolute;
       inset: 0;
       display: flex;
       flex-direction: column;
@@ -284,7 +284,7 @@ const STYLES = {
     }
 
     #splash-label {
-      font-family: 'Nunito', sans-serif;
+      font-family: "Signika", sans-serif;
       font-size: 18px;
       font-weight: 800;
       color: #fff;
@@ -420,7 +420,7 @@ export default class SplashScene extends Phaser.Scene {
       ui.appendChild(lbl);
     }
 
-    document.body.appendChild(ui);
+    canvas.parentElement.appendChild(ui);
 
     this._splashUI    = ui;
     this._splashStyle = style;
@@ -474,7 +474,7 @@ export default class SplashScene extends Phaser.Scene {
         border: 1.5px solid rgba(100,180,255,0.5);
         border-radius: 30px;
         color: #fff;
-        font-family: 'Signika', sans-serif;
+        font-family: Signika, sans-serif;
         font-size: 15px;
         font-weight: 700;
         cursor: pointer;
@@ -487,7 +487,7 @@ export default class SplashScene extends Phaser.Scene {
       #splash-reconnect:hover { transform: scale(1.07); }
       #splash-reconnect:active { transform: scale(0.95); }
       #splash-reconnect-note {
-        font-family: 'Signika', sans-serif;
+        font-family: Signika, sans-serif;
         font-size: 12px;
         color: rgba(180,210,255,0.7);
         pointer-events: none;

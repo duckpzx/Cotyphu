@@ -1,4 +1,5 @@
 import { getPlayerData, setPlayerData, getActiveProfile } from "../server/utils/playerData.js";
+import { preloadWingAnimation } from "../utils/wingAnimation.js";
 import EcoinManager from "../server/utils/ecoinManager.js";
 import ChatWidget from "./components/ChatWidget.js";
 import FriendPanel from "./components/FriendPanel.js";
@@ -7,6 +8,7 @@ import { tarotLevelKey, tarotImagePath } from "../utils/tarotLevel.js";
 import { setupClickSound, playTabSound, playOutSound, isMusicEnabled, getAudioTrackUrl, getAudioTrackVolume, isAudioTrackEnabled } from "../utils/clickSound.js";
 import { openPayosTopUpFlow } from "../utils/payosModal.js";
 import { openSupportModal } from "../utils/supportModal.js";
+import { mountPlayerRewardMail } from "../utils/playerRewardMail.js";
 import { renderAvatarBadge } from "../utils/avatarBadge.js";
 import { createSettingsButton } from "../utils/settingsBar.js";
 import { createCandyPillButton, getCandyButtonDataURL } from "../utils/candyButton.js";
@@ -15,6 +17,14 @@ import { drawRecessedInfoTray } from "../utils/charSkillCard.js";
 import { getGlassCornerRibbonDataURL } from "../utils/glassRibbon.js";
 import { renderProfileCardView } from "../utils/profileCardView.js";
 import { getItemRarityTier } from "../utils/rarityCard.js";
+import {
+  preloadVipBadgeSheet,
+  createPhaserVipBadge,
+  fetchMyVipStatus,
+  openVipModal,
+} from "../utils/vipBadge.js";
+import { getClaimableVipTiers, normalizeVipTier } from "../shared/vipTiers.js";
+import { ANNOUNCEMENT_ICONS_PATH } from "../utils/gameIcons.js";
 
 // ── Helper: tính trạng thái khí quyển 24h mượt mà (Bình minh → Sáng → Trưa → Hoàng hôn → Đêm) ──
 function computeLobbyAtmosphere(hourFloat) {
@@ -61,8 +71,13 @@ export default class LobbyScene extends Phaser.Scene {
   }
 
   preload() {
+    preloadWingAnimation(this);
     // Load cả 2 nền mặc định, đồng thời kiểm tra cấu hình sảnh tùy biến từ Admin
     this.load.image("lobby-bg-light", "assets/ui/lobby/background_light.png");
+    if (!this.textures.exists("world_announcement_badges")) {
+      this.load.image("world_announcement_badges", ANNOUNCEMENT_ICONS_PATH);
+    }
+    preloadVipBadgeSheet(this);
     this.load.image("lobby-bg-dark",  "assets/ui/lobby/background_dark.png");
 
     this._lobbyConfig = null;
@@ -150,12 +165,6 @@ export default class LobbyScene extends Phaser.Scene {
       .setDepth(81)
       .setVisible(false);
 
-    supportBtn.on("pointerover", () => {
-      this.tweens.add({ targets: supportBtn, scaleX: supportBtn.scaleX * 1.08, scaleY: supportBtn.scaleY * 1.08, duration: 110, ease: "Back.easeOut" });
-    });
-    supportBtn.on("pointerout", () => {
-      supportBtn.setDisplaySize(72, 72);
-    });
     supportBtn.on("pointerup", () => {
       supportDot.setVisible(false);
       const pd = getPlayerData(this);
@@ -171,6 +180,7 @@ export default class LobbyScene extends Phaser.Scene {
     });
     this._supportBtn = supportBtn;
     this._supportUnreadDot = supportDot;
+    mountPlayerRewardMail(this, this.player?.token);
 
     // ===== NỀN SẢNH CHUYỂN CẢNH KHÍ QUYỂN 24 GIỜ (DAY ↔ NIGHT CROSSFADE) =====
     const lCfg = this._lobbyConfig;
@@ -430,20 +440,19 @@ createTopBar() {
 
 
   // ===== AVATAR =====
-// ===== CỤM PROFILE (AVATAR + TÊN) =====
-  const profileX = 40; // Vị trí bắt đầu của cụm
-  const profileBgWidth = 220; 
+  // ===== CỤM PROFILE (AVATAR + TÊN + HUY HIỆU CẤP VIP) =====
+  const profileX = 40;
+  const profileBgWidth = 248;
   const profileBgHeight = 48;
-  const avatarSize = 55; // Kích thước bạn muốn
+  const avatarSize = 55;
   const avatarRadius = avatarSize / 2;
 
-  // 1. Vẽ khung nền thẫm cho Profile (nằm dưới Avatar và Tên)
+  // 1. Vẽ khung nền thẫm cho Profile (nằm dưới Avatar, Tên & Huy hiệu VIP)
   const profileBg = this.add.graphics();
-  profileBg.fillStyle(0x0f0f0f, 0.4);
-  // Vẽ lùi lại một chút để Avatar đè lên đầu khung
-  profileBg.fillRoundedRect(profileX + 20, y - profileBgHeight / 2, profileBgWidth, profileBgHeight, 8);
-  profileBg.lineStyle(2, 0x1f1f1f, 0.2);
-  profileBg.strokeRoundedRect(profileX + 20, y - profileBgHeight / 2, profileBgWidth, profileBgHeight, 8);
+  profileBg.fillStyle(0x0f0f0f, 0.42);
+  profileBg.fillRoundedRect(profileX + 20, y - profileBgHeight / 2, profileBgWidth, profileBgHeight, 10);
+  profileBg.lineStyle(1.8, 0x1f1f1f, 0.28);
+  profileBg.strokeRoundedRect(profileX + 20, y - profileBgHeight / 2, profileBgWidth, profileBgHeight, 10);
   profileBg.setDepth(102);
 
   // 2. Vẽ Avatar người chơi (nguyên ảnh bo góc trắng + bóng đổ mềm giống Bảng Xếp Hạng)
@@ -498,10 +507,13 @@ createTopBar() {
       .catch(() => {});
   }
 
-  // 3. Tên người chơi (đặt vào trong khung nền)
-  const name = this.add.text(profileX + avatarSize + 15, y, this.playerName, {
+  // 3. Tên người chơi (căn gọn nhường chỗ hài hòa cho huy hiệu VIP bên phải)
+  const vipSlotW = 58;
+  const nameStartX = profileX + avatarSize + 14;
+  const maxNameW = (profileX + 20 + profileBgWidth - vipSlotW - 8) - nameStartX;
+  const name = this.add.text(nameStartX, y, this.playerName, {
     fontFamily: "Signika",
-    fontSize: "23px",
+    fontSize: "21px",
     fontWeight: "bold",
     color: "#ffffff",
     stroke: "#222222",
@@ -509,17 +521,121 @@ createTopBar() {
   })
   .setOrigin(0, 0.5)
   .setDepth(104);
+  if (name.width > maxNameW && maxNameW > 40) {
+    name.setScale(maxNameW / name.width);
+  }
 
-  // ── Click vào cụm profile → mở panel thông tin + lịch sử ─────────
+  // Vách ngăn tinh tế giữa Tên và Huy hiệu VIP
+  const vipDividerX = profileX + 20 + profileBgWidth - vipSlotW - 4;
+  const vipDivider = this.add.graphics().setDepth(103);
+  vipDivider.lineStyle(1, 0xffffff, 0.16);
+  vipDivider.lineBetween(vipDividerX, y - 13, vipDividerX, y + 13);
+
+  // 4. Huy hiệu Cấp VIP hiện tại (F/E/D/C/SS/VIP) ngay ngoài sảnh — hover chỉ sáng nhẹ, KHÔNG viền, KHÔNG zoom
+  const vipCx = profileX + 20 + profileBgWidth - vipSlotW / 2 - 2;
+  const vipCy = y;
+
+  let lobbyVipBadgeImg = null;
+  let lobbyVipGlowImg = null;
+  let lobbyVipDotG = null;
+  let lobbyVipHovering = false;
+
+  const renderLobbyVipBadge = (vipData) => {
+    if (!this.sys?.isActive?.()) return;
+    const rawTier = vipData?.vip_tier || this.player?.user?.vip_tier || window.__myVipStatus?.vip_tier || "F";
+    const tier = normalizeVipTier(rawTier) || "F";
+    const claimable = vipData
+      ? getClaimableVipTiers(vipData.total_topup_vnd || 0, vipData.claimed_tiers || [])
+      : [];
+
+    if (lobbyVipBadgeImg) { try { lobbyVipBadgeImg.destroy(); } catch {} lobbyVipBadgeImg = null; }
+    if (lobbyVipGlowImg) { try { lobbyVipGlowImg.destroy(); } catch {} lobbyVipGlowImg = null; }
+    if (lobbyVipDotG) { try { lobbyVipDotG.destroy(); } catch {} lobbyVipDotG = null; }
+
+    const onBadgeReady = (img, info) => {
+      if (!this.sys?.isActive?.()) return;
+      lobbyVipBadgeImg = img;
+      // Lớp sáng cộng (ADD) trùng khớp hình khối huy hiệu → hover chỉ sáng nhẹ, KHÔNG viền, KHÔNG zoom
+      if (info?.key && this.textures?.exists(info.key)) {
+        lobbyVipGlowImg = this.add.image(vipCx, vipCy, info.key)
+          .setOrigin(0.5)
+          .setDisplaySize(info.w, info.h)
+          .setBlendMode(Phaser.BlendModes.ADD)
+          .setAlpha(lobbyVipHovering ? 0.34 : 0)
+          .setDepth(106);
+      }
+
+      if (claimable.length > 0) {
+        const dotX = vipCx + (info?.innerW || 38) / 2 - 2;
+        const dotY = vipCy - (info?.innerH || 24) / 2 + 1;
+        lobbyVipDotG = this.add.graphics().setDepth(108);
+        lobbyVipDotG.fillStyle(0xfffdf5, 1);
+        lobbyVipDotG.fillCircle(dotX, dotY, 5.5);
+        lobbyVipDotG.fillStyle(0xef4444, 1);
+        lobbyVipDotG.fillCircle(dotX, dotY, 4.1);
+      }
+    };
+
+    createPhaserVipBadge(this, {
+      x: vipCx,
+      y: vipCy,
+      tier,
+      height: 26,
+      depth: 105,
+      onReady: onBadgeReady,
+    });
+  };
+  this._refreshLobbyVipBadge = renderLobbyVipBadge;
+
+  renderLobbyVipBadge(window.__myVipStatus || null);
+  if (myUid) {
+    fetchMyVipStatus(myUid).then((vipData) => {
+      if (vipData) renderLobbyVipBadge(vipData);
+    });
+  }
+
+  // Vùng click riêng cho Huy hiệu VIP (mở trực tiếp bảng Ưu đãi VIP)
+  const vipZone = this.add.zone(vipCx, vipCy, vipSlotW, profileBgHeight + 4)
+    .setInteractive({ cursor: "pointer" })
+    .setDepth(112);
+
+  vipZone.on("pointerover", () => {
+    lobbyVipHovering = true;
+    if (lobbyVipGlowImg?.active) {
+      this.tweens.killTweensOf(lobbyVipGlowImg);
+      this.tweens.add({ targets: lobbyVipGlowImg, alpha: 0.34, duration: 120 });
+    }
+  });
+  vipZone.on("pointerout", () => {
+    lobbyVipHovering = false;
+    if (lobbyVipGlowImg?.active) {
+      this.tweens.killTweensOf(lobbyVipGlowImg);
+      this.tweens.add({ targets: lobbyVipGlowImg, alpha: 0, duration: 120 });
+    }
+  });
+  vipZone.on("pointerdown", () => {
+    openVipModal({
+      scene: this,
+      userId: myUid,
+      onClaimed: (updated) => {
+        if (updated) renderLobbyVipBadge(updated);
+        else fetchMyVipStatus(myUid).then((d) => d && renderLobbyVipBadge(d));
+      },
+    });
+  });
+
+  // ── Click vào phần Avatar + Tên → mở panel hồ sơ & lịch sử ───────
+  const profileClickLeft = profileX;
+  const profileClickW = vipDividerX - profileClickLeft;
   const profileZone = this.add.zone(
-    profileX + 20 + profileBgWidth / 2,
+    profileClickLeft + profileClickW / 2,
     y,
-    profileBgWidth + avatarSize / 2,
+    profileClickW,
     profileBgHeight + 10
   ).setInteractive({ cursor: "pointer" }).setDepth(110);
 
   profileZone.on("pointerover", () => {
-    profileBg.setAlpha(0.7);
+    profileBg.setAlpha(0.78);
     name.setTint(0xffff88);
   });
   profileZone.on("pointerout", () => {
@@ -527,12 +643,12 @@ createTopBar() {
     name.clearTint();
   });
   profileZone.on("pointerdown", () => {
-    this.tweens.add({ targets: profileBg, alpha: 0.3, duration: 80, yoyo: true });
+    this.tweens.add({ targets: profileBg, alpha: 0.45, duration: 80, yoyo: true });
     this._openMyProfilePanel(width, height);
   });
 
 // ===== CỤM COIN (KHUNG NỀN THẪM) =====
-  const coinX = 310;
+  const coinX = 324;
   const bgWidth = 240;
   const bgHeight = 48;
 
@@ -748,23 +864,117 @@ createTopBar() {
 
   });
   
+  const buildCyanOutlineGlowTexture = (srcKey) => {
+    const glowKey = `lobby_dock_cyan_glow_v1_${srcKey}`;
+    if (this.textures.exists(glowKey)) {
+      const f = this.textures.get(glowKey).getSourceImage();
+      return f ? { key: glowKey, w: f.width / 2, h: f.height / 2 } : null;
+    }
+    const srcImg = this.textures.get(srcKey)?.getSourceImage?.();
+    if (!srcImg || !srcImg.width || !srcImg.height) return null;
+
+    const PAD = 22;
+    const DPR = 2;
+    const lw = srcImg.width + PAD * 2;
+    const lh = srcImg.height + PAD * 2;
+
+    // 1) Tạo mask silhouette xanh lam sáng chuẩn theo đúng đường viền alpha của icon
+    const makeTintSil = (color) => {
+      const c = document.createElement("canvas");
+      c.width = srcImg.width * DPR;
+      c.height = srcImg.height * DPR;
+      const g = c.getContext("2d");
+      g.scale(DPR, DPR);
+      g.drawImage(srcImg, 0, 0, srcImg.width, srcImg.height);
+      g.globalCompositeOperation = "source-in";
+      g.fillStyle = color;
+      g.fillRect(0, 0, srcImg.width, srcImg.height);
+      return c;
+    };
+
+    const silHalo = makeTintSil("#1ad1ff");
+    const silRim  = makeTintSil("#7cf4ff");
+    const silCore = makeTintSil("#dcfcff");
+
+    const cvs = document.createElement("canvas");
+    cvs.width = lw * DPR;
+    cvs.height = lh * DPR;
+    const ctx = cvs.getContext("2d");
+    ctx.scale(DPR, DPR);
+    ctx.imageSmoothingEnabled = true;
+    ctx.imageSmoothingQuality = "high";
+
+    // 2) Lớp hào quang xanh dương mềm tỏa rộng quanh đường viền icon
+    ctx.save();
+    ctx.shadowColor = "rgba(0, 204, 255, 0.95)";
+    ctx.shadowBlur = 11;
+    ctx.globalAlpha = 0.85;
+    ctx.drawImage(silHalo, PAD, PAD, srcImg.width, srcImg.height);
+    ctx.shadowBlur = 6;
+    ctx.globalAlpha = 0.72;
+    ctx.drawImage(silHalo, PAD, PAD, srcImg.width, srcImg.height);
+    ctx.restore();
+
+    // 3) Vòng viền xanh băng sắc nét ôm sát theo đúng hình khối icon
+    ctx.save();
+    ctx.shadowColor = "rgba(102, 236, 255, 0.92)";
+    ctx.shadowBlur = 3.5;
+    ctx.globalAlpha = 0.88;
+    const ringR = 2.6;
+    for (let k = 0; k < 12; k++) {
+      const ang = (Math.PI * 2 * k) / 12;
+      ctx.drawImage(
+        silRim,
+        PAD + Math.cos(ang) * ringR,
+        PAD + Math.sin(ang) * ringR,
+        srcImg.width,
+        srcImg.height
+      );
+    }
+    ctx.restore();
+
+    // 4) Viền sáng băng mảnh sát mép tiếp xúc icon
+    ctx.save();
+    ctx.globalAlpha = 0.55;
+    const coreR = 1.1;
+    for (let k = 0; k < 8; k++) {
+      const ang = (Math.PI * 2 * k) / 8;
+      ctx.drawImage(
+        silCore,
+        PAD + Math.cos(ang) * coreR,
+        PAD + Math.sin(ang) * coreR,
+        srcImg.width,
+        srcImg.height
+      );
+    }
+    ctx.restore();
+
+    this.textures.addCanvas(glowKey, cvs);
+    return { key: glowKey, w: lw, h: lh };
+  };
+
   const menuIcons = [friend, shop, bag, tarot];
 
   menuIcons.forEach(icon => {
-      let glowFx = null;
+    const glowInfo = buildCyanOutlineGlowTexture(icon.texture.key);
+    const glowImg = glowInfo
+      ? this.add.image(icon.x, icon.y, glowInfo.key)
+          .setDisplaySize(glowInfo.w * icon.scaleX, glowInfo.h * icon.scaleY)
+          .setDepth(102.5)
+          .setAlpha(0)
+      : null;
 
-      icon.on('pointerover', () => {
-          if (icon.postFX && !glowFx) {
-              glowFx = icon.postFX.addGlow(0x66e8ff, 3.6, 0, false, 0.2, 12);
-          }
-      });
+    icon.on("pointerover", () => {
+      if (!glowImg?.active) return;
+      this.tweens.killTweensOf(glowImg);
+      this.tweens.add({ targets: glowImg, alpha: 1, duration: 90, ease: "Quad.easeOut" });
+    });
 
-      icon.on('pointerout', () => {
-          if (icon.postFX && glowFx) {
-              icon.postFX.remove(glowFx);
-              glowFx = null;
-          }
-      });
+    icon.on("pointerout", () => {
+      if (!glowImg?.active) return;
+      this.tweens.killTweensOf(glowImg);
+      this.tweens.add({ targets: glowImg, alpha: 0, duration: 110, ease: "Quad.easeOut" });
+    });
   });
 
   // ── WORLD CHAT ────────────────────────────────────────────────────

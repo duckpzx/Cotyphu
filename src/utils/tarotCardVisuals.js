@@ -7,6 +7,8 @@
 //  - Pure formatting helpers (escapeHtml, formatShortNumber)
 // =============================================================================
 
+export const LUCK_BOOK_URL = "assets/gameplay/books/10.png";
+
 export const JELLY_PALETTES = Object.freeze({
   amber:  { top: "#ffedb3", mid: "#d98e24", bot: "#964f06", glowBot: "#ffd97d", lip: "#572a02", border: "#4d2402", stroke: "#3d1a00" },
   gold:   { top: "#fff366", mid: "#ff9900", bot: "#de4500", glowBot: "#ffd95c", lip: "#852200", border: "#731e00", stroke: "#591600" },
@@ -48,9 +50,9 @@ export function getLvBadgeInfo(lv, cardW = 104) {
   const padX = 8, padY = 6, gap = 3;
 
   const tmp = document.createElement("canvas").getContext("2d");
-  tmp.font = `italic 800 ${prefixSize}px 'Baloo 2', 'Signika', sans-serif`;
+  tmp.font = `italic 800 ${prefixSize}px Signika, sans-serif`;
   const wPref = Math.ceil(tmp.measureText("LV").width);
-  tmp.font = `italic 800 ${numSize}px 'Baloo 2', 'Signika', sans-serif`;
+  tmp.font = `italic 800 ${numSize}px Signika, sans-serif`;
   const wNum = Math.ceil(tmp.measureText(String(level)).width);
 
   const cw = wPref + gap + wNum + padX * 2 + 4;
@@ -66,7 +68,7 @@ export function getLvBadgeInfo(lv, cardW = 104) {
     ctx.save();
     ctx.translate(px, py);
     ctx.transform(1, 0, -0.14, 1, 0, 0);
-    ctx.font = `800 ${fs}px 'Baloo 2', 'Signika', sans-serif`;
+    ctx.font = `800 ${fs}px Signika, sans-serif`;
     ctx.textAlign = "left";
     ctx.textBaseline = "alphabetic";
     ctx.lineJoin = "round";

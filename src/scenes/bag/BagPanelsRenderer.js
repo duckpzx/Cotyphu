@@ -12,6 +12,8 @@ import { createCardSelectionGlow } from "../../utils/selectionGlow.js";
 import { createGlassCornerRibbon } from "../../utils/glassRibbon.js";
 import { getCharacterDisplayName, getCharacterSkinName } from "../../shared/characterCatalog.js";
 import { createJellyBadge } from "../../utils/jellyBadge.js";
+import { setCharacterWing, WING_TEXTURE, wingCardFrame } from "../../utils/wingAnimation.js";
+import { equipPlayerWing } from "../../utils/playerWings.js";
 
 import { getPlayerData, setPlayerData } from "../../server/utils/playerData.js";
 
@@ -113,6 +115,8 @@ export const BagPanelsRendererMethods = {
                 if (this.anims.exists(animKey)) {
                     charSprite.play(animKey);
                 }
+                // Chỉ hiển thị cánh ĐANG TRANG BỊ — tháo cánh (activeWingId = 0) thì gỡ hẳn hiệu ứng cánh đập
+                setCharacterWing(this, charSprite, charName, skinNum, Number(this.activeWingId) || 0);
 
                 // Float animation đã tắt — nhân vật đứng yên
 
@@ -210,7 +214,25 @@ export const BagPanelsRendererMethods = {
 
         // Mẫu 4 tối giản: đặt nội dung trực tiếp lên nền giấy kem (không lồng khay lõm)
 
-        if (this.activeTab === "background") {
+        if (this.activeTab === "wing") {
+            const wing = this.myWings.find(item => item.id === this.selectedWingId);
+            if (!wing) return;
+            const equipped = wing.id === this.activeWingId;
+            push(this.add.text(leftCX, trayY + trayH / 2 - 38, wing.name, {
+                fontFamily: "Signika", fontSize: "20px", color: "#5a3308", fontStyle: "bold",
+            }).setOrigin(0.5).setDepth(6));
+            push(this.add.text(leftCX, trayY + trayH / 2 - 11, equipped ? "Đang trang bị" : "Đã sở hữu", {
+                fontFamily: "Signika", fontSize: "14px", color: "#7a5422",
+            }).setOrigin(0.5).setDepth(6));
+            const button = createCandyPillButton(this, {
+                x: leftCX, y: trayY + trayH / 2 + 28, w: 184, h: 36,
+                label: equipped ? "Tháo cánh" : "Trang bị",
+                variant: equipped ? "gray" : "blue",
+                onClick: () => this._changeEquippedWing(equipped ? 0 : wing.id),
+            });
+            push(button.img);
+            push(button.zone);
+        } else if (this.activeTab === "background") {
             const currentBg = this.myBackgrounds.find(b => Number(b.background_id || b.id) === Number(this.selectedBgId));
             const isCurrentActive = currentBg && Number(currentBg.background_id || currentBg.id) === activeBgId;
             const displayName = currentBg?.name || `Phông nền ${this.selectedBgId || ""}`;
@@ -263,8 +285,8 @@ export const BagPanelsRendererMethods = {
             const activeSkinNum = this.selectedSkinNum || currentChar?.active_skin_number || 1;
             const skinBadgeText = getCharacterSkinName(currentChar?.name, activeSkinNum);
 
-            // Mẫu 4: Tên trái + Nhãn phải, kỹ năng phẳng sắc nét đặt thẳng trên nền kem
-            const skillOpts = { flat: true, fontSize: 12, padX: 4, lineSpacing: 2.2 };
+            // Mẫu 4: Tên trái + Nhãn phải, kỹ năng phẳng sắc nét đồng bộ ưu tiên theo bậc trang phục (B / S / S+)
+            const skillOpts = { flat: true, fontSize: 11.8, padX: 4, lineSpacing: 1.8, skinNum: activeSkinNum };
             const headerH = 26;
             const divH    = 1;
             const skillH  = skill ? measureCharSkillBox(this, innerW, skill, skillOpts) : (desc ? 38 : 0);
@@ -375,10 +397,10 @@ export const BagPanelsRendererMethods = {
 
         const { rightCX, RIGHT_W, PANEL_Y } = this._layout;
 
-        const tabs   = ["NHÂN VẬT", "TRANG PHỤC", "PHÔNG NỀN"];
-        const ids    = ["character", "skin", "background"];
+        const tabs   = ["NHÂN VẬT", "TRANG PHỤC", "PHÔNG NỀN", "ĐÔI CÁNH"];
+        const ids    = ["character", "skin", "background", "wing"];
         const gap    = 6;
-        const tabW   = 162;
+        const tabW   = Math.min(162, Math.floor((RIGHT_W - 52 - gap * (tabs.length - 1)) / tabs.length));
         const tabH   = 46;
         const startX = rightCX - RIGHT_W / 2 + 26;
         const tabY   = PANEL_Y - tabH;
@@ -422,7 +444,7 @@ export const BagPanelsRendererMethods = {
     } ,
 
     _drawAllTabs(startX, panelTopY, tabW, tabH, gap) {
-        const ids = ["character", "skin", "background"];
+        const ids = ["character", "skin", "background", "wing"];
         this._tabGraphics.forEach((img, i) => {
             const tx     = startX + i * (tabW + gap);
             const active = this.activeTab === ids[i];
@@ -542,13 +564,27 @@ export const BagPanelsRendererMethods = {
             }));
         }
 
+        if (this.activeTab === "wing") {
+            items = this.myWings.map(wing => ({
+                id: wing.id,
+                type: "wing",
+                label: wing.name,
+                price: wing.price_ecoin,
+                imgKey: WING_TEXTURE,
+                frame: wingCardFrame(wing.id),
+                isActive: wing.id === this.activeWingId,
+            }));
+        }
+
         if (items.length === 0) {
             const currentChar = this.getCurrentCharacter();
             const emptyMsg = this.activeTab === "skin"
                 ? `Nhân vật ${currentChar?.name || ""} chưa có trang phục nào`
                 : this.activeTab === "background"
                     ? "Chưa có phông nền nào."
-                    : "Chưa có nhân vật nào.";
+                    : this.activeTab === "wing"
+                        ? (this._wingLoadError ? "Không tải được đôi cánh." : "Bạn chưa sở hữu đôi cánh nào.")
+                        : "Chưa có nhân vật nào.";
 
             push(this.add.text(rightCX, panelY, emptyMsg, {
                 fontFamily: "Signika", fontSize: "16px",
@@ -566,8 +602,9 @@ export const BagPanelsRendererMethods = {
         const GAP_Y  = 10;
 
         // Hiển thị đúng 3 cột cùng lúc, tính CARD_W từ RIGHT_W
-        const VISIBLE_COLS = 3;
-        const CARD_W = Math.floor((RIGHT_W - PAD_X * 2 - GAP_X * (VISIBLE_COLS - 1)) / VISIBLE_COLS * 0.82);
+        const wingTab = this.activeTab === "wing";
+        const VISIBLE_COLS = wingTab ? 4 : 3;
+        const CARD_W = Math.floor((RIGHT_W - PAD_X * 2 - GAP_X * (VISIBLE_COLS - 1)) / VISIBLE_COLS * (wingTab ? 1 : 0.82));
         // CARD_H vừa khít 2 hàng trong GRID_H
         const CARD_H = Math.floor((GRID_H - PAD_Y * 2 - GAP_Y) / 2);
 
@@ -615,7 +652,8 @@ export const BagPanelsRendererMethods = {
         const isSelected =
             (item.type === "character"  && Number(item.id) === Number(this.selectedCharId)) ||
             (item.type === "skin"       && item.skinNum === this.selectedSkinNum) ||
-            (item.type === "background" && item.id === this.selectedBgId);
+            (item.type === "background" && item.id === this.selectedBgId) ||
+            (item.type === "wing"       && item.id === this.selectedWingId);
 
         const isActive = !!item.isActive;
         const isLocked = !!item.locked;
@@ -637,7 +675,7 @@ export const BagPanelsRendererMethods = {
 
         // ── Tên trên header cam ───────────────────────────────────
         const rawLabel = (item.label || "").replace(/_/g, " ");
-        const maxChars = 12;
+        const maxChars = item.type === "wing" ? 24 : 12;
         const displayLabel = rawLabel.length > maxChars ? rawLabel.substring(0, maxChars) + "..." : rawLabel;
         const fontSize = Math.max(12.5, Math.min(16.5, Math.round(w * 0.13)));
         const nameTxt = this.add.text(w / 2, HDR_H / 2, displayLabel, {
@@ -649,6 +687,7 @@ export const BagPanelsRendererMethods = {
             strokeThickness: 3,
             align: "center",
         }).setOrigin(0.5);
+        if (item.type === "wing" && nameTxt.width > w - 16) nameTxt.setScale((w - 16) / nameTxt.width);
 
         // ── Badge "Đã dùng" / "Sở hữu" — ribbon kính mờ vẽ bằng Canvas 2D ôm khít mép góc trên trái ──
         let badgeObj = null;
@@ -672,8 +711,11 @@ export const BagPanelsRendererMethods = {
 
         let imgObj = null;
         if (item.imgKey && this.textures.exists(item.imgKey)) {
-            imgObj = this.add.image(w / 2, imgCenterY, item.imgKey).setOrigin(0.5, 0.5);
-            if (item.type === "background") {
+            imgObj = this.add.image(w / 2, imgCenterY, item.imgKey, item.frame).setOrigin(0.5, 0.5);
+            if (item.type === "wing") {
+                imgObj.setY(HDR_H + imgAreaH / 2);
+                imgObj.setScale(Math.min((w - 24) / imgObj.width, (imgAreaH - 18) / imgObj.height));
+            } else if (item.type === "background") {
                 // Fill vừa khít vùng thân, không tràn ra ngoài
                 const scale = Math.min((w - 10) / imgObj.width, (imgAreaH - 8) / imgObj.height);
                 imgObj.setScale(scale);
@@ -704,6 +746,9 @@ export const BagPanelsRendererMethods = {
         if (selGlowObjs.length) children.push(...selGlowObjs);
         if (badgeObj)       children.push(badgeObj);  // ribbon luôn trên cùng
         container.add(children);
+        if (!isLocked && item.imgKey && this.textures.exists(item.imgKey) && item.charName) {
+            setCharacterWing(this, imgObj, item.charName, item.skinNum, this.activeWingId);
+        }
 
         // ── Interactive ───────────────────────────────────────────
         if (!isLocked) {
@@ -789,6 +834,13 @@ export const BagPanelsRendererMethods = {
     async _onSelectItem(item) {
         if (item.locked) {
             this.showToast("Trang phục này chưa được mở khóa!");
+            return;
+        }
+
+        if (item.type === "wing") {
+            this.selectedWingId = item.id;
+            this.buildLeftPanel();
+            this.renderRightPanel();
             return;
         }
 
@@ -887,6 +939,23 @@ export const BagPanelsRendererMethods = {
             }
 
             this._fadeRefresh();
+        }
+    },
+
+    async _changeEquippedWing(id) {
+        if (!this.playerUserId || this._updatingWing) return;
+        if (id && !this.myWings.some(wing => wing.id === id)) return;
+        this._updatingWing = true;
+        try {
+            this.activeWingId = await equipPlayerWing(this, this.playerUserId, id);
+            if (!this.sys.isActive()) return;
+            playUseSound(this);
+            this.buildLeftPanel();
+            this.renderRightPanel();
+        } catch (error) {
+            if (this.sys.isActive()) this.showToast(error.message || "Không thể đổi trang bị cánh");
+        } finally {
+            this._updatingWing = false;
         }
     },
 

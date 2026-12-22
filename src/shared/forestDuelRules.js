@@ -1,0 +1,12 @@
+export const FOREST_STAKES = [5000, 20000, 50000];
+export const FOREST_CELLS = 18;
+export const FOREST_GOAL = FOREST_CELLS + 1;
+export const FOREST_HOUSES = 3;
+export const FOREST_HAMMERS = 8;
+export const FOREST_LAYOUT_SECONDS = 60;
+export const FOREST_STRIKE_SECONDS = 12;
+export const FOREST_ROLL_SECONDS = 20;
+export const FOREST_ROLL_COOLDOWN_MS = 1250;
+export const FOREST_QUIZ_SECONDS = 15;
+export const FOREST_STEP_MS = 350;
+export const FOREST_QUIZ_ANIMATION_MS = 2600;

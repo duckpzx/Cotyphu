@@ -40,6 +40,7 @@ function getAuthToken(scene = null) {
 }
 
 import { injectSupportStylesOnce } from "./supportModalStyles.js";
+import { buildDomJellyBadgeHtml } from "./jellyBadge.js";
 
 export function openSupportModal(opts = {}) {
   injectSupportStylesOnce();
@@ -103,6 +104,21 @@ export function openSupportModal(opts = {}) {
   }
   mountHost.appendChild(overlay);
 
+  // Tự động co giãn tỷ lệ .sup-shell khớp với khung game (#root-game) khi mở trên điện thoại hoặc zoom trình duyệt
+  const shellEl = overlay.querySelector(".sup-shell");
+  const syncModalScale = () => {
+    if (!shellEl) return;
+    const rect = mountHost.getBoundingClientRect();
+    const hostW = rect.width || window.innerWidth;
+    const hostH = rect.height || window.innerHeight;
+    const scale = Math.min(1, (hostW * 0.90) / 820, (hostH * 0.84) / 500);
+    shellEl.style.transform = scale < 0.998 ? `scale(${scale.toFixed(4)})` : "";
+  };
+  syncModalScale();
+  window.addEventListener("resize", syncModalScale);
+  const hostResizeObs = typeof ResizeObserver !== "undefined" ? new ResizeObserver(syncModalScale) : null;
+  if (hostResizeObs) hostResizeObs.observe(mountHost);
+
   // Chặn hoàn toàn click xuyên xuống Phaser Canvas phía sau
   const prevInputEnabled = scene?.input ? scene.input.enabled : true;
   if (scene?.input) scene.input.enabled = false;
@@ -133,6 +149,8 @@ export function openSupportModal(opts = {}) {
   }
 
   const cleanup = () => {
+    window.removeEventListener("resize", syncModalScale);
+    if (hostResizeObs) { try { hostResizeObs.disconnect(); } catch {} }
     if (worldSock) {
       worldSock.off("support:admin_reply", onAdminReply);
       worldSock.off("support:ticket_resolved", onTicketResolved);
@@ -332,10 +350,16 @@ export function openSupportModal(opts = {}) {
     }
 
     const statusLabel = { OPEN: "MỚI TIẾP NHẬN", IN_PROGRESS: "ĐANG XỬ LÝ", RESOLVED: "ĐÃ GIẢI QUYẾT", CLOSED: "ĐÃ ĐÓNG" };
-    const statusCls = { OPEN: "warn", IN_PROGRESS: "low", RESOLVED: "ok", CLOSED: "ok" };
+    const statusPalette = { OPEN: "amber", IN_PROGRESS: "blue", RESOLVED: "green", CLOSED: "green" };
+    const priorityPalette = { URGENT: "red", HIGH: "red", MEDIUM: "amber", LOW: "blue" };
 
     listEl.innerHTML = tickets
-      .map((t) => `
+      .map((t) => {
+        const prioText = String(t.priority || "MEDIUM").toUpperCase();
+        const prioPal = priorityPalette[prioText] || "amber";
+        const stText = statusLabel[t.status] || String(t.status || "");
+        const stPal = statusPalette[t.status] || "amber";
+        return `
         <div class="sup-ticket-item" data-tid="${t.id}">
           <div style="min-width:0;">
             <div style="font-weight:800;font-size:13.5px;color:#3d1f02;">
@@ -346,12 +370,13 @@ export function openSupportModal(opts = {}) {
               ${t.csat_rating ? ` • ${"⭐".repeat(t.csat_rating)}` : ""}
             </div>
           </div>
-          <div style="display:flex;align-items:center;gap:6px;flex-shrink:0;">
-            <span class="sup-badge ${String(t.priority || "MEDIUM").toLowerCase()}">${escHtml(t.priority)}</span>
-            <span class="sup-badge ${statusCls[t.status] || "warn"}">${statusLabel[t.status] || t.status}</span>
+          <div style="display:flex;align-items:center;gap:8px;flex-shrink:0;">
+            ${buildDomJellyBadgeHtml({ text: prioText, palette: prioPal, height: 25, fontSize: 11.5, radius: 8.5, padX: 12, minWidth: 58 })}
+            ${buildDomJellyBadgeHtml({ text: stText, palette: stPal, height: 25, fontSize: 11.5, radius: 8.5, padX: 12, minWidth: 74 })}
           </div>
         </div>
-      `)
+      `;
+      })
       .join("");
 
     listEl.querySelectorAll(".sup-ticket-item").forEach((row) => {

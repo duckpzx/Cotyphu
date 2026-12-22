@@ -45,6 +45,12 @@ const PALETTES = {
     innerBot: "rgba(130, 15, 15, 0.48)",
     shadow: "rgba(145, 20, 20, 0.34)",
   },
+  purple: {
+    stops: ["#d88cff", "#9b4dff", "#6b21cc"],
+    hoverStops: ["#e3a6ff", "#ab66ff", "#7b2fe0"],
+    innerBot: "rgba(68, 12, 138, 0.46)",
+    shadow: "rgba(76, 18, 150, 0.34)",
+  },
   gray: {
     stops: ["#e2e8f0", "#a0aec0", "#64748b"],
     hoverStops: ["#edf2f7", "#b2becd", "#718096"],
@@ -71,6 +77,8 @@ export function detectCandyVariant(colorOrName) {
   if (max - min < 28) return "gray";
   // Xanh lá nổi trội
   if (g >= r && g >= b && g - Math.max(r, b) > 15) return "green";
+  // Tím (cả R và B đều cao hơn G rõ)
+  if (r > g + 25 && b > g + 25) return "purple";
   // Xanh dương nổi trội
   if (b >= r && b >= g && b - r > 20) return "blue";
   // Đỏ nổi trội (g thấp)
@@ -255,7 +263,7 @@ function renderCandyButtonTexture(scene, key, bw, bh, label, variant, hovered, f
   ctx.textAlign = "center";
   ctx.textBaseline = "middle";
   while (fontSize > 11) {
-    ctx.font = `800 ${fontSize}px 'Baloo 2', 'Signika', sans-serif`;
+    ctx.font = `800 ${fontSize}px Signika, sans-serif`;
     if (ctx.measureText(text).width <= maxTextW) break;
     fontSize -= 1;
   }

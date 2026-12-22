@@ -1,9 +1,17 @@
+import { BET_TIERS, roomMode, ruleName } from "../shared/roomRules.js";
 import { SERVER_URL } from "../config.js";
 import { setupClickSound, playTabSound, playOutSound } from "../utils/clickSound.js";
 import { createLoadingOverlay } from "../utils/loadingOverlay.js";
 import { createCandyPillButton, getCandyPillBgTexture } from "../utils/candyButton.js";
 import { drawCreamBoxPanel, applyFolderTabStyle } from "../utils/creamPanel.js";
+import { showGameAlertModal } from "../utils/gameNotice.js";
 import { RoomListModalsMethods } from "./roomList/RoomListModals.js";
+import { openForestDuel } from "./roomList/ForestDuelView.js";
+import { preloadForestDuel } from "./roomList/ForestDuelArt.js";
+
+import { createSeasonCountdown } from "../utils/seasonCountdown.js";
+
+const ROOM_TYPES = ["pho_thong", "tan_thu", "cao_thu", "bac_thay"];
 
 export default class RoomListScene extends Phaser.Scene {
   constructor() {
@@ -18,28 +26,37 @@ export default class RoomListScene extends Phaser.Scene {
   }
 
   preload() {
+    preloadForestDuel(this);
     this.load.image("bg_room",     "assets/scenes/bg_common_frame.png");
-    this.load.image("room-card",   "assets/ui/room/card.png");
     this.load.image("map1",        "assets/scenes/bg_room_preview.png");
-    this.load.image("back",        "assets/ui/shared/return.png");
-    this.load.image("coin",        "assets/ui/shared/coin.png");
+    this.load.image("back",          "assets/ui/shared/return.png");
+    this.load.image("coin",          "assets/ui/shared/coin.png");
+    this.load.image("versus_forest", "assets/ui/shared/versus.png");
     this.load.image("user_fill",   "assets/ui/shared/user0.png");
     this.load.image("user_empty",  "assets/ui/shared/user1.png");
     this.load.image("versus",      "assets/ui/shared/versus2.png");
     this.load.image("arrow",       "assets/ui/shared/arrow.png");
     this.load.image("close",       "assets/ui/shared/close.png");
+    if (!this.textures.exists("icon_question")) this.load.image("icon_question", "assets/ui/shared/question.png");
+    if (!this.textures.exists("close_btn")) this.load.image("close_btn", "assets/ui/shared/close.png");
+    if (!this.textures.exists("qd_icons_sheet")) this.load.image("qd_icons_sheet", "assets/ui/shared/icons_1.png");
   }
 
   _getRecommendedTabByEcoin() {
-    let playerData = this.registry.get("playerData");
-    if (!playerData) {
-      try { playerData = JSON.parse(localStorage.getItem("playerData") || "null"); } catch (e) {}
-    }
-    const ecoin = Number(playerData?.user?.ecoin ?? playerData?.ecoin ?? 0);
+    const ecoin = this._getArenaBalance() ?? 0;
     if (ecoin >= 5000000) return 3; // BẬC THẦY (5M)
     if (ecoin >= 500000)  return 2; // CAO THỦ (500K - 1M)
     if (ecoin >= 50000)   return 1; // TÂN THỦ (50K - 200K)
     return 0;                       // PHỔ THÔNG (5K - 20K)
+  }
+
+  _getArenaBalance() {
+    let playerData = this.registry.get("playerData");
+    if (!playerData) {
+      try { playerData = JSON.parse(localStorage.getItem("playerData") || "null"); } catch (e) {}
+    }
+    const ecoin = Number(playerData?.user?.ecoin ?? playerData?.ecoin ?? NaN);
+    return Number.isFinite(ecoin) ? ecoin : null;
   }
 
   create() {
@@ -49,6 +66,11 @@ export default class RoomListScene extends Phaser.Scene {
     // Tự kiểm tra số tiền hiện có để ưu tiên chọn tab chế độ phù hợp
     this.currentTab  = this._getRecommendedTabByEcoin();
     this.currentPage = 0;
+    this._arenaVisit = Symbol();
+    this._quickRoomSearch = null;
+    this._forestDuel = null;
+    this._roomsLoaded = false;
+    this._loadingText = null;
 
     // Khởi tạo rỗng, sẽ load từ API
     this.allRooms = [];
@@ -62,6 +84,7 @@ export default class RoomListScene extends Phaser.Scene {
     this._buildStarfield(width, height);
     this._buildBackBtn(width, height);
     this._buildTitle(width, height);
+    createSeasonCountdown(this, { x: 113, y: 78, iconSheet: "qd_icons_sheet", depth: 18 });
     this._buildTabs(width, height);
     this._buildMainPanel(width, height);
     this._renderRooms(width, height);
@@ -71,109 +94,98 @@ export default class RoomListScene extends Phaser.Scene {
     // Tắt loading sau khi build UI xong
     this.time.delayedCall(100, () => loading.destroy());
 
-    // Hiện loading text trong panel trong khi chờ API
-    const pb = this._panelBounds;
-    this._loadingText = this.add.text(
-      pb.x + pb.w / 2, pb.y + pb.h / 2,
-      "Đang tải danh sách phòng...", {
-        fontFamily: "Signika", fontSize: "22px", color: "#b8922e",
-        align: "center",
-      }
-    ).setOrigin(0.5).setDepth(10);
-    this._roomsLoaded = false;
+    this.loadRoomsFromApi(width, height, ROOM_TYPES[this.currentTab]);
 
-    // Load rooms từ server
-    const roomTypes = ["pho_thong", "tan_thu", "cao_thu", "bac_thay"];
-    this.loadRoomsFromApi(width, height, roomTypes[this.currentTab]).catch(err => {
-      console.error("Error loading rooms:", err);
+    this._stopRoomAutoRefresh();
+    this._roomRefreshTimer = setInterval(() => {
+      if (!this.scene?.isActive?.()) {
+        this._stopRoomAutoRefresh();
+        return;
+      }
+      // Tránh làm gián đoạn khi người chơi đang mở modal Tạo Phòng / Nhập mật khẩu
+      if (this._modalGroup?.length || this._forestDuel || !this._roomsLoaded) return;
+      this.loadRoomsFromApi(this.scale.width, this.scale.height, ROOM_TYPES[this.currentTab], { silent: true });
+    }, 2500);
+
+    this.events.once("shutdown", () => {
+      this._arenaVisit = null;
+      this._stopRoomAutoRefresh();
+      this._forestDuel?.destroy();
+    });
+    this.events.once("destroy", () => this._stopRoomAutoRefresh());
+  }
+
+  _stopRoomAutoRefresh() {
+    if (this._roomRefreshTimer) {
+      clearInterval(this._roomRefreshTimer);
+      this._roomRefreshTimer = null;
+    }
+  }
+
+  showAlert(message, title = "Thông Báo") {
+    showGameAlertModal(this, {
+      title,
+      message,
+      variant: "orange",
+      icon: "alert",
+      okLabel: "Đã hiểu",
+      okVariant: "orange",
+      depth: 240,
     });
   }
 
-  showAlert(message) {
-    const { width, height } = this.scale;
-    const container = this.add.container(width / 2, height / 2);
-    const bg = this.add.rectangle(0, 0, 320, 150, 0x000000, 0.75)
-      .setStrokeStyle(4, 0xffc66d).setOrigin(0.5);
-    const text = this.add.text(0, -10, message, {
-      fontFamily: "Signika", fontSize: "20px", color: "#fff6d7",
-      align: "center", wordWrap: { width: 260 }
-    }).setOrigin(0.5);
-    const btn = this.add.text(0, 45, "OK", {
-      fontFamily: "Signika", fontSize: "22px", color: "#3b1b00",
-      backgroundColor: "#ffa63c", padding: { x: 20, y: 8 }
-    }).setOrigin(0.5).setInteractive();
-    btn.on("pointerdown", () => container.destroy());
-    container.add([bg, text, btn]);
-    container.setDepth(200);
+  async _fetchListedRooms(roomType) {
+    const query = new URLSearchParams({ _t: Date.now() });
+    if (roomType) query.set("room_type", roomType);
+    const response = await fetch(`${SERVER_URL}/rooms?${query}`, {
+      cache: "no-store", signal: AbortSignal.timeout(8000),
+    });
+    const data = await response.json();
+    if (!response.ok || !data.success || !Array.isArray(data.rooms)) {
+      throw new Error("Không tải được danh sách phòng");
+    }
+    return data.rooms.map(room => ({
+      id: room.id,
+      bet: Number(room.bet_ecoin) || 0,
+      status: room.room_status,
+      playing: room.room_status === "playing",
+      players: Number(room.current_players) || 0,
+      password: Number(room.is_private) === 1,
+      match_mode: room.match_mode || "solo_4",
+      roll_limit: Number(room.roll_limit) || 0,
+      max_players: Number(room.max_players) || ({ solo_2: 2, solo_3: 3 }[room.match_mode] ?? 4),
+      room_type: room.room_type,
+    }));
   }
 
-  async loadRoomsFromApi(width, height, roomType = null) {
+  async loadRoomsFromApi(width, height, roomType = null, { silent = false } = {}) {
+    const visit = this._arenaVisit;
+    const request = Symbol();
+    this._latestRoomRequest = request;
+    const isCurrent = () => Boolean(visit) && visit === this._arenaVisit
+      && this._latestRoomRequest === request && ROOM_TYPES[this.currentTab] === roomType;
     try {
-      const url = roomType ? `${SERVER_URL}/rooms?room_type=${roomType}` : `${SERVER_URL}/rooms`;
-      const res  = await fetch(url);
-      const text = await res.text();
-      let data;
-      try { data = JSON.parse(text); }
-      catch (e) {
-        console.error("Rooms API không trả JSON:", text);
-        this._roomsLoaded = true;
-        this._renderRooms(width, height);
-        this._buildPaginationArrows(width, height);
+      const nextRooms = await this._fetchListedRooms(roomType);
+      if (!isCurrent()) return;
+      // Nếu là silent polling và danh sách không đổi -> không vẽ lại DOM/Canvas để tránh nhấp nháy
+      if (silent && this._roomsLoaded && JSON.stringify(nextRooms) === JSON.stringify(this.allRooms)) {
         return;
       }
-      if (!data.success || !Array.isArray(data.rooms)) {
-        console.error("Rooms API lỗi:", data);
-        this._roomsLoaded = true;
-        this._renderRooms(width, height);
-        this._buildPaginationArrows(width, height);
-        return;
-      }
-      this.allRooms = data.rooms.map(room => ({
-        id:          room.id,
-        bet:         Number(room.bet_ecoin) || 0,
-        playing:     room.room_status === "playing",
-        players:     Number(room.current_players) || 0,
-        password:    Number(room.is_private) === 1,
-        match_mode:  room.match_mode || "solo_4",
-        max_players: Number(room.max_players) || (
-          room.match_mode === "solo_2"   ? 2 :
-          room.match_mode === "solo_3"   ? 3 :
-          room.match_mode === "team_2v2" ? 4 : 4
-        ),
-        room_type:   room.room_type
-      }));
-      this.currentPage = 0;
+      this.allRooms = nextRooms;
+      if (!silent) this.currentPage = 0;
+      const totalPages = Math.max(1, Math.ceil(this.allRooms.length / (this.perPage || 6)));
+      if (this.currentPage >= totalPages) this.currentPage = totalPages - 1;
       this._roomsLoaded = true;
       this._renderRooms(width, height);
-      this._buildPaginationArrows(width, height); // Rebuild arrows với total mới
+      this._buildPaginationArrows(width, height);
     } catch (err) {
-      console.error("Load rooms error:", err);
-      this._roomsLoaded = true;
-      this._renderRooms(width, height);
-      this._buildPaginationArrows(width, height); // Rebuild arrows ngay cả khi lỗi
+      if (!silent && isCurrent()) {
+        console.error("Load rooms error:", err);
+        this._roomsLoaded = true;
+        this._renderRooms(width, height);
+        this._buildPaginationArrows(width, height);
+      }
     }
-  }
-
-  _getRoomTypeByBet(bet) {
-    const value = Number(bet) || 0;
-
-    if (value === 5000 || value === 20000) {
-      return "pho_thong";
-    }
-
-    if (value === 50000 || value === 200000) {
-      return "tan_thu";
-    }
-
-    if (value === 500000 || value === 1000000) {
-      return "cao_thu";
-    }
-
-    if (value === 5000000) {
-      return "bac_thay";
-    }
-
-    return "pho_thong";
   }
 
   async createRoomRequest(roomConfig) {
@@ -182,14 +194,12 @@ export default class RoomListScene extends Phaser.Scene {
     if (!playerData?.token) { this.showAlert("Bạn chưa đăng nhập"); return; }
 
     const betValue = Number(roomConfig.bet) || 0;
-    const roomType = this._getRoomTypeByBet(betValue);
+    const roomType = BET_TIERS[betValue];
 
     const payload = {
       room_type: roomType,
-      match_mode:   roomConfig.mode === 2    ? "solo_2"   :
-                    roomConfig.mode === 3    ? "solo_3"   :
-                    roomConfig.mode === 4    ? "solo_4"   :
-                    roomConfig.mode === "team" ? "team_2v2" : "solo_4",
+      match_mode: roomMode(roomConfig.mode),
+      roll_limit: roomConfig.roll_limit,
       bet_ecoin:    Number(roomConfig.bet),
       is_private:   roomConfig.type === "free" ? 0 : 1,
       room_password: roomConfig.password || null,
@@ -249,9 +259,10 @@ export default class RoomListScene extends Phaser.Scene {
 
   _buildTabs(width, height) {
     const labels = ["PHỔ THÔNG", "TÂN THỦ", "CAO THỦ", "BẬC THẦY"];
-    const tabW = 158, tabH = 48, gap = 7;
+    const tabH = 48, gap = 7;
+    const tabW = Math.min(137, Math.floor((width - 358 - gap * (labels.length - 1)) / labels.length));
     const totalW = labels.length * tabW + (labels.length - 1) * gap;
-    const startX = width / 2 - totalW / 2 + 160;
+    const startX = width - 73 - totalW;
     const panelTopY = 118;
     const tabY   = panelTopY - tabH;
     this._tabGraphics = [];
@@ -261,29 +272,25 @@ export default class RoomListScene extends Phaser.Scene {
       const img = this.add.image(tx + tabW / 2, tabY, "__DEFAULT").setOrigin(0.5, 0);
       this._tabGraphics.push(img);
       const txt = this.add.text(tx + tabW / 2, tabY + tabH / 2, label, {
-        fontFamily: "Signika", fontSize: "18px", color: "#5a3308",
+        fontFamily: "Signika", fontSize: "17px", color: "#5a3308",
         fontStyle: "bold",
       }).setOrigin(0.5).setPadding(6, 4, 6, 4);
       this._tabTexts.push(txt);
       this.add.zone(tx + tabW / 2, tabY + tabH / 2, tabW, tabH)
         .setInteractive({ cursor: "pointer" }).setDepth(17)
         .on("pointerdown", () => {
+          if (i === this.currentTab) return;
           playTabSound(this);
-          this.currentTab  = i; this.currentPage = 0;
-          this._drawAllTabs(startX, panelTopY, tabW, tabH, gap);
-          const roomTypes = ["pho_thong", "tan_thu", "cao_thu", "bac_thay"];
-          // Hiện loading text khi đổi tab
-          if (this._loadingText) this._loadingText.destroy();
-          const pb = this._panelBounds;
-          this._loadingText = this.add.text(
-            pb.x + pb.w / 2, pb.y + pb.h / 2,
-            "Đang tải danh sách phòng...", {
-              fontFamily: "Signika", fontSize: "22px", color: "#b8922e",
-              align: "center",
-            }
-          ).setOrigin(0.5).setDepth(10);
+          this.currentTab = i;
+          this.currentPage = 0;
+          this.allRooms = [];
           this._roomsLoaded = false;
-          this.loadRoomsFromApi(width, height, roomTypes[i]);
+          this._latestRoomRequest = null;
+          this._drawAllTabs(startX, panelTopY, tabW, tabH, gap);
+          this._renderRooms(width, height);
+          this._buildPaginationArrows(width, height);
+          this._buildBottomButtons(width, height);
+          this.loadRoomsFromApi(width, height, ROOM_TYPES[i]);
         });
     });
     this._drawAllTabs(startX, panelTopY, tabW, tabH, gap);
@@ -338,16 +345,15 @@ export default class RoomListScene extends Phaser.Scene {
     const cardH = Math.floor((pb.h - padY * 2 - gapY * (rows - 1)) / rows);
 
     // Hiện "Không có phòng" nếu đã load xong mà rỗng
-    if (page.length === 0 && this._roomsLoaded) {
+    if (page.length === 0) {
       const pb = this._panelBounds;
       this._loadingText = this.add.text(
         pb.x + pb.w / 2, pb.y + pb.h / 2,
-        "Chưa có phòng nào.", {
+        this._roomsLoaded ? "Chưa có phòng nào." : "Đang tải danh sách phòng…", {
           fontFamily: "Signika", fontSize: "22px", color: "#b8922e",
           align: "center",
         }
       ).setOrigin(0.5).setDepth(10);
-      this.cardObjects.push(this._loadingText);
       return;
     }
 
@@ -360,7 +366,7 @@ export default class RoomListScene extends Phaser.Scene {
   }
 
   _buildRoomCard(cx, cy, cw, ch, room) {
-    const container = this.add.container(cx, cy);
+    const container = this.add.container(cx, cy).setDepth(10);
     const hw = cw / 2, hh = ch / 2;
     const bg = this.add.graphics();
     bg.fillStyle(0x000000, 0.18);
@@ -390,10 +396,11 @@ export default class RoomListScene extends Phaser.Scene {
     thumbLabelBg.fillStyle(0x000000, 0.45);
     thumbLabelBg.fillRoundedRect(thumbX, thumbY + thumbH - 25, thumbW, 25, 6);
     const thumbLabel = this.add.text(thumbX + thumbW / 2, thumbY + thumbH - 11,
-      room.password ? "Nội bộ" : "Tự do", {
+      (room.password ? "Nội bộ" : "Tự do") + (room.roll_limit ? " · " + ruleName(room.roll_limit) : ""), {
         fontFamily: "Signika", fontSize: Math.max(14, Math.round(ch * 0.14)) + "px",
         color: "#ffffff", fontStyle: "bold", stroke: "#000000", strokeThickness: 2,
       }).setOrigin(0.5);
+    if (thumbLabel.width > thumbW - 6) thumbLabel.setScale((thumbW - 6) / thumbLabel.width);
     const rightX  = -hw + thumbW + 16, rightW = cw - thumbW - 24;
     const rightCX = rightX + rightW / 2;
     const coinR   = Math.round(ch * 0.155), topY = -ch * 0.20;
@@ -594,6 +601,7 @@ export default class RoomListScene extends Phaser.Scene {
       this.tweens.add({ targets: container, scaleX: 1, scaleY: 1, duration: 100 });
     });
     container.on("pointerdown", () => {
+      if (this._quickRoomSearch) return;
       // Phòng đang chơi → không thể vào
       if (room.playing) {
         this._showRoomLockedAlert("Phòng này đang trong trận đấu!");
@@ -619,6 +627,7 @@ export default class RoomListScene extends Phaser.Scene {
     const pb    = this._panelBounds;
     const midY  = pb.y + pb.h / 2;
     const total = Math.ceil(this.allRooms.length / this.roomsPerPage);
+    if (total <= 1) return;
 
     [{ x: pb.x - 10, dir: -1, flipX: true },
      { x: pb.x + pb.w + 10, dir: +1, flipX: false }]
@@ -678,39 +687,23 @@ export default class RoomListScene extends Phaser.Scene {
   }
 
   _buildBottomButtons(width, height) {
-    const by = height - 50;
+    for (const object of this._arenaButtons || []) if (object.scene) object.destroy();
+    this._arenaButtons = [];
+    const searching = Boolean(this._quickRoomSearch);
+    const addButton = (offset, label, variant, onClick, disabled = false) => {
+      const button = createCandyPillButton(this, {
+        x: width / 2 + offset, y: height - 50, w: 208, h: 53,
+        label, variant, onClick, disabled, depth: 12,
+      });
+      this._arenaButtons.push(...button.objects);
+    };
 
-    const btnW = 200;
-    const btnH = 56;
-    const gap  = 40; // khoảng cách giữa 2 nút
-
-    const totalW = btnW * 2 + gap;
-
-    const startX = width / 2 - totalW / 2;
-
-    // Nút 1
-    this._buildPillBtn(
-      startX + btnW / 2,
-      by,
-      btnW,
-      btnH,
-      0xff8800,
-      0xffaa00,
-      "Tạo Phòng",
-      () => this._showCreateRoomModal(width, height)
-    );
-
-    // Nút 2
-    this._buildPillBtn(
-      startX + btnW + gap + btnW / 2,
-      by,
-      btnW,
-      btnH,
-      0x22aa44,
-      0x44cc66,
-      "Chơi Nhanh",
-      () => this._showQuickPlayModal(width, height)
-    );
+    addButton(-229, "Tạo phòng", "orange", () => this._showCreateRoomModal(width, height), searching);
+    addButton(0, searching ? "Đang tìm phòng…" : "Chơi Nhanh", "green", () => this._showCreateRoomModal(width, height, true), searching);
+    addButton(229, "Thế Cờ Hôm Nay", "cyan", () => {
+      if (!this._forestDuel) this._forestDuel = openForestDuel(this, () => { this._forestDuel = null; });
+      if (!this._forestDuel) this.showAlert("Bạn chưa đăng nhập");
+    }, searching);
   }
 }
 

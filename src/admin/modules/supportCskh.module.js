@@ -648,5 +648,6 @@ async function openSupportTicketModal(ticketId) {
 
   return {
     renderSupport,
+    openSupportTicketModal,
   };
 }

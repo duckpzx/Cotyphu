@@ -1,11 +1,12 @@
 // =============================================================================
-// src/server/game/tarotEngine.js — Tarot Runtime & 10 Card Effect Handlers
+// src/server/game/tarotEngine.js — Tarot Runtime & Card Effect Handlers
 // =============================================================================
 import db from "../config/db.js";
+import { useStrategyTarot } from "./strategyTarotEffects.js";
 import tarotRepo from "../repositories/tarot.repo.js";
-import tarotService from "../services/tarot.service.js";
 import { tarotCooldownFor, parseJsonCol } from "./tarotHelpers.js";
-import { TOTAL_CELLS } from "./constants.js";
+import { boardLayout } from "../../shared/boardLayout.js";
+import { normalizeAbilityVfx } from "../../shared/abilityVfx.js";
 import {
   getEnemies,
   getTargetEnemy,
@@ -35,7 +36,14 @@ function sanitizeTarotCard(row) {
     name: row.name || `Tarot ${row.id}`,
     description: row.description || "",
     cooldown_seconds: Number(row.cooldown_seconds || 0),
+    cooldown_lv1: tarotCooldownFor(row, 1),
+    cooldown_lv2: tarotCooldownFor(row, 2),
+    art_lv1: row.art_lv1 || null,
+    art_lv2: row.art_lv2 || null,
     effect_type: row.effect_type || "",
+    effect_value: row.effect_value == null ? null : Number(row.effect_value),
+    fx_type: row.fx_type || "auto",
+    fx_config: normalizeAbilityVfx(row.fx_config),
     icon: row.icon || null
   };
 }
@@ -43,30 +51,14 @@ function sanitizeTarotCard(row) {
 async function getTarotByIdSafe(tarotId) {
   const id = Number(tarotId);
   if (!id) return null;
-
-  if (typeof tarotService.getTarotById === "function") {
-    const result = await tarotService.getTarotById(id);
-    if (result?.success && result?.tarot) return sanitizeTarotCard(result.tarot);
-    if (result?.id) return sanitizeTarotCard(result);
-  }
-
-  if (typeof tarotService.getAllTarots === "function") {
-    const result = await tarotService.getAllTarots();
-    const arr =
-      result?.tarots ||
-      result?.data ||
-      result?.cards ||
-      (Array.isArray(result) ? result : []);
-    const found = arr.find(t => Number(t.id) === id);
-    return sanitizeTarotCard(found);
-  }
-
-  return null;
+  const [row] = await tarotRepo.getTarotsByIds([id]);
+  return sanitizeTarotCard(row);
 }
 
-async function getTarotCardsByIds(ids = [], userId = null) {
-  const rows = (await Promise.all(ids.map(getTarotByIdSafe))).filter(Boolean);
-  if (!userId) return rows.map(r => ({ ...r, level: 1 }));
+async function getTarotCardsByIds(ids = [], userId = null, catalog = null) {
+  const cards = catalog ? ids.map(id => catalog.get(Number(id))).filter(Boolean) : await tarotRepo.getTarotsByIds(ids);
+  const rows = cards.map(sanitizeTarotCard);
+  if (!userId) return rows.map(r => ({ ...r, level: 1, cooldown_seconds: r.cooldown_lv1 }));
   let levels = {};
   try {
     const [lr] = await db.query("SELECT tarot_levels FROM users WHERE id = ?", [userId]);
@@ -74,7 +66,7 @@ async function getTarotCardsByIds(ids = [], userId = null) {
   } catch (e) { /* mặc định Lv1 */ }
   return rows.map(r => {
     const level = Number(levels[r.id]) >= 2 ? 2 : 1;
-    return { ...r, level, cooldown_seconds: tarotCooldownFor(r.id, level, r.cooldown_seconds) };
+    return { ...r, level, cooldown_seconds: tarotCooldownFor(r, level) };
   });
 }
 
@@ -134,6 +126,8 @@ function emitTarotState(room_id, user_id = null) {
 async function applyTarotEffect(gs, cur, tarotDef, payload = {}) {
   const effectType = tarotDef.effect_type;
   const room_id    = gs.room_id;
+  const strategyResult = useStrategyTarot(io, gs, cur, effectType, payload.target_cell_index);
+  if (strategyResult !== null) return strategyResult;
  
   // ── Helper: lấy danh sách user_id đối thủ thật (hỗ trợ team 2v2) ──────────────
   const getEnemyIds = () => getRealEnemyIds(gs, cur.user_id);
@@ -161,7 +155,7 @@ async function applyTarotEffect(gs, cur, tarotDef, payload = {}) {
       // Không cho phép target chính mình hoặc đồng đội
       if (Number(target.user_id) === Number(cur.user_id)) return false;
       if (isSameTeam(gs, cur.user_id, target.user_id)) {
-        socket.emit('game:tarot_denied', { message: 'Không thể dùng thẻ này lên đồng đội!' });
+        io.to(cur.socket_id).emit('game:tarot_denied', { message: 'Không thể dùng thẻ này lên đồng đội!' });
         return false;
       }
  
@@ -297,9 +291,10 @@ async function applyTarotEffect(gs, cur, tarotDef, payload = {}) {
       const selected = shuffled.slice(0, countToBuff);
  
       const buffedCells = selected.map(c => {
-        // Multiplier ngẫu nhiên trong khoảng [1.2, 1.6]
-        const [mMin, mMax] = tarotDef.effect_params?.multiplier_range ?? [1.2, 1.6];
-        const mult = +(mMin + Math.random() * (mMax - mMin)).toFixed(2);
+        // Multiplier tròn gọn 1 chữ số thập phân (vd: x1.5, x1.8, x2)
+        const [mMin, mMax] = tarotDef.effect_params?.multiplier_range ?? [1.5, 2.0];
+        const rawMult = mMin + Math.random() * (mMax - mMin);
+        const mult = Math.round(rawMult * 10) / 10;
  
         const cellState = gs.cellStates[c.cell_index];
         if (cellState) {
@@ -352,13 +347,13 @@ async function applyTarotEffect(gs, cur, tarotDef, payload = {}) {
 
       // Không được phá nhà đồng đội
       if (isSameTeam(gs, cur.user_id, targetCell.owner_user_id)) {
-        socket.emit('game:tarot_denied', { message: 'Không thể phá tinh cầu của đồng đội!' });
+        io.to(cur.socket_id).emit('game:tarot_denied', { message: 'Không thể phá tinh cầu của đồng đội!' });
         return false;
       }
 
       // Không thể phá ô đang được bảo vệ
       if ((targetCell.protected_turns || 0) > 0) {
-        socket.emit('game:tarot_denied', { message: 'Tinh cầu này đang được bảo vệ!' });
+        io.to(cur.socket_id).emit('game:tarot_denied', { message: 'Tinh cầu này đang được bảo vệ!' });
         return false;
       }
  
@@ -404,13 +399,13 @@ async function applyTarotEffect(gs, cur, tarotDef, payload = {}) {
 
       // Không được hoán đổi với tinh cầu của đồng đội
       if (isSameTeam(gs, cur.user_id, enemyCell.owner_user_id)) {
-        socket.emit('game:tarot_denied', { message: 'Không thể hoán đổi tinh cầu với đồng đội!' });
+        io.to(cur.socket_id).emit('game:tarot_denied', { message: 'Không thể hoán đổi tinh cầu với đồng đội!' });
         return false;
       }
 
       // Không thể hoán đổi ô đang được bảo vệ
       if ((myCell.protected_turns || 0) > 0 || (enemyCell.protected_turns || 0) > 0) {
-        socket.emit('game:tarot_denied', { message: 'Một trong hai tinh cầu đang được bảo vệ!' });
+        io.to(cur.socket_id).emit('game:tarot_denied', { message: 'Một trong hai tinh cầu đang được bảo vệ!' });
         return false;
       }
 
@@ -451,7 +446,7 @@ async function applyTarotEffect(gs, cur, tarotDef, payload = {}) {
     // ═══════════════════════════════════════════════════════════════════════
     case 'bonus_starting_cash_percent': {
       const percent      = Number(tarotDef.effect_params?.percent ?? tarotDef.effect_value ?? 30);
-      const startingCash = (gs.bet_ecoin || 5000) * 20;
+      const startingCash = gs.starting_cash ?? (gs.bet_ecoin || 5000) * 20;
       const bonus        = Math.floor(startingCash * percent / 100);
       if (bonus <= 0) return false;
 
@@ -542,7 +537,8 @@ function applyPendingSteal(gs, cur) {
 }
 
 // Hook xử lý extra move sau khi di chuyển chính
-function applyPendingExtraMove(gs, cur, currentIndex, boardPath) {
+function applyPendingExtraMove(gs, cur, currentIndex) {
+  const { size } = boardLayout(gs?.map_config?.board_path);
   if (!cur.pending_extra_move?.active) return null;
   const { min, max, avoidEnemyCells } = cur.pending_extra_move;
   let steps = Math.floor(Math.random() * (max - min + 1)) + min;
@@ -551,7 +547,7 @@ function applyPendingExtraMove(gs, cur, currentIndex, boardPath) {
     // Ưu tiên đi đúng số bước random, nhưng nếu ô đích là nhà đối thủ
     // thì lùi dần về phía trước cho đến khi tìm được ô an toàn
     let bestSteps = steps;
-    const targetIdx = (currentIndex + steps) % TOTAL_CELLS;
+    const targetIdx = (currentIndex + steps) % size;
     const targetCell = gs.cellStates[targetIdx];
     const isEnemyCell = targetCell &&
       Number(targetCell.owner_user_id) !== Number(cur.user_id);
@@ -560,7 +556,7 @@ function applyPendingExtraMove(gs, cur, currentIndex, boardPath) {
       // Tìm ô an toàn gần nhất trong khoảng [min, steps]
       let found = false;
       for (let s = steps - 1; s >= min; s--) {
-        const idx = (currentIndex + s) % TOTAL_CELLS;
+        const idx = (currentIndex + s) % size;
         const cell = gs.cellStates[idx];
         if (!cell || Number(cell.owner_user_id) === Number(cur.user_id)) {
           bestSteps = s;

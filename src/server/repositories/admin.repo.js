@@ -1,5 +1,6 @@
 import db from "../config/db.js";
 import logger from "../utils/logger.js";
+import { ensureCharacterVfx } from "./contentSchema.js";
 
 const REQUIRED_USER_COLUMNS = [
   { name: "role", sql: "ADD COLUMN role ENUM('user','admin') NOT NULL DEFAULT 'user'" },
@@ -318,47 +319,15 @@ const adminRepo = {
     return res.affectedRows > 0;
   },
 
-  // ── TAROTS ───────────────────────────────────────────────────────
-  async listTarots() {
-    const [rows] = await db.query(
-      `SELECT id, name, description, cooldown_seconds, icon, effect_type
-       FROM tarots ORDER BY id ASC`
-    );
-    return rows;
-  },
-
-  async createTarot({ name, description, cooldown_seconds, icon, effect_type }) {
-    const [res] = await db.query(
-      `INSERT INTO tarots (name, description, cooldown_seconds, icon, effect_type)
-       VALUES (?, ?, ?, ?, ?)`,
-      [name, description || "", Number(cooldown_seconds) || 0, icon || "", effect_type || ""]
-    );
-    return res.insertId;
-  },
-
-  async updateTarot(id, { name, description, cooldown_seconds, icon, effect_type }) {
-    const [res] = await db.query(
-      `UPDATE tarots
-       SET name = ?, description = ?, cooldown_seconds = ?, icon = ?, effect_type = ?
-       WHERE id = ?`,
-      [name, description || "", Number(cooldown_seconds) || 0, icon || "", effect_type || "", Number(id)]
-    );
-    return res.affectedRows > 0;
-  },
-
-  async deleteTarot(id) {
-    const [res] = await db.query("DELETE FROM tarots WHERE id = ?", [Number(id)]);
-    return res.affectedRows > 0;
-  },
-
   // ── CHARACTERS & SKILLS ──────────────────────────────────────────
   async listCharactersWithSkills() {
+    await ensureCharacterVfx();
     const [rows] = await db.query(`
       SELECT
-        c.id, c.name, c.price,
+        c.id, c.name, c.price, c.description,
         cs.passive_name, cs.passive_desc, cs.passive_type, cs.passive_value,
         cs.active_name, cs.active_desc, cs.active_type, cs.active_value,
-        cs.target_mode, cs.energy_cost, cs.fx_type
+        cs.target_mode, cs.energy_cost, cs.fx_type, cs.fx_config
       FROM characters c
       LEFT JOIN character_skills cs ON cs.character_id = c.id
       ORDER BY c.id ASC
@@ -366,23 +335,23 @@ const adminRepo = {
     return rows;
   },
 
-  async updateCharacter(id, { name, price }) {
+  async updateCharacter(id, { name, price }, connection = db) {
     const sets = [];
     const params = [];
     if (name !== undefined && String(name).trim()) { sets.push("name = ?"); params.push(String(name).trim()); }
     if (price !== undefined) { sets.push("price = ?"); params.push(Math.max(0, Number(price) || 0)); }
     if (!sets.length) return false;
     params.push(Number(id));
-    const [res] = await db.query(`UPDATE characters SET ${sets.join(", ")} WHERE id = ?`, params);
+    const [res] = await connection.query(`UPDATE characters SET ${sets.join(", ")} WHERE id = ?`, params);
     return res.affectedRows > 0;
   },
 
-  async upsertCharacterSkill(characterId, data) {
-    const [res] = await db.query(
+  async upsertCharacterSkill(characterId, data, connection = db) {
+    const [res] = await connection.query(
       `INSERT INTO character_skills
          (character_id, passive_name, passive_desc, passive_type, passive_value,
-          active_name, active_desc, active_type, active_value, target_mode, energy_cost, fx_type)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+          active_name, active_desc, active_type, active_value, target_mode, energy_cost, fx_type, fx_config)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
        ON DUPLICATE KEY UPDATE
          passive_name = VALUES(passive_name),
          passive_desc = VALUES(passive_desc),
@@ -394,7 +363,8 @@ const adminRepo = {
          active_value = VALUES(active_value),
          target_mode = VALUES(target_mode),
          energy_cost = VALUES(energy_cost),
-         fx_type = VALUES(fx_type)`,
+         fx_type = VALUES(fx_type),
+         fx_config = VALUES(fx_config)`,
       [
         Number(characterId),
         data.passive_name || "",
@@ -408,6 +378,7 @@ const adminRepo = {
         data.target_mode || "none",
         Number(data.energy_cost) || 100,
         data.fx_type || "fire_ball",
+        data.fx_config ? JSON.stringify(data.fx_config) : null,
       ]
     );
     return res.affectedRows > 0;

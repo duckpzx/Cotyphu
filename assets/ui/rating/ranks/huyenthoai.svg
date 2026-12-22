@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="96" height="96" viewBox="0 0 96 96">
+  <defs>
+    <linearGradient id="rim" x2="0" y2="1"><stop stop-color="#fff6b6"/><stop offset=".34" stop-color="#ffc15b"/><stop offset=".68" stop-color="#ff626a"/><stop offset="1" stop-color="#9e266d"/></linearGradient>
+    <linearGradient id="field" x2="1" y2="1"><stop stop-color="#6b1b53"/><stop offset="1" stop-color="#201236"/></linearGradient>
+    <linearGradient id="flare" x2="0" y2="1"><stop stop-color="#fff7bd"/><stop offset=".6" stop-color="#ffa446"/><stop offset="1" stop-color="#ff527f"/></linearGradient>
+  </defs>
+  <path fill="url(#rim)" stroke="#532244" stroke-width="2" d="M25 34 5 17l4 20 12 11L6 42l7 17 12 7-10-2 11 15 19 2Zm46 0 20-17-4 20-12 11 15-6-7 17-12 7 10-2-11 15-19 2Z"/>
+  <path fill="url(#rim)" stroke="#682342" stroke-width="2" d="m48 5 12 12 17 6 7 22-7 22-17 9-12 14-12-14-17-9-7-22 7-22 17-6Z"/>
+  <path fill="url(#field)" stroke="#ffd494" stroke-width="1.4" d="m48 16 9 9 14 5 5 15-5 16-14 8-9 11-9-11-14-8-5-16 5-15 14-5Z"/>
+  <path fill="url(#flare)" stroke="#ffe4a0" stroke-width="1.4" stroke-linejoin="round" d="M49 26c12 8 8 14 8 17 5-2 7-6 7-6 8 17-2 27-16 30-12-3-21-12-16-24 1 5 5 7 7 8-3-10 8-15 10-25Z"/>
+  <path fill="#fff8d3" d="m48 43 3 9 9 3-9 3-3 9-3-9-9-3 9-3Z"/>
+</svg>

@@ -1,253 +1,210 @@
 // =============================================================================
 // src/scenes/board/BoardBankruptcyModals.js — Extracted BoardScene Controller Module
 // =============================================================================
-import { showMatchResultOverlay, closeMatchResultOverlay } from "../../utils/matchResultOverlay.js";
+import { showMatchResultOverlay } from "../../utils/matchResultOverlay.js";
+import { drawCreamModalPanel } from "../../utils/creamPanel.js";
+import { createCandyPillButton } from "../../utils/candyButton.js";
+import { createEliminationStamp } from "../../utils/boardEliminationStamp.js";
+import { showQuickDuelResult } from "../quickDuelView.js";
 
 export const BoardBankruptcyModalsMethods = {
   _startBankruptcyResolution(rentData) {
-    this._bankruptcyRentData = rentData; // lưu lại để dùng khi bán
-    this._startDarkMapEffect();
+    this._bankruptcyRentData = rentData;
     this.canRoll = false;
     this.isMyTurn = false;
     this._showDebtPanel();
   },
 
-  _calcTotalSellable() {
-    if (!this.cellStates) return 0;
-    const myUid = this._myUserId();
-    return Object.values(this.cellStates)
-      .filter(c => c.owner_user_id === myUid)
-      .reduce((sum, c) => sum + Math.floor((c.total_invested ?? c.build_cost ?? 0) * 0.6), 0);
-  },
-
   _showDebtPanel() {
     this._clearBankruptcyUI();
-    if (!this._bankruptcyObjs) this._bankruptcyObjs = [];
-    this._selectedSellCells = {}; // reset mỗi lần mở panel
+    this._selectedSellCells = new Map();
     const { width, height } = this.scale;
-    const S = this.minRatio;
-    const D = 170;
-    const push = (o) => { this._bankruptcyObjs.push(o); return o; };
+    const S = this.minRatio || 1;
+    const D = 3050;
+    const cx = width / 2;
+    const push = object => { this._bankruptcyObjs.push(object); return object; };
 
-    const rentData = this._bankruptcyRentData;
-    const requiredRent = rentData.required_rent;
-    const myUid = this._myUserId();
-    const me = this.gamePlayers?.find(p => p.user_id === myUid);
-    const myCash = me?.cash || 0;
-    const totalSellable = this._calcTotalSellable();
-    const canSurvive = (myCash + totalSellable) >= requiredRent;
+    const rent = this._bankruptcyRentData;
+    const requiredRent = Number(rent.required_rent || 0);
+    const myUid = Number(this._myUserId());
+    const me = this.gamePlayers?.find(player => Number(player.user_id) === myUid);
+    const cash = Number(rent.current_cash ?? me?.cash ?? 0);
+    const cells = Object.entries(this.cellStates || {})
+      .filter(([, data]) => Number(data.owner_user_id) === myUid)
+      .map(([index, data]) => ({
+        index: Number(index), data,
+        sellPrice: Math.floor(Number(data.total_invested ?? data.build_cost ?? 0) * 0.6),
+      }));
+    const sellable = cells.reduce((total, cell) => total + cell.sellPrice, 0);
+    const canRecover = cash + sellable >= requiredRent && cells.length > 0;
+    const cols = 4;
+    const pageSize = 8;
+    const pageCount = Math.ceil(cells.length / pageSize);
+    const rows = Math.min(2, Math.ceil(cells.length / cols));
+    const gridHeight = rows * 88 - 12;
+    const summaryOffset = 212 + gridHeight + (pageCount > 1 ? 64 : 34);
+    const pw = 740 * S;
+    const ph = (canRecover ? summaryOffset + 105 : 358) * S;
+    const left = cx - pw / 2;
+    const top = (height - ph) / 2;
+    const bottom = top + ph;
+    const text = (reg, x, y, label, font, color) => reg(this.add.text(x, y, label, {
+      fontFamily: "Signika, sans-serif", fontStyle: "bold",
+      fontSize: `${Math.max(10, Math.round(font * S))}px`, color, resolution: 2,
+    }).setOrigin(0.5).setDepth(D + 4));
 
-    // Overlay
-    push(this.add.rectangle(width/2, height/2, width, height, 0x000000, 0.72).setDepth(D));
+    // One scrim behind the card, with its own input shield.
+    push(this.add.rectangle(cx, height / 2, width, height, 0x070c18, 0.53)
+      .setDepth(D).setInteractive());
+    drawCreamModalPanel(this, { left, top, width: pw, height: ph, radius: 23 * S, depth: D, push });
 
-    // Panel
-    const PW = 580 * S, PH = canSurvive ? 480 * S : 360 * S;
-    const panel = push(this.createStyledPanel(width/2, height/2, PW, PH, 22*S));
-    panel.setDepth(D+1);
+    text(push, cx, top + 39 * S, canRecover ? "KHÔNG ĐỦ TIỀN MẶT" : "KHÔNG ĐỦ TÀI SẢN", 34, "#67311b");
+    const caption = `Tiền thuê tinh cầu ô ${rent.cell_index ?? "—"}`;
+    const countdown = text(push, cx, top + 72 * S, caption, 18, "#795531");
+    if (rent.deadline_at) {
+      const update = () => {
+        const left = Math.max(0, Math.ceil((rent.deadline_at - Date.now() - (this.serverClockOffsetMs || 0)) / 1000));
+        countdown.setText(left ? `${caption} · Còn ${left}s để chọn` : `${caption} · Đang xử lý`);
+      };
+      update();
+      this._debtClockTimer = this.time.addEvent({ delay: 200, loop: true, callback: update });
+    }
 
-    // Tiêu đề
-    push(this.add.text(width/2, height/2 - PH/2 + 38*S,
-      canSurvive ? "⚠️ KHÔNG ĐỦ TIỀN MẶT" : "💀 PHÁ SẢN",
-      { fontFamily:"Signika", fontSize:Math.floor(28*S)+"px",
-        color: canSurvive ? "#ffcc00" : "#ff4444", fontStyle:"bold" }
-    ).setOrigin(0.5).setDepth(D+2));
+    const metrics = [
+      { title: "TIỀN THUÊ", value: requiredRent, color: "#a23527", fill: 0xffe9dd },
+      { title: "TIỀN MẶT", value: cash, color: "#235776", fill: 0xe7f4fa },
+      { title: "CÒN THIẾU", value: Math.max(0, requiredRent - cash), color: "#985018", fill: 0xfff3d8 },
+    ];
+    const tileW = 208 * S;
+    metrics.forEach((metric, i) => {
+      const x = cx + (i - 1) * 222 * S;
+      const y = top + 124 * S;
+      const box = push(this.add.graphics().setDepth(D + 3));
+      box.fillStyle(metric.fill, 1).fillRoundedRect(x - tileW / 2, y - 30 * S, tileW, 60 * S, 10 * S);
+      box.lineStyle(1.2 * S, 0xc7a379, 0.7).strokeRoundedRect(x - tileW / 2, y - 30 * S, tileW, 60 * S, 10 * S);
+      text(push, x, y - 12 * S, metric.title, 16, metric.color);
+      text(push, x, y + 10 * S, this._formatMoney(metric.value), 25, metric.color);
+    });
 
-    // Thông tin nợ
-    push(this.add.text(width/2, height/2 - PH/2 + 90*S,
-      `Tiền thuê cần trả: ${this._formatMoney(requiredRent)}\nTiền mặt hiện tại: ${this._formatMoney(myCash)}`,
-      { fontFamily:"Signika", fontSize:Math.floor(17*S)+"px",
-        color:"#ffe566", align:"center" }
-    ).setOrigin(0.5).setDepth(D+2));
-
-    if (!canSurvive) {
-      // Không thể sống sót dù bán hết
-      push(this.add.text(width/2, height/2,
-        `Tổng tài sản có thể bán: ${this._formatMoney(totalSellable)}\nVẫn không đủ trả nợ → Phá sản!`,
-        { fontFamily:"Signika", fontSize:Math.floor(17*S)+"px",
-          color:"#ff8888", align:"center" }
-      ).setOrigin(0.5).setDepth(D+2));
-
-      // 2 nút ngang: Phá sản | Đầu Hàng
-      const btnW = 200*S, btnH = 48*S, btnGap = 18*S;
-      this._makePanelBtn(push,
-        width/2 - btnW/2 - btnGap/2, height/2 + PH/2 - 55*S, btnW, btnH, D,
-        0xcc2222, 0x881111, "💀 Phá sản", () => {
-          this._clearBankruptcyUI();
-          this._stopDarkMapEffect();
-          this._triggerBankruptcy();
-        });
-      this._makePanelBtn(push,
-        width/2 + btnW/2 + btnGap/2, height/2 + PH/2 - 55*S, btnW, btnH, D,
-        0x886600, 0x554400, "🏳️ Đầu Hàng", () => {
-          this._clearBankruptcyUI();
-          this._stopDarkMapEffect();
-          this._triggerSurrender();
-        });
+    const leave = action => {
+      if (!this._bankruptcyObjs.length || this._bankruptcyRentData !== rent) return;
+      this._clearBankruptcyUI();
+      action();
+    };
+    if (!canRecover) {
+      text(push, cx, top + 208 * S, `Bán hết tinh cầu thu được ${this._formatMoney(sellable)}`, 22, "#624025");
+      text(push, cx, top + 244 * S, "Tiền mặt và tài sản bán được vẫn không đủ trả tiền thuê.", 18, "#a23527");
+      this._debtButton(push, cx - 124 * S, bottom - 55 * S, 226 * S, S, D, "Xác nhận phá sản", "red",
+        () => leave(() => this._triggerBankruptcy()));
+      this._debtButton(push, cx + 124 * S, bottom - 55 * S, 226 * S, S, D, "Đầu hàng", "orange",
+        () => leave(() => this._triggerSurrender()));
       return;
     }
 
-    // Hướng dẫn
-    push(this.add.text(width/2, height/2 - PH/2 + 148*S,
-      "Chọn tinh cầu của bạn để bán (60% giá trị)\nCó thể chọn nhiều ô cùng lúc",
-      { fontFamily:"Signika", fontSize:Math.floor(15*S)+"px",
-        color:"#cccccc", align:"center" }
-    ).setOrigin(0.5).setDepth(D+2));
+    text(push, cx, top + 185 * S, "Chọn tinh cầu để bán · Thu lại 60% giá trị đầu tư", 20, "#5a3d22");
+    const drawSummary = () => {
+      for (const object of this._debtSummaryObjs || []) object.destroy();
+      this._debtSummaryObjs = [];
+      const addSummary = object => { this._debtSummaryObjs.push(object); return object; };
+      const selected = [...this._selectedSellCells.values()];
+      const proceeds = selected.reduce((total, cell) => total + cell.sellPrice, 0);
+      const available = cash + proceeds;
+      const ready = selected.length > 0 && available >= requiredRent;
+      const remaining = Math.max(0, requiredRent - available);
+      const y = top + summaryOffset * S;
+      const summary = addSummary(this.add.graphics().setDepth(D + 3));
+      summary.fillStyle(ready ? 0xe1f4db : 0xfff8e5, 1)
+        .fillRoundedRect(cx - 324 * S, y - 20 * S, 648 * S, 40 * S, 10 * S);
+      text(addSummary, cx, y,
+        ready ? `Đủ tiền thuê · Còn lại ${this._formatMoney(available - requiredRent)}`
+          : `Bán được +${this._formatMoney(proceeds)} · Còn thiếu ${this._formatMoney(remaining)}`,
+        21, ready ? "#286329" : "#8b412a");
+      this._debtButton(addSummary, cx - 111 * S, bottom - 40 * S, 280 * S, S, D,
+        "Bán & trả tiền thuê", "green", ready ? () => leave(() => {
+          this.socket.emit("game:sell_and_pay_rent", {
+            room_id: this.gameRoomId,
+            seller_user_id: myUid,
+            buyer_user_id: rent.owner_user_id,
+            cells_to_sell: selected.map(cell => ({ cell_index: cell.index, sell_price: cell.sellPrice })),
+            total_sell_price: proceeds,
+            required_rent: requiredRent,
+            cash_before: cash,
+            turn_number: rent.turn_number ?? this.currentTurnNumber,
+          });
+        }) : null);
+      this._debtButton(addSummary, cx + 155 * S, bottom - 40 * S, 202 * S, S, D, "Đầu hàng", "orange",
+        () => leave(() => this._triggerSurrender()));
+    };
 
-    // Danh sách tinh cầu của mình
-    const myCells = Object.entries(this.cellStates || {})
-      .filter(([, c]) => c.owner_user_id === myUid);
-
-    const COLS = 4, ITEM_W = 110*S, ITEM_H = 72*S, GAP = 12*S;
-    const gridW = COLS * ITEM_W + (COLS-1) * GAP;
-    const startX = width/2 - gridW/2 + ITEM_W/2;
-    const startY = height/2 - PH/2 + 200*S;
-
-    myCells.forEach(([cellIndex, cellData], idx) => {
-      const col = idx % COLS, row = Math.floor(idx / COLS);
-      const cx = startX + col * (ITEM_W + GAP);
-      const cy = startY + row * (ITEM_H + GAP);
-      const lv = Math.max(1, Math.min(2, Number(cellData.level || 1)));
-      const investedVal = Number(cellData.total_invested ?? cellData.build_cost ?? 0);
-      const sellPrice = Math.floor(investedVal * 0.6);
-      const hex = this._planetColorToHex(cellData.planet_color);
-      const orbKey = this._hexToOrbKey(hex, lv);
-      const isSelected = !!this._selectedSellCells[cellIndex];
-
-      // Card nền
-      const cardG = push(this.add.graphics().setDepth(D+2));
-      const drawCard = (selected) => {
-        cardG.clear();
-        cardG.fillStyle(selected ? 0x1a5c1a : 0x0d2a4a, 1);
-        cardG.fillRoundedRect(cx - ITEM_W/2, cy - ITEM_H/2, ITEM_W, ITEM_H, 10*S);
-        cardG.lineStyle(2*S, selected ? 0x44ff44 : hex, 0.9);
-        cardG.strokeRoundedRect(cx - ITEM_W/2, cy - ITEM_H/2, ITEM_W, ITEM_H, 10*S);
-      };
-      drawCard(isSelected);
-
-      // Orb icon (giữ đúng tỷ lệ cho orb có cánh Lv2)
-      const orbSrc = this.textures.exists(orbKey) ? this.textures.get(orbKey).getSourceImage() : null;
-      const maxBox = lv >= 2 ? 38 * S : 32 * S;
-      const orbScale = orbSrc ? Math.min(maxBox / orbSrc.width, maxBox / orbSrc.height) : 0.4 * S;
-      push(this.add.image(cx - ITEM_W/2 + 22*S, cy, orbKey)
-        .setScale(orbScale).setDepth(D+3));
-
-      // Ô số + Cấp + Giá bán
-      push(this.add.text(cx + 8*S, cy - 15*S, `Ô ${cellIndex} • Lv.${lv}`,
-        { fontFamily:"Signika", fontSize:Math.floor(12*S)+"px", color: lv >= 2 ? "#ffe066" : "#ffffff" }
-      ).setOrigin(0.5).setDepth(D+3));
-      push(this.add.text(cx + 8*S, cy + 9*S, `+${this._formatMoney(sellPrice)}`,
-        { fontFamily:"Signika", fontSize:Math.floor(13*S)+"px", color:"#ffdd44", fontStyle:"bold" }
-      ).setOrigin(0.5).setDepth(D+3));
-
-      // Zone click
-      const zone = push(this.add.zone(cx, cy, ITEM_W, ITEM_H)
-        .setInteractive({ useHandCursor: true }).setDepth(D+4));
-      zone.on("pointerdown", () => {
-        if (this._selectedSellCells[cellIndex]) {
-          delete this._selectedSellCells[cellIndex];
-          drawCard(false);
-        } else {
-          this._selectedSellCells[cellIndex] = { cellData, sellPrice };
-          drawCard(true);
+    const drawPage = page => {
+      for (const object of this._debtPageObjs || []) object.destroy();
+      this._debtPageObjs = [];
+      const addPage = object => { this._debtPageObjs.push(object); return object; };
+      const gridTop = top + 212 * S;
+      const cardW = 154 * S;
+      const cardH = 76 * S;
+      const pageCells = cells.slice(page * pageSize, (page + 1) * pageSize);
+      pageCells.forEach((cell, index) => {
+        const x = cx + (index % cols - 1.5) * 166 * S;
+        const y = gridTop + (Math.floor(index / cols) * 88 + 38) * S;
+        const lv = Math.max(1, Math.min(2, Number(cell.data.level || 1)));
+        const color = this._planetColorToHex(cell.data.planet_color);
+        const orb = this._hexToOrbKey(color, lv);
+        const card = addPage(this.add.graphics().setDepth(D + 3));
+        const tick = text(addPage, x + 59 * S, y - 19 * S, "✓", 18, "#237246");
+        const redraw = () => {
+          const picked = this._selectedSellCells.has(cell.index);
+          card.clear().fillStyle(picked ? 0xe0f6de : 0xfffbef, 1);
+          card.fillRoundedRect(x - cardW / 2, y - cardH / 2, cardW, cardH, 11 * S);
+          card.lineStyle((picked ? 2.8 : 1.5) * S, picked ? 0x449657 : 0xc89d6c, 0.9);
+          card.strokeRoundedRect(x - cardW / 2, y - cardH / 2, cardW, cardH, 11 * S);
+          tick.setVisible(picked);
+        };
+        if (this.textures.exists(orb)) {
+          const icon = addPage(this.add.image(x - 45 * S, y, orb).setDepth(D + 4));
+          icon.setScale(42 * S / Math.max(icon.width, icon.height));
         }
-        this._updateDebtSummary(requiredRent, myCash, D, width, height, S, PH);
+        text(addPage, x + 12 * S, y - 12 * S, `Ô ${cell.index} · Cấp ${lv}`, 18, "#5a412a");
+        text(addPage, x + 12 * S, y + 13 * S, `+${this._formatMoney(cell.sellPrice)}`, 21, "#2b6931");
+        redraw();
+        addPage(this.add.zone(x, y, cardW, cardH).setDepth(D + 5).setInteractive({ useHandCursor: true }))
+          .on("pointerup", () => {
+            if (this._selectedSellCells.has(cell.index)) this._selectedSellCells.delete(cell.index);
+            else this._selectedSellCells.set(cell.index, cell);
+            redraw();
+            drawSummary();
+          });
       });
-    });
+      if (pageCount > 1) {
+        const y = gridTop + (gridHeight + 24) * S;
+        text(addPage, cx, y, `${page + 1} / ${pageCount}`, 19, "#5a412a");
+        const turnPage = (step, label) => {
+          const next = page + step;
+          const button = createCandyPillButton(this, {
+            x: cx + step * 67 * S, y, w: 52 * S, h: 29 * S, label, variant: "blue",
+            depth: D + 4, zoneDepth: D + 5, disabled: next < 0 || next >= pageCount,
+            onClick: () => drawPage(next),
+          });
+          addPage(button.img);
+          addPage(button.zone);
+        };
+        turnPage(-1, "‹");
+        turnPage(1, "›");
+      }
+    };
 
-    // Summary + nút xác nhận
-    this._debtSummaryDepth = D;
-    this._updateDebtSummary(requiredRent, myCash, D, width, height, S, PH);
+    drawPage(0);
+    drawSummary();
   },
 
-  _updateDebtSummary(requiredRent, myCash, D, width, height, S, PH) {
-    // Xóa summary cũ
-    if (this._debtSummaryObjs) {
-      this._debtSummaryObjs.forEach(o => { try { o?.destroy(); } catch(e){} });
-    }
-    this._debtSummaryObjs = [];
-    const push = (o) => { this._debtSummaryObjs.push(o); return o; };
-
-    const totalSell = Object.values(this._selectedSellCells || {})
-      .reduce((s, v) => s + v.sellPrice, 0);
-    const totalAfter = myCash + totalSell;
-    const canPay = totalAfter >= requiredRent;
-    const color = canPay ? "#44ff88" : "#ff8888";
-
-    push(this.add.text(width/2, height/2 + PH/2 - 110*S,
-      `Bán được: +${this._formatMoney(totalSell)}  →  Tổng: ${this._formatMoney(totalAfter)} / ${this._formatMoney(requiredRent)}`,
-      { fontFamily:"Signika", fontSize:Math.floor(15*S)+"px", color, align:"center" }
-    ).setOrigin(0.5).setDepth(D+3));
-
-    // Nút xác nhận bán (trái) + Đầu Hàng (phải)
-    const mainBtnW = canPay ? 240*S : 240*S;
-    const surrBtnW = 170*S;
-    const btnGap   = 14*S;
-    const mainBtnX = canPay
-      ? width/2 - surrBtnW/2 - btnGap/2   // dịch sang trái để nhường chỗ nút Đầu Hàng
-      : width/2;                            // giữa khi không chọn được
-
-    this._makePanelBtn(push, mainBtnX, height/2 + PH/2 - 55*S, mainBtnW, 48*S, D,
-      canPay ? 0x22aa44 : 0x555555, canPay ? 0x116622 : 0x333333,
-      canPay ? "✅ Xác nhận bán & trả nợ" : "Chọn thêm tinh cầu...",
-      canPay ? () => {
-        const cellsToSell = Object.entries(this._selectedSellCells || {});
-        if (cellsToSell.length === 0) return;
-        this._clearBankruptcyUI();
-        this._stopDarkMapEffect();
-
-        const myUid = this._myUserId();
-        const me = this.gamePlayers?.find(p => p.user_id === myUid);
-        const myCash = me?.cash || 0;
-        const totalSellPrice = cellsToSell.reduce((s, [, v]) => s + v.sellPrice, 0);
-        const requiredRentVal = this._bankruptcyRentData.required_rent;
-
-        this.socket.emit("game:sell_and_pay_rent", {
-          room_id: this.gameRoomId,
-          seller_user_id: myUid,
-          buyer_user_id: this._bankruptcyRentData.owner_user_id,
-          cells_to_sell: cellsToSell.map(([cellIndex, { sellPrice }]) => ({
-            cell_index: Number(cellIndex),
-            sell_price: sellPrice
-          })),
-          total_sell_price: totalSellPrice,
-          required_rent: requiredRentVal,
-          cash_before: myCash
-        });
-        this._selectedSellCells = {};
-      } : null
-    );
-
-    // Nút Đầu Hàng — luôn hiện dù có/không thể trả nợ
-    const surrX = canPay
-      ? mainBtnX + mainBtnW/2 + btnGap + surrBtnW/2
-      : width/2 + mainBtnW/2 + btnGap + surrBtnW/2;
-    this._makePanelBtn(push, surrX, height/2 + PH/2 - 55*S, surrBtnW, 48*S, D,
-      0x886600, 0x554400, "🏳️ Đầu Hàng", () => {
-        this._clearBankruptcyUI();
-        this._stopDarkMapEffect();
-        this._triggerSurrender();
-      });
-  },  // ← đóng _updateDebtSummary
-
-  _makePanelBtn(push, cx, cy, bw, bh, D, colorTop, colorBot, label, onClick) {
-    const S = this.minRatio;
-    const bg = push(this.add.graphics().setDepth(D+3));
-    bg.fillStyle(colorTop, 1);
-    bg.fillRoundedRect(cx - bw/2, cy - bh/2, bw, bh, 12*S);
-    bg.lineStyle(2*S, 0xffffff, 0.18);
-    bg.strokeRoundedRect(cx - bw/2, cy - bh/2, bw, bh, 12*S);
-
-    const txt = push(this.add.text(cx, cy, label,
-      { fontFamily:"Signika", fontSize:Math.floor(16*S)+"px", color:"#ffffff", fontStyle:"bold" }
-    ).setOrigin(0.5).setDepth(D+4));
-
-    if (onClick) {
-      const zone = push(this.add.zone(cx, cy, bw, bh)
-        .setInteractive({ useHandCursor: true }).setDepth(D+5));
-      zone.on("pointerover", () => { bg.setAlpha(0.8); });
-      zone.on("pointerout",  () => { bg.setAlpha(1); });
-      zone.on("pointerdown", onClick);
-    }
+  _debtButton(push, x, y, w, S, D, label, variant, onClick) {
+    const button = createCandyPillButton(this, {
+      x, y, w, h: 46 * S, label, variant,
+      depth: D + 5, zoneDepth: D + 6, fontSize: 20 * S,
+      disabled: !onClick, onClick,
+    });
+    push(button.img);
+    push(button.zone);
   },
 
   _triggerBankruptcy() {
@@ -262,7 +219,7 @@ export const BoardBankruptcyModalsMethods = {
   _triggerSurrender() {
     if (this.gameRoomId && this.socket) {
       this._intentionalExit = true;
-      try { localStorage.removeItem("activeGame"); } catch(e) {}
+      if (!this._isDemoMode) try { localStorage.removeItem("activeGame"); } catch(e) {}
       this.socket.emit("game:surrender", {
         room_id: this.gameRoomId,
         user_id: this._myUserId()
@@ -271,66 +228,58 @@ export const BoardBankruptcyModalsMethods = {
   },
 
   _clearBankruptcyUI() {
-    if (this._bankruptcyObjs) {
-      this._bankruptcyObjs.forEach(o => { try { o?.destroy(); } catch(e){} });
+    this._debtClockTimer?.remove();
+    this._debtClockTimer = null;
+    for (const key of ["_bankruptcyObjs", "_debtPageObjs", "_debtSummaryObjs"]) {
+      for (const object of this[key] || []) {
+        if (object.scene) object.destroy();
+      }
+      this[key] = [];
     }
-    this._bankruptcyObjs = [];
-    if (this._debtSummaryObjs) {
-      this._debtSummaryObjs.forEach(o => { try { o?.destroy(); } catch(e){} });
-    }
-    this._debtSummaryObjs = [];
+    this._selectedSellCells = null;
   },
 
   _showOtherPlayerBankrupt(name) {
-    this._showToast(`💀 ${name} đã phá sản!`, "#ff4444", 3500);
+    this._showToast(`${name} đã phá sản!`, "#ff6b57", 3000);
   },
 
-  _showBankruptcyLoseScreen(name) {
-    const { width, height } = this.scale;
-    const S = this.minRatio;
-    const D = 300;
-    const objs = [];
-    const push = o => { objs.push(o); return o; };
-
-    // Overlay đỏ tối dần
-    const overlay = push(this.add.rectangle(width/2, height/2, width, height, 0x220000, 0).setDepth(D));
-    this.tweens.add({ targets: overlay, fillAlpha: 0.88, duration: 800 });
-
-    // Skull icon
-    push(this.add.text(width/2, height/2 - 120*S, "💀",
-      { fontSize: Math.floor(72*S)+"px" }
-    ).setOrigin(0.5).setDepth(D+1).setAlpha(0));
-    this.tweens.add({ targets: objs[objs.length-1], alpha: 1, y: height/2 - 130*S, duration: 600, delay: 400 });
-
-    // Text PHÁ SẢN
-    const loseText = push(this.add.text(width/2, height/2 - 20*S, "BẠN ĐÃ PHÁ SẢN",
-      { fontFamily:"Signika", fontSize:Math.floor(42*S)+"px",
-        color:"#ff3333", fontStyle:"bold",
-        stroke:"#000000", strokeThickness: Math.floor(5*S) }
-    ).setOrigin(0.5).setDepth(D+1).setAlpha(0).setScale(0.4));
-    this.tweens.add({ targets: loseText, alpha: 1, scaleX: 1, scaleY: 1, duration: 500, delay: 700, ease:"Back.easeOut" });
-
-    push(this.add.text(width/2, height/2 + 50*S, "Không đủ tài sản để trả nợ",
-      { fontFamily:"Signika", fontSize:Math.floor(20*S)+"px", color:"#ffaaaa" }
-    ).setOrigin(0.5).setDepth(D+1).setAlpha(0));
-    this.tweens.add({ targets: objs[objs.length-1], alpha: 1, duration: 400, delay: 1000 });
-
-    // Particles đỏ rơi
-    for (let i = 0; i < 18; i++) {
-      const px = Phaser.Math.Between(0, width);
-      const py = Phaser.Math.Between(-50, height/2);
-      const dot = push(this.add.circle(px, py, Phaser.Math.Between(3,8)*S, 0xff2222, 0.7).setDepth(D+1));
-      this.tweens.add({
-        targets: dot, y: py + Phaser.Math.Between(200, 500),
-        alpha: 0, duration: Phaser.Math.Between(1200, 2400),
-        delay: Phaser.Math.Between(0, 800), ease:"Cubic.easeIn"
-      });
+  _clearBankruptcyResult() {
+    this._bankruptcyExitTimer?.remove(false);
+    this._bankruptcyExitTimer = null;
+    for (const object of this._bankruptcyResultObjs || []) {
+      if (object.scene) object.destroy();
     }
+    this._bankruptcyResultObjs = [];
+  },
 
-    this.time.delayedCall(4500, () => {
-      objs.forEach(o => { try { o?.destroy(); } catch(e){} });
-      this.scene.start("RoomListScene");
+  _showBankruptcyLoseScreen() {
+    this._clearBankruptcyResult();
+    const { width, height } = this.scale;
+    const S = this.minRatio || 1;
+    const D = 300;
+    const cx = width / 2;
+    const cy = height / 2;
+    const pw = 510 * S;
+    const ph = 265 * S;
+    const push = object => { this._bankruptcyResultObjs.push(object); return object; };
+    push(this.add.rectangle(cx, cy, width, height, 0x100916, 0.42).setDepth(D).setInteractive());
+    drawCreamModalPanel(this, {
+      left: cx - pw / 2, top: cy - ph / 2, width: pw, height: ph, radius: 21 * S, depth: D, push,
     });
+    push(createEliminationStamp(this, {
+      x: cx, y: cy - 57 * S, width: 252 * S, height: 68 * S, depth: D + 4, animate: true,
+    }));
+    push(this.add.text(cx, cy + 11 * S, "Bạn đã bị loại khỏi ván đấu", {
+      fontFamily: "Signika, sans-serif", fontSize: `${Math.round(25 * S)}px`,
+      color: "#703b2b", fontStyle: "bold", resolution: 2,
+    }).setOrigin(0.5).setDepth(D + 4));
+    const exit = () => {
+      if (!this._bankruptcyResultObjs.length) return;
+      this._clearBankruptcyResult();
+      this.scene.start("RoomListScene");
+    };
+    this._debtButton(push, cx, cy + 76 * S, 245 * S, S, D, "Về danh sách phòng", "blue", exit);
+    this._bankruptcyExitTimer = this.time.delayedCall(4500, exit);
   },
 
   _showSurrenderLoseScreen(name) {
@@ -451,6 +400,12 @@ export const BoardBankruptcyModalsMethods = {
     this._stopTurnRollTimer?.();
     this.powerDice?.hide?.();
     this.tarotBtn?.hide?.();
+    this._closeQuickGuide?.();
+    if (data.quick_duel) {
+      this._matchResultOverlay?.destroy?.();
+      this._matchResultOverlay = showQuickDuelResult(this, data, isWinner);
+      return;
+    }
 
     const myUid = this._myUserId();
     this._matchResultOverlay = showMatchResultOverlay(this, {

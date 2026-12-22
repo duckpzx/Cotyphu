@@ -1,0 +1,1167 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="referrer" content="no-referrer" />
+    <meta name="robots" content="noindex, nofollow" />
+    <meta name="theme-color" content="#3166b3" />
+    <title>Chấm công</title>
+    <style>
+        :root { --primary-color: #3166b3; --cn-ra: #d9822b; --cn-ok: #1f9d55; --cn-loi: #c0392b; --cn-cho: #b7791f; --text-color: #2f3b4f; --font-color: #6f7b90; --border-color: #e2e7ee; --bg-color: #f3f6fa; }
+        * { box-sizing: border-box; }
+        html, body { margin: 0; }
+        body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Arial, sans-serif; font-size: 15px; line-height: 1.45; background: var(--bg-color); color: var(--text-color); min-height: 100vh; }
+        /* bố cục: một cột gọn giữa màn hình (điện thoại: toàn chiều ngang; màn rộng: khung 480px) */
+        .khung { max-width: 480px; margin: 0 auto; padding: 0 0 calc(26px + env(safe-area-inset-bottom, 0px)); }
+        @media (min-width: 560px) { body { padding: 24px 0; } .khung { background: var(--bg-color); border: 1px solid var(--border-color); border-radius: 10px; overflow: hidden; box-shadow: 0 8px 30px rgba(20, 40, 80, .08); } }
+        .dau { display: flex; align-items: center; gap: 12px; padding: 12px 16px; background: var(--bg-card, #fff); border-bottom: 1px solid var(--border-color); }
+        .dau .tt { flex: 1; min-width: 0; }
+        .dau .tt b { display: block; font-size: 16px; color: var(--primary-color); }
+        .dau .tt span { display: block; font-size: 13px; color: var(--font-color); line-height: 1.3; overflow-wrap: anywhere; }
+        .dau .dh { text-align: right; flex: 0 0 auto; }
+        .gio { font-size: 26px; font-weight: 800; font-variant-numeric: tabular-nums; line-height: 1.1; }
+        .ngay { color: var(--font-color); font-size: 13px; font-weight: 600; }
+        .ql { display: flex; align-items: center; gap: 8px; padding: 8px 16px; background: color-mix(in srgb, var(--primary-color) 7%, var(--bg-card,#fff)); border-bottom: 1px solid var(--border-color); font-size: 13px; color: var(--font-color); }
+        .ql span { flex: 1; min-width: 0; }
+        .ql a { flex: 0 0 auto; display: inline-flex; align-items: center; justify-content: center; min-height: 41px; padding: 0 12px; border-radius: 8px; font-weight: 700; text-decoration: none; border: 1px solid var(--border-color); background: var(--bg-card, #fff); color: var(--primary-color); }
+        .ql a.chinh { background: var(--primary-color); border-color: var(--primary-color); color: #fff; }
+        /* 07/12/2026: thêm «Màn quản lý» (Dự án của tôi) — điện thoại hẹp: chữ một hàng, 3 nút chia đều hàng dưới */
+        .ql { flex-wrap: wrap; } .ql a { cursor: pointer; }
+        @media (max-width: 420px) { .ql span { flex: 1 1 100%; } .ql a { flex: 1 1 0; padding: 0 8px; } }
+        .buoc { display: flex; gap: 8px; margin: 0 0 12px; }
+        .buoc i { flex: 1; height: 4px; border-radius: 2px; background: var(--border-color); }
+        .buoc i.on { background: var(--primary-color); }
+        .maxn { display: flex; justify-content: center; margin: 12px auto 8px; width: 228px; height: 228px; padding: 12px; background: var(--bg-card, #fff); border: 1px solid var(--border-color); border-radius: 10px; }
+        .maxn > div { width: 200px !important; height: 200px !important; }
+        .khoi { margin: 12px 16px 0; background: var(--bg-card, #fff); border: 1px solid var(--border-color); border-radius: 10px; padding: 12px; }
+        .khoi h4 { margin: 0 0 10px; font-size: 15px; }
+        .tien { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+        .tien > div { border: 1px solid var(--border-color); border-radius: 8px; padding: 8px 10px; min-width: 0; }
+        .tien small { display: block; color: var(--font-color); font-size: 12px; }
+        .tien b { display: block; font-size: 18px; font-variant-numeric: tabular-nums; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+        .tien > div:last-child b { color: var(--cn-ok); }
+        .ten { font-size: 20px; font-weight: 700; margin: 0 0 4px; }
+        .phu { color: var(--font-color); font-size: 14px; }
+        .ca { display: flex; gap: 8px; margin-top: 12px; }
+        .ca div { flex: 1; background: var(--bg-color); border-radius: 8px; padding: 8px; text-align: center; min-width: 0; }
+        .ca small { display: block; color: var(--font-color); font-size: 13px; }
+        .ca b { font-size: 18px; font-variant-numeric: tabular-nums; }
+        .tb { margin: 12px 16px 0; padding: 12px; border-radius: 10px; font-size: 15px; font-weight: 600; display: none; line-height: 1.4; white-space: pre-line; }
+        .tb.ok { display: block; background: color-mix(in srgb, var(--cn-ok) 12%, var(--bg-card,#fff)); color: var(--cn-ok); }
+        .tb.loi { display: block; background: color-mix(in srgb, var(--cn-loi) 10%, var(--bg-card,#fff)); color: var(--cn-loi); }
+        .tb.dang { display: block; background: var(--bg-card, #fff); color: var(--font-color); border: 1px solid var(--border-color); }
+        .tb.cho { display: block; background: color-mix(in srgb, var(--cn-cho) 12%, var(--bg-card,#fff)); color: var(--cn-cho); }
+        .nut { width: 100%; min-height: 48px; border: 0; border-radius: 8px; font: inherit; font-weight: 700; color: #fff; background: var(--primary-color); cursor: pointer; padding: 0 14px; }
+        .nut.lon { min-height: 62px; font-size: 20px; font-weight: 800; }
+        .nut.ra { background: var(--cn-ra); }
+        .nut.phu2 { background: var(--bg-card, #fff); color: var(--primary-color); border: 1px solid var(--border-color); }
+        .nut:disabled { background: var(--border-color); color: var(--font-color); }
+        .hang { display: flex; gap: 8px; margin-top: 12px; }
+        .hang > * { flex: 1; min-width: 0; }
+        label.o { display: block; font-size: 13px; color: var(--font-color); margin: 10px 0 4px; }
+        .dx-loai .nut { flex: 1 1 0; min-width: max-content; } .dx-loai .nut.on { background: var(--primary-color); color: #fff; }
+        .dx-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 0 10px; } .dx-2 > .an { display: none; }
+        .dx-dong { border: 1px solid var(--border-color); border-radius: 8px; padding: 8px 10px; margin-top: 8px; font-size: 14px; display: flex; gap: 8px; align-items: center; }
+        .dx-dong > div { flex: 1 1 auto; min-width: 0; } .dx-dong small { display: block; color: var(--font-color); opacity: .8; font-size: 12px; }
+        .dx-tt { font-size: 12px; font-weight: 600; padding: 2px 8px; border-radius: 10px; white-space: nowrap; background: color-mix(in srgb, var(--primary-color) 12%, var(--bg-card,#fff)); color: var(--primary-color); }
+        .dx-tt.t1 { background: color-mix(in srgb, var(--success-color, #1f9d55) 14%, var(--bg-card, #fff)); color: var(--color-success-text, #1f9d55); } .dx-tt.t9 { background: color-mix(in srgb, var(--cn-loi) 14%, var(--bg-card,#fff)); color: var(--cn-loi); } .dx-tt.t8 { opacity: .6; }
+        .dx-dong .nut { min-height: 41px; width: auto; flex: 0 0 auto; padding: 0 12px; }
+        input.o, select.o { width: 100%; height: 44px; border: 1px solid var(--border-color); border-radius: 8px; padding: 0 12px; font: inherit; background: var(--bg-card, #fff); color: inherit; }
+        /* 1 công việc = 1 khối, cùng cột form Chấm công NS dự án: định mức | thời gian thường | thời gian OT */
+        .dong { border: 1px solid var(--border-color); border-radius: 10px; padding: 12px; margin-top: 12px; }
+        .dong .viec { display: flex; gap: 8px; align-items: flex-start; }
+        .dong .viec > div { flex: 1; min-width: 0; }
+        .dong .viec b { display: block; font-size: 15px; }
+        .dong select, .dong input { height: 44px; width: 100%; min-width: 0; border: 1px solid var(--border-color); border-radius: 8px; padding: 0 8px; font: inherit; background: var(--bg-card, #fff); }
+        .dong .x { flex: 0 0 auto; width: 41px; height: 41px; border: 0; background: transparent; color: var(--cn-loi); font-size: 22px; cursor: pointer; }
+        .dong .dm { font-size: 13px; color: var(--font-color); margin-top: 2px; }
+        .dong .nhom { margin-top: 8px; }
+        .dong .nhom > small { display: block; font-size: 13px; font-weight: 700; color: var(--font-color); margin-bottom: 4px; }
+        .dong .o3 { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+        .dong .o3 label { display: block; font-size: 13px; color: var(--font-color); }
+        .dong .o3 .rong { grid-column: 1 / -1; }
+        /* 05/12/2026 — chứng từ kèm tự khai (hoá đơn mua sắm, thuê mướn, phí…) */
+        .dong .ct { margin-top: 8px; display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+        .dong .ct .ctnut { min-height: 41px; padding: 0 12px; border: 1px solid var(--border-color); border-radius: 8px; background: var(--bg-card, #fff); font: inherit; cursor: pointer; }
+        .dong .ct .ctnhan { font-size: 13px; color: var(--font-color); }
+        .dong .ct .ctnhan.bb { color: var(--cn-loi); font-weight: 700; }
+        .dong .ct .tep { display: inline-flex; align-items: center; gap: 4px; max-width: 100%; min-height: 32px; padding: 0 4px 0 10px; border: 1px solid var(--border-color); border-radius: 16px; font-size: 13px; }
+        .dong .ct .tep span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 180px; }
+        .dong .ct .tep button { width: 32px; height: 32px; border: 0; background: transparent; color: var(--cn-loi); font-size: 18px; cursor: pointer; }
+        .dong.thieuct { border-color: var(--cn-loi); }
+        .ls { border-top: 1px solid var(--border-color); padding: 9px 0; font-size: 14px; }
+        .ls:first-child { border-top: 0; }
+        .ls .n { font-weight: 700; }
+        .ls small { display: block; color: var(--font-color); font-size: 13px; }
+        .nhan { display: inline-block; font-size: 13px; font-weight: 700; border-radius: 8px; padding: 1px 8px; margin-left: 6px; }
+        .nhan.t0 { background: color-mix(in srgb, var(--cn-cho) 14%, var(--bg-card,#fff)); color: var(--cn-cho); }
+        .nhan.t2 { background: color-mix(in srgb, var(--cn-ra) 14%, var(--bg-card,#fff)); color: var(--cn-ra); }
+        .nhan.t1 { background: color-mix(in srgb, var(--cn-ok) 14%, var(--bg-card,#fff)); color: var(--cn-ok); }
+        .nhan.t9 { background: color-mix(in srgb, var(--cn-loi) 12%, var(--bg-card,#fff)); color: var(--cn-loi); }
+        /* 06/12/2026: việc phát sinh ngoài dự kiến (đề xuất quản lý duyệt) */
+        .khai-tit { font-size: 14px; font-weight: 700; margin-top: 12px; }
+        .ps-khoi { margin-top: 16px; padding-top: 12px; border-top: 1px dashed var(--border-color); }
+        .ps-khoi #psTieuDe { font-size: 14px; }
+        .dong.ps { border-color: color-mix(in srgb, var(--cn-ra) 45%, var(--border-color)); background: color-mix(in srgb, var(--cn-ra) 5%, var(--bg-card,#fff)); }
+        .dong.ps.thieuly .ly input { border-color: var(--cn-loi); }
+        .nhan.ps { background: color-mix(in srgb, var(--cn-ra) 14%, var(--bg-card,#fff)); color: var(--cn-ra); margin-left: 0; margin-top: 4px; }
+        /* 06/12/2026: kết quả xác nhận / duyệt theo thời gian */
+        .ls-dau { display: flex; gap: 8px; align-items: center; justify-content: space-between; flex-wrap: wrap; }
+        .ls-dau h4 { margin: 0; }
+        .ls-dau select { min-height: 41px; border: 1px solid var(--border-color); border-radius: 8px; padding: 0 10px; font-size: 14px; background: var(--bg-card, #fff); }
+        .ls-tong { font-size: 13px; margin: 6px 0 2px; }
+        .ls small.dy { color: var(--cn-ok); }
+        .ls small.vc { padding-left: 10px; }
+        .ls .nhan.ps { margin-left: 4px; margin-top: 0; font-size: 12px; }
+        .gps { text-align: center; color: var(--font-color); font-size: 13px; margin-top: 8px; min-height: 16px; }
+        .an { display: none !important; }
+        /* 04/12: khung chụp ảnh gọn giữa màn hình (không phủ kín) — khung ảnh tối đa 420px, cao ≤ 52% màn hình; nền mờ, nút ngay dưới ảnh */
+        .cam { position: fixed; inset: 0; background: rgba(15, 20, 30, .72); z-index: 10; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; padding: 12px 16px calc(12px + env(safe-area-inset-bottom, 0px)); }
+        .cam video { width: min(420px, 100%); aspect-ratio: 3 / 4; max-height: 52vh; object-fit: cover; border-radius: 10px; background: #000; }
+        .cam .chan { display: flex; gap: 8px; width: min(420px, 100%); }
+        .cam .huong { color: #fff; text-align: center; font-size: 15px; width: min(420px, 100%); }
+        .anh { display: flex; gap: 8px; margin-top: 8px; }
+        .anh .o2 { flex: 1; border: 1px dashed var(--border-color); border-radius: 8px; min-height: 96px; display: flex; align-items: center; justify-content: center; color: var(--font-color); font-size: 13px; overflow: hidden; cursor: pointer; text-align: center; padding: 4px; }
+        .anh img { width: 100%; height: 96px; object-fit: cover; }
+    </style>
+</head>
+<body>
+  <main class="khung">
+    <header class="dau">
+        <div class="tt"><b>SmartBee · Chấm công</b><span id="dauDuAn">&nbsp;</span></div>
+        <div class="dh"><div class="gio" id="gio">--:--</div><div class="ngay" id="ngay"></div></div>
+    </header>
+    <div class="tb cho an" id="nhacZalo" style="display:block;margin:12px 16px 0">Bấm dấu <b>⋯</b> góc trên bên phải → chọn <b>Mở bằng trình duyệt</b> (Chrome / Safari) để máy nhớ bạn cho các ngày sau. Nhiều người dùng chung một máy: mỗi người xác nhận một lần, sau đó bấm «Đổi người» để chọn.</div>
+
+    <!-- người quản lý (đã đăng nhập, có phân quyền «Chấm công lao động») quét mã chung: mở thẳng điểm danh / duyệt dự án này -->
+    <nav class="ql an" id="vQuanLy" aria-label="Lối tắt quản lý">
+        <span>Quản lý dự án này</span><a id="qlDiemDanh">Điểm danh</a><a class="chinh" id="qlDuyet">Duyệt</a><a id="qlMan" class="an" title="Màn quản lý dự án của tôi: sản lượng, mã QR, người lao động và các chức năng được mở thêm">Màn quản lý</a>
+    </nav>
+
+    <!-- tổ trưởng / quản lý quét MÃ XÁC NHẬN của người đăng ký -->
+    <div id="vXacNhan" class="an">
+        <div class="khoi">
+            <h4>Xác nhận nhân sự mới đăng ký</h4>
+            <div class="phu" id="xnDuAn"></div>
+            <div class="anh" id="xnAnh"></div>
+            <label class="o" for="xnTen">Họ và tên (sửa chính tả nếu cần)</label><input class="o" id="xnTen" maxlength="100">
+            <label class="o" for="xnSdt">Số điện thoại</label><input class="o" id="xnSdt" inputmode="tel" maxlength="15">
+            <label class="o" for="xnCccd">Số CCCD (đối chiếu với thẻ thật)</label><input class="o" id="xnCccd" inputmode="numeric" maxlength="12">
+            <div class="phu" id="xnThem" style="font-size:13px;margin-top:8px"></div>
+            <div class="hang"><button type="button" class="nut phu2" id="xnTraLai" title="Người đăng ký sẽ thấy lý do khi quét mã và sửa lại, gửi lại">Trả lại để sửa</button><button type="button" class="nut phu2" id="xnTuChoi" style="color:var(--cn-loi)" title="Không cho tham gia dự án; huỷ công tạm tính; người đăng ký quét mã sẽ thấy lý do">Không cho tham gia</button></div>
+            <div class="hang"><button type="button" class="nut" id="xnDuyet" title="Duyệt chính thức: đưa vào danh sách làm việc của dự án">Duyệt vào danh sách làm việc</button></div>
+        </div>
+    </div>
+
+    <!-- đăng ký bị TỪ CHỐI tham gia: báo lý do mỗi lần quét -->
+    <div id="vTuChoi" class="an">
+        <div class="khoi" style="border-color:color-mix(in srgb, var(--cn-loi) 35%, #fff)">
+            <h4 style="color:var(--cn-loi)">Đăng ký không được chấp nhận</h4>
+            <div id="tcTxt" style="line-height:1.5"></div>
+            <div class="phu" style="font-size:13px;margin-top:8px">Bạn không chấm công được ở dự án này. Nếu có nhầm lẫn, hãy liên hệ trực tiếp tổ trưởng / quản lý dự án.</div>
+        </div>
+    </div>
+
+    <!-- trạng thái cá nhân -->
+    <div id="vCaNhan" class="an">
+        <div class="khoi an" id="vSua" style="border-color:color-mix(in srgb, var(--cn-loi) 35%, #fff)">
+            <h4 style="color:var(--cn-loi)">Đăng ký cần sửa lại</h4>
+            <div id="suaLyDo" style="line-height:1.5"></div>
+            <div class="phu" style="font-size:13px;margin-top:6px">Sửa thông tin (chụp lại ảnh nếu được yêu cầu) rồi gửi lại để tổ trưởng duyệt. Trong lúc chờ bạn vẫn chấm công được (tạm tính).</div>
+            <div class="hang"><button type="button" class="nut" id="moSua">Sửa đăng ký</button></div>
+        </div>
+        <div class="khoi">
+            <div id="anhLd" class="an" style="gap:12px;align-items:center;margin-bottom:8px">
+                <span id="anhLdHinh" style="flex:0 0 64px;width:64px;height:64px;border-radius:50%;overflow:hidden;background:color-mix(in srgb, var(--primary-color) 12%, var(--bg-card,#fff));display:flex;align-items:center;justify-content:center;font-weight:700;font-size:22px;color:var(--primary-color)"></span>
+                <label style="flex:1 1 auto;min-height:44px;border:1px solid var(--border-color);border-radius:8px;display:flex;align-items:center;justify-content:center;gap:6px;font-weight:600;color:var(--primary-color);cursor:pointer;margin:0;padding:0 10px">
+                    📷 <span id="anhLdChu">Gắn ảnh đại diện</span>
+                    <input type="file" id="anhLdTep" accept="image/*" style="display:none">
+                </label>
+            </div>
+            <p class="ten" id="ten"></p>
+            <div class="phu" id="da"></div>
+            <!-- 12/12/2026 DÙNG CHUNG ĐIỆN THOẠI: nhiều người lao động chấm trên một máy — máy nhớ từng người, đổi người một chạm -->
+            <div class="hang" style="margin-top:8px"><button type="button" class="nut phu2" id="doiNguoi" title="Không phải bạn? Chấm cho người khác trên điện thoại này">👥 Không phải bạn? Chấm cho người khác</button></div>
+            <div class="khoi an" id="vDoiNguoi" style="margin:8px 0 0;padding:10px">
+                <div style="font-weight:700;margin-bottom:6px">Chấm cho ai?</div>
+                <div id="dnDs"></div>
+                <div class="hang" style="margin-top:6px"><button type="button" class="nut phu2" id="dnHuy">Đóng</button><button type="button" class="nut" id="dnMoi">Người khác (xác nhận SĐT + CCCD)</button></div>
+            </div>
+            <div class="ca">
+                <div><small id="tenca">Ca hôm nay</small><b id="khung">--</b></div>
+                <div><small>Vào</small><b id="vao">--:--</b></div>
+                <div><small>Ra</small><b id="ra">--:--</b></div>
+            </div>
+        </div>
+        <div class="tb" id="tbDcm" role="status"></div>
+        <div class="tb" id="tbTam"></div>
+        <div class="tb" id="tbHan" role="status"></div>
+        <div class="khoi an" id="vMaXN" style="text-align:center">
+            <h4 style="margin-bottom:4px">Mã xác nhận đăng ký</h4>
+            <div class="phu" style="font-size:13px">Đưa mã này cho tổ trưởng / quản lý quét (kèm thẻ CCCD) để được duyệt và cho vào danh sách làm việc.</div>
+            <div class="maxn"><div id="maXN"></div></div>
+            <button type="button" class="nut phu2" id="xnTaiLai" style="margin-top:6px">Tôi đã được duyệt — tải lại</button>
+        </div>
+        <div class="khoi" style="border:0;background:transparent;padding:0 0">
+            <button type="button" class="nut lon" id="nutCham" disabled>…</button>
+            <label id="kemAnhO" style="display:flex;gap:8px;align-items:center;justify-content:center;margin-top:8px;min-height:41px;font-size:15px"><input type="checkbox" id="kemAnh" style="width:20px;height:20px"> Kèm ảnh chụp tại chỗ (tuỳ chọn)</label>
+            <button type="button" class="nut lon phu2" id="nutBaoCao" style="margin-top:8px">Báo cáo sản lượng</button>
+            <div class="gps" id="gps"></div>
+            <div class="tb cho an" id="hangDoi" style="margin:8px 0 0;display:block"></div>
+        </div>
+        <div class="khoi an" id="khoiKhai">
+            <h4>Khai kết quả làm việc hôm nay <span class="phu" style="font-weight:400;font-size:13px">— gửi cùng lúc Ra ca</span></h4>
+            <div class="phu" style="font-size:13px">Điền như form Chấm công nhân sự dự án: mỗi công việc ghi thời gian, khối lượng, nội dung (thường và OT). Tổ trưởng kiểm tra, sửa nếu cần rồi mới tính công.</div>
+            <div class="phu" id="khaiNguon" style="font-size:13px;margin-top:6px;font-weight:600"></div>
+            <div id="khaiDong"></div>
+            <div class="ps-khoi" id="khoiPs">
+                <div id="psTieuDe"><b>Việc phát sinh ngoài dự kiến</b> — đề xuất người quản lý duyệt
+                    <div class="phu" style="font-size:13px">Chỉ thêm khi phải làm việc KHÔNG có trong danh sách được giao. Bắt buộc ghi nội dung / lý do phát sinh; quản lý xem xét rồi mới tính công.</div></div>
+                <div id="psDong"></div>
+                <div class="hang"><button type="button" class="nut phu2" id="themDong">+ Đề xuất việc phát sinh</button></div>
+            </div>
+            <div class="hang"><button type="button" class="nut" id="guiKhai">Gửi khai báo</button></div>
+        </div>
+        <div class="khoi an" id="khoiTien"><h4>Tiền công của tôi</h4>
+            <div class="tien">
+                <div title="Tổng thành tiền trong bảng công tháng này ở dự án này (đã duyệt, chưa chi trả)"><small id="tienNhanThang">Tạm tính tháng này</small><b id="tienThang">0 ₫</b></div>
+                <div title="Tổng thực nhận đã chi trả theo bảng chi trả thời vụ"><small>Đã nhận</small><b id="tienNhan">0 ₫</b></div>
+            </div>
+            <div class="phu" id="tienGhi" style="font-size:13px;margin-top:6px"></div>
+        </div>
+        <div class="khoi an" id="khoiDx"><h4>Đề xuất tăng ca · nghỉ · chuyển tổ</h4>
+            <div class="phu" style="font-size:13px">Gửi người quản lý dự án duyệt. Tăng ca / nghỉ đã duyệt được điền sẵn khi điểm danh; chuyển tổ có hiệu lực ngay khi duyệt.</div>
+            <div class="hang dx-loai"><button type="button" class="nut phu2" data-dx="OT">⏱ Tăng ca</button><button type="button" class="nut phu2" data-dx="NGHI">🛌 Nghỉ</button><button type="button" class="nut phu2" data-dx="CHUYENTO">⇄ Chuyển tổ</button></div>
+            <div id="dxForm" class="an">
+                <div class="dx-2"><div><label class="o" for="dxTu" id="dxTuNhan">Ngày</label><input class="o" type="date" id="dxTu" data-no-vi></div>
+                    <div id="dxDenO"><label class="o" for="dxDen">Đến ngày</label><input class="o" type="date" id="dxDen" data-no-vi></div>
+                    <div id="dxGioO"><label class="o" for="dxGio">Số giờ tăng ca</label><select class="o" id="dxGio"></select></div>
+                    <div id="dxToO"><label class="o" for="dxTo">Chuyển sang tổ</label><select class="o" id="dxTo"></select></div></div>
+                <label class="o" for="dxLyDo" id="dxLyDoNhan">Lý do</label><input class="o" id="dxLyDo" maxlength="500" placeholder="Ví dụ: kịp tiến độ bàn giao / việc gia đình">
+                <div class="hang"><button type="button" class="nut phu2" id="dxHuy">Huỷ</button><button type="button" class="nut" id="dxGui">Gửi đề xuất</button></div>
+            </div>
+            <div id="dxDs"></div>
+        </div>
+        <div class="khoi"><div class="ls-dau"><h4>Kết quả chấm công &amp; sản lượng</h4><select id="lsThang" aria-label="Chọn tháng xem kết quả"></select></div><div class="ls-tong phu" id="lsTong"></div><div id="lichSu" class="phu">…</div></div>
+        <div class="khoi an" id="phTv"><h4>Phản hồi với quản lý chấm công <span id="phTvMoi"></span></h4>
+            <div id="phTvDs" class="phu" style="display:flex;flex-direction:column;gap:6px;max-height:260px;overflow:auto"></div>
+            <textarea id="phTvNd" maxlength="1000" rows="3" placeholder="Trả lời / đề xuất gửi quản lý chấm công…" style="width:100%;margin-top:8px;border:1px solid var(--border-color);border-radius:8px;padding:8px;font:inherit"></textarea>
+            <div class="hang"><button type="button" class="nut" id="phTvGui">Gửi phản hồi</button></div>
+        </div>
+        <div class="khoi an" id="khoiTinLd"><h4>Tin nhắn với người quản lý <span id="tinLdMoi"></span></h4>
+            <div id="tinLdDs" class="phu" style="display:flex;flex-direction:column;gap:6px;max-height:300px;overflow:auto"></div>
+            <textarea id="tinLdNd" maxlength="1000" rows="3" placeholder="Ý kiến, đề xuất, xin nghỉ… gửi người quản lý dự án" style="width:100%;margin-top:8px;border:1px solid var(--border-color-second, #d1d5db);border-radius:8px;padding:8px;font:inherit"></textarea>
+            <div class="hang"><button type="button" class="nut" id="tinLdGui">Gửi ý kiến</button></div>
+        </div>
+    </div>
+
+    <!-- định danh lần đầu (QR điểm) -->
+    <div id="vDinhDanh" class="an">
+        <div class="khoi">
+            <div class="buoc" aria-hidden="true"><i class="on"></i><i id="buoc2"></i></div>
+            <h4 id="ddTieuDe">Bước 1/2 · Xác nhận thông tin</h4>
+            <div class="phu" id="ddDuAn"></div>
+            <label class="o" for="ddSdt">Số điện thoại</label><input class="o" id="ddSdt" inputmode="tel" autocomplete="tel" maxlength="15">
+            <label class="o" for="ddC4">4 số cuối CCCD</label><input class="o" id="ddC4" inputmode="numeric" maxlength="4">
+            <div class="hang"><button type="button" class="nut phu2 an" id="ddQuayLai">👥 Chọn người đã lưu</button><button type="button" class="nut" id="ddTim">Tiếp tục</button></div>
+            <!-- 14/12 HƯỚNG DẪN THAO TÁC (chủ dự án «gắn hướng dẫn thao tác cho người dùng») -->
+            <details class="phu" style="font-size:13px;margin-top:10px"><summary style="cursor:pointer;font-weight:600;min-height:41px;display:flex;align-items:center">❓ Hướng dẫn: lần đầu / đổi máy / báo «Thẻ không hợp lệ»</summary>
+                <ol style="margin:6px 0 0;padding-left:20px;line-height:1.6">
+                    <li>Nhập <b>số điện thoại</b> + <b>4 số cuối CCCD</b> của bạn → bấm <b>Tiếp tục</b>.</li>
+                    <li>Kiểm tra đúng họ tên → bấm <b>«Đúng, lưu vào máy này»</b> <b>MỘT lần</b> rồi chờ vài giây (máy đang lấy vị trí GPS — bấm nhiều lần sẽ làm hỏng thẻ).</li>
+                    <li>Hiện tên bạn + nút <b>Vào ca</b> là xong. Lần sau quét mã là vào thẳng.</li>
+                    <li>Gặp báo <b>«Thẻ chấm công không hợp lệ hoặc đã bị thu hồi»</b>: không cần tổ trưởng cấp lại — <b>quét lại mã QR</b> (hoặc tải lại trang) rồi làm lại bước 1–2.</li>
+                    <li>Nhiều người dùng chung một máy: bấm <b>«Không phải bạn?» / «Đổi người»</b> → chọn tên đã lưu, hoặc «Người khác (xác nhận SĐT + CCCD)».</li>
+                    <li>Mở từ Zalo: bấm <b>⋯</b> góc phải → <b>Mở bằng trình duyệt</b> để máy nhớ bạn.</li>
+                </ol>
+            </details>
+        </div>
+        <div class="khoi an" id="ddKetQua">
+            <div id="ddTxt"></div>
+            <div class="phu" style="font-size:13px;margin-top:6px">Lưu 1 lần, lần sau quét mã là vào thẳng.</div>
+            <div class="hang"><button type="button" class="nut phu2" id="ddKhong">Không phải tôi</button><button type="button" class="nut" id="ddLaToi">Đúng, lưu vào máy này</button></div>
+        </div>
+        <div class="khoi an" id="ddChuaCo">
+            <div style="font-weight:700;color:var(--cn-loi)">Số điện thoại chưa có trên hệ thống.</div>
+            <div class="hang"><button type="button" class="nut" id="ddMoDk">Đăng ký nhân sự mới</button></div>
+        </div>
+    </div>
+
+    <!-- đăng ký nhân sự mới -->
+    <div id="vDangKy" class="an">
+        <div class="khoi">
+            <h4 id="dkTieuDe">Đăng ký nhân sự mới</h4>
+            <div class="phu" style="font-size:13px">Tổ trưởng sẽ đối chiếu ảnh CCCD với bạn. Trong lúc chờ, bạn vẫn chấm công và khai sản lượng được (tạm tính).</div>
+            <label class="o" for="dkTen">Họ và tên</label><input class="o" id="dkTen" autocomplete="name" maxlength="100">
+            <label class="o" for="dkSdt">Số điện thoại</label><input class="o" id="dkSdt" inputmode="tel" maxlength="15">
+            <label class="o" for="dkCccd">Số CCCD</label><input class="o" id="dkCccd" inputmode="numeric" maxlength="12">
+            <label class="o" for="dkTo">Tổ trưởng phụ trách</label><select class="o" id="dkTo"></select>
+            <label class="o">Chụp trực tiếp</label>
+            <div class="anh"><div class="o2" id="dkAnhC" role="button" tabindex="0">Mặt trước CCCD</div><div class="o2" id="dkAnhM" role="button" tabindex="0">Ảnh chân dung</div></div>
+            <div class="hang"><button type="button" class="nut phu2" id="dkHuy">Quay lại</button><button type="button" class="nut" id="dkGui">Gửi đăng ký</button></div>
+        </div>
+    </div>
+
+    <div class="tb" id="tb" role="status" aria-live="polite"></div>
+  </main>
+
+    <div class="cam an" id="cam">
+        <div class="huong" id="camHuong"></div>
+        <video id="camVideo" playsinline autoplay muted></video>
+        <div class="chan"><button type="button" class="nut phu2" id="camHuy">Huỷ</button><button type="button" class="nut" id="camChup">Chụp</button></div>
+    </div>
+
+    <script>
+        (function () {
+            "use strict";
+            var TOKEN = "", DIEM = "af4f10bc02fbd3482116d4f0efa3242aba1b8f88", XN = "", TOI = false, API = "/ChamCongNhanVien/QrApi/";
+            var KHOA_TB = "sbcc_thietbi", st = null, dang = false, HASH = "", tim = null, dkAnh = {};
+            // 09/12/2026 (chủ dự án): QUÉT MÃ CHẤM CÔNG LUÔN BẮT BUỘC CHỤP ẢNH TẠI CHỖ — để kiểm soát người chấm từ xa (ở nhà).
+            // Người lao động không chụp ảnh thì không chấm được. (Đổi về false nếu muốn trở lại «quản lý tắt được từng dự án».)
+            var EP_ANH = true;
+            var $ = function (id) { return document.getElementById(id); };
+            function hien(id) { ["vCaNhan", "vDinhDanh", "vDangKy", "vXacNhan", "vTuChoi"].forEach(function (x) { $(x).classList.toggle("an", x !== id); }); }
+            function dongHo() {
+                var d = new Date();
+                $("gio").textContent = ("0" + d.getHours()).slice(-2) + ":" + ("0" + d.getMinutes()).slice(-2);
+                $("ngay").textContent = d.toLocaleDateString("vi-VN", { weekday: "long", day: "2-digit", month: "2-digit", year: "numeric" });
+            }
+            dongHo(); setInterval(dongHo, 10000);
+            function bao(loai, m) { var e = $("tb"); e.className = "tb " + loai; e.textContent = m || ""; if (loai && loai !== "dang") e.scrollIntoView({ block: "nearest", behavior: "smooth" }); }
+            function esc(s) { return String(s == null ? "" : s).replace(/[&<>"]/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]; }); }
+            function tbLuu() { try { return localStorage.getItem(KHOA_TB) || ""; } catch (e) { return ""; } }
+            /* 12/12/2026 DÙNG CHUNG ĐIỆN THOẠI (chủ dự án): máy nhớ NHIỀU người (mỗi người 1 thẻ điện thoại sau khi xác nhận SĐT + CCCD);
+               «Không phải bạn?» chọn người đã nhớ hoặc xác nhận người mới. Máy vừa dùng cho người khác → cảnh báo vàng + «Vẫn tiếp tục» (máy chủ ghi nhật ký «Dùng chung máy»). */
+            var KHOA_DS = "sbcc_tb_ds", dcmDongY = "";
+            function dsMay() { try { var a = JSON.parse(localStorage.getItem(KHOA_DS) || "[]"); return Array.isArray(a) ? a : []; } catch (e) { return []; } }
+            function ghiDsMay(a) { try { localStorage.setItem(KHOA_DS, JSON.stringify(a.slice(0, 30))); } catch (e) { } }
+            function nhoNguoi(tok, ten, ma) { if (!tok || !ten) return; var a = dsMay().filter(function (x) { return x.t !== tok && !(x.ten === ten && x.ma === ma); }); a.unshift({ t: tok, ten: ten, ma: ma || "" }); ghiDsMay(a); }
+            function quenTok(tok) { ghiDsMay(dsMay().filter(function (x) { return x.t !== tok; })); }
+            function hoiDungChung(ten) {   // một chạm «Vẫn tiếp tục»; đồng ý một lần cho người đang chấm trên trang này
+                // 13/12 khuya (chủ dự án «mở không giới hạn khi có người khác cùng dùng một điện thoại»): không hỏi nữa — chấm / khai thẳng,
+                // máy chủ vẫn ghi nhật ký «Dùng chung máy», dải vàng #tbDcm vẫn báo. Muốn hỏi lại: bỏ dòng dưới.
+                if (ten) { dcmDongY = tbLuu(); return Promise.resolve(true); }
+                if (!ten || dcmDongY === tbLuu()) return Promise.resolve(true);
+                return hoiQ("⚠ Điện thoại này vừa dùng chấm công cho: " + ten + " (12 giờ qua).\nĐược phép dùng chung máy — lượt này sẽ ghi «Dùng chung máy» để người quản lý xem.\nĐúng là bạn đang chấm cho chính mình?", "Vẫn tiếp tục")
+                    .then(function (ok) { if (ok) dcmDongY = tbLuu(); return ok; });
+            }
+            // hộp hỏi / nhập lý do ngay trong trang (thay confirm / prompt của trình duyệt — bấm được trong Zalo, cùng giao diện)
+            function hoiQ(noiDung, nutCo, nguyHiem, macDinh) {
+                var coO = macDinh !== undefined;
+                return new Promise(function (ok) {
+                    var o = document.createElement("div");
+                    o.style.cssText = "position:fixed;inset:0;z-index:20;background:rgba(15,20,30,.6);display:flex;align-items:center;justify-content:center;padding:16px";
+                    o.innerHTML = "<div class='khoi' style='margin:0;max-width:420px;width:100%'><div style='margin-bottom:12px;white-space:pre-line'>" + esc(noiDung) + "</div>" +
+                        (coO ? "<input class='o' style='margin-bottom:12px' value='" + esc(macDinh) + "'>" : "") +
+                        "<div class='hang' style='margin:0'><button type='button' class='nut phu2'>Không</button><button type='button' class='nut'" + (nguyHiem ? " style='background:var(--cn-loi)'" : "") + ">" + esc(nutCo || "Đồng ý") + "</button></div></div>";
+                    var oN = o.querySelector("input"), b = o.querySelectorAll("button"), xong = function (v) { o.remove(); ok(v); };
+                    b[0].onclick = function () { xong(coO ? null : false); }; b[1].onclick = function () { xong(coO ? oN.value : true); };
+                    o.addEventListener("click", function (e) { if (e.target === o) xong(coO ? null : false); });
+                    document.body.appendChild(o); if (oN) { oN.focus(); oN.select(); }
+                });
+            }
+            function goi(lenh, d) {
+                d = d || {};
+                if (TOI) lenh = lenh === "xem" ? "toi" : "toi-" + lenh;
+                else if (DIEM) { d.Diem = DIEM; d.ThietBi = d.ThietBi || tbLuu(); d.Hash = HASH; if (lenh.indexOf("diem-") !== 0) lenh = "diem-" + lenh; }
+                else d.Token = TOKEN;
+                return fetch(API + lenh, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(d), credentials: "same-origin", cache: "no-store" })
+                    .then(function (r) { if (r.status >= 500 || r.status === 0) { var em = new Error("Máy chủ chưa phản hồi."); em.mang = true; throw em; } return r.json(); },
+                          function () { var em = new Error("Mất kết nối mạng."); em.mang = true; throw em; })
+                    .then(function (r) {
+                        if (!r || !r.IsSuccess) {
+                            var msg = (r && r.Message) || "Lỗi máy chủ.";
+                            // 14/12 THẺ THU HỒI (51302): máy giữ thẻ điện thoại đã bị thay (vd bấm xác nhận nhiều lần / xác nhận trên máy khác)
+                            //   → bỏ thẻ cũ trên máy, đưa thẳng về bước xác nhận SĐT + 4 số cuối CCCD thay vì báo lỗi rồi dừng
+                            if (DIEM && d.ThietBi && lenh !== "diem-kichhoat" && lenh !== "diem-tim" && msg.indexOf("Thẻ chấm công không hợp lệ") === 0) {
+                                var giu = st; quenTok(d.ThietBi); try { if (tbLuu() === d.ThietBi) localStorage.removeItem(KHOA_TB); } catch (e) { }
+                                st = null; dcmDongY = "";
+                                try { moDinhDanh(giu ? { TenDuAn: giu.TenDuAn, MaDuAn: giu.MaDuAn, ToTruong: giu.ToTruong } : {}); } catch (e) { }
+                                msg = "Thẻ chấm công trên máy này đã hết hiệu lực. Nhập lại số điện thoại + 4 số cuối CCCD rồi bấm «Đúng, lưu vào máy này» (bấm 1 lần).";
+                            }
+                            throw new Error(msg);
+                        }
+                        return r.Data;
+                    });
+            }
+            /* ---------- MẤT SÓNG: lưu tạm lượt chấm / khai trên máy (ảnh + toạ độ + giờ máy + ClientEventId), tự gửi khi có mạng lại ---------- */
+            var KHOA_HD = "sbcc_hangdoi_" + (TOKEN || DIEM || "toi"), KHOA_ST = "sbcc_st_" + (TOKEN || DIEM || "toi");
+            function docHD() { try { return JSON.parse(localStorage.getItem(KHOA_HD) || "[]"); } catch (e) { return []; } }
+            function ghiHD(ds) { try { localStorage.setItem(KHOA_HD, JSON.stringify(ds)); } catch (e) { /* đầy bộ nhớ: bỏ ảnh của lượt cũ nhất */ if (ds.length && ds[0].data && ds[0].data.Anh) { ds[0].data.Anh = null; try { localStorage.setItem(KHOA_HD, JSON.stringify(ds)); } catch (z) { } } } veHD(); }
+            function veHD() {
+                var n = docHD().length, e = $("hangDoi");
+                e.classList.toggle("an", !n);
+                e.textContent = n ? "⏳ " + n + " lượt chưa gửi (mất sóng) — tự gửi khi có mạng" : "";
+            }
+            function maSK() { return (window.crypto && crypto.randomUUID) ? crypto.randomUUID() : "x" + Date.now().toString(36) + Math.random().toString(36).slice(2, 12); }
+            function gioMay() { var d = new Date(), z = function (x) { return ("0" + x).slice(-2); }; return d.getFullYear() + "-" + z(d.getMonth() + 1) + "-" + z(d.getDate()) + "T" + z(d.getHours()) + ":" + z(d.getMinutes()) + ":" + z(d.getSeconds()); }
+            var dangGuiHD = false;
+            function guiHangDoi() {
+                if (dangGuiHD || !navigator.onLine) return Promise.resolve();
+                var ds = docHD(); if (!ds.length) return Promise.resolve();
+                dangGuiHD = true;
+                var cuoi = null, loi = [];
+                var mot = function () {
+                    var ds2 = docHD(); if (!ds2.length) return Promise.resolve();
+                    var x = ds2[0];
+                    return goi(x.lenh, JSON.parse(JSON.stringify(x.data))).then(function (d) { cuoi = d; ghiHD(docHD().slice(1)); return mot(); },
+                        function (e) { if (e.mang) throw e; loi.push(e.message); ghiHD(docHD().slice(1)); return mot(); });   // máy chủ từ chối: bỏ lượt đó, báo lại
+                };
+                return mot().then(function () {
+                    if (cuoi && cuoi.HoTen && (!st || cuoi.HoTen === st.HoTen)) ve(cuoi);   // lượt của người khác (dùng chung máy) không đổi màn người đang chấm
+                    bao(loi.length ? "loi" : "ok", loi.length ? "Đã gửi các lượt lưu tạm; " + loi.length + " lượt bị từ chối: " + loi.join("; ") : "✓ Đã gửi các lượt chấm lưu tạm khi mất sóng.");
+                }, function () { }).then(function () { dangGuiHD = false; });
+            }
+            window.addEventListener("online", function () { setTimeout(guiHangDoi, 1500); });
+            setInterval(guiHangDoi, 30000);
+            // mã thiết bị: băm các đặc điểm ổn định của máy (màn hình, múi giờ, ngôn ngữ, lõi CPU, bộ nhớ, nét vẽ canvas)
+            function tinhHash() {
+                var c = document.createElement("canvas"), g = c.getContext("2d"), v = "";
+                try { c.width = 200; c.height = 40; g.textBaseline = "top"; g.font = "16px Arial"; g.fillStyle = "#f60"; g.fillRect(10, 5, 80, 20); g.fillStyle = "#069"; g.fillText("SmartBee ✓ 0123", 4, 12); v = c.toDataURL(); } catch (e) { }
+                var s = [navigator.platform, screen.width + "x" + screen.height, screen.colorDepth, window.devicePixelRatio, Intl.DateTimeFormat().resolvedOptions().timeZone, navigator.language, navigator.hardwareConcurrency, navigator.deviceMemory, navigator.maxTouchPoints, v].join("|");
+                if (window.crypto && crypto.subtle && window.TextEncoder)
+                    return crypto.subtle.digest("SHA-256", new TextEncoder().encode(s)).then(function (b) { return Array.prototype.map.call(new Uint8Array(b), function (x) { return ("0" + x.toString(16)).slice(-2); }).join(""); });
+                var h = 0; for (var i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) | 0;
+                return Promise.resolve("s" + (h >>> 0).toString(16));
+            }
+
+            /* ---------- trạng thái cá nhân ---------- */
+            function veQuanLy(d) {
+                var t = d && d.Them; if (!t || !t.QuanLy || !t.DuAnId) return;
+                var goc = "/ChamCongNhanVien?chamnhanh=1&duAnId=" + encodeURIComponent(t.DuAnId) + "&tab=";
+                $("qlDiemDanh").href = goc + "dd"; $("qlDuyet").href = goc + "duyet";
+                // 07/12/2026: người quản lý CÓ tài khoản → vào thẳng «Dự án của tôi» đúng dự án (sản lượng, mã QR, người lao động + chức năng được mở thêm)
+                if (!t.KhongTaiKhoan) { $("qlMan").href = "/Home/Index?dact=1&duAnId=" + encodeURIComponent(t.DuAnId); $("qlMan").classList.remove("an"); }
+                if (t.KhongTaiKhoan) {   // người quản lý KHÔNG tài khoản (CEO phân công): mở popup quản lý ngay trên trang này, xác thực bằng mã chung + điện thoại đã khoá
+                    $("qlDiemDanh").removeAttribute("href"); $("qlDuyet").removeAttribute("href");
+                    $("qlDiemDanh").onclick = function () { moQuanLy(t.DuAnId, "dd"); }; $("qlDuyet").onclick = function () { moQuanLy(t.DuAnId, "duyet"); };
+                }
+                if (!(t.QuanLy & 2)) $("qlDiemDanh").classList.add("an");
+                if (!(t.QuanLy & 4)) $("qlDuyet").classList.add("an");
+                $("vQuanLy").classList.remove("an");
+            }
+            var _ql = null;
+            function moQuanLy(duAnId, tab) {
+                window.SBChamNhanhCfg = { api: API + "ql-", them: function () { return { Diem: DIEM, ThietBi: tbLuu(), Hash: HASH }; }, khongTaiKhoan: true };
+                if (!_ql) {
+                    var css = document.createElement("link"); css.rel = "stylesheet"; css.href = "/lib/fontawesome-pro-5.15.3-web/css/all.min.css"; document.head.appendChild(css);
+                    _ql = ["/lib/jquery/dist/jquery.min.js", "/js/sb-chamnhanh.js?v=" + Date.now().toString(36).slice(0, 5)].reduce(function (p, src) {
+                        return p.then(function () { if (src.indexOf("jquery") > 0 && window.jQuery) return; return new Promise(function (ok, ko) { var e = document.createElement("script"); e.src = src; e.onload = ok; e.onerror = function () { ko(new Error("Không nạp được màn quản lý.")); }; document.head.appendChild(e); }); });
+                    }, Promise.resolve());
+                }
+                _ql.then(function () { window.SBChamNhanh.mo({ duAnId: duAnId, tab: tab }); }, function (e) { bao("loi", e.message); });
+            }
+            // vẽ QR bằng các mô-đun Kendo QRCode có sẵn (chỉ nạp khi cần: mã xác nhận của người đăng ký)
+            var _qr = null;
+            function napQr() {
+                if (_qr) return _qr;
+                var ds = ["/lib/jquery/dist/jquery.min.js", "/lib/kendo/js/kendo.core.min.js", "/lib/kendo/js/kendo.color.min.js", "/lib/kendo/js/kendo.drawing.min.js", "/lib/kendo/js/kendo.dataviz.core.min.js", "/lib/kendo/js/kendo.dataviz.qrcode.min.js"];
+                _qr = ds.reduce(function (p, src) { return p.then(function () { return new Promise(function (ok, ko) { var s = document.createElement("script"); s.src = src; s.onload = ok; s.onerror = function () { ko(new Error("Không nạp được bộ vẽ mã QR.")); }; document.head.appendChild(s); }); }); }, Promise.resolve());
+                return _qr;
+            }
+            function veMaXN(ma) {
+                var box = $("vMaXN"); if (!ma) { box.classList.add("an"); return; }
+                box.classList.remove("an");
+                var url = location.origin + "/ChamCongNhanVien/Qr?x=" + ma, o = $("maXN");
+                if (o.dataset.ma === ma) return; o.dataset.ma = ma;
+                napQr().then(function () { o.innerHTML = ""; jQuery(o).kendoQRCode({ value: url, errorCorrection: "M", size: 200, padding: 0, renderAs: "svg", border: { width: 0 } }); })
+                    .catch(function (e) { o.textContent = e.message; });
+            }
+            $("xnTaiLai").onclick = function () { location.reload(); };
+            function ve(d) {
+                st = d; hien("vCaNhan"); veQuanLy(d); veMaXN(d.TamDuyet ? d.MaXacNhan : null); veHD();
+                try { var luu = JSON.parse(JSON.stringify(d)); delete luu.KetQua; delete luu.Them; localStorage.setItem(KHOA_ST, JSON.stringify(luu)); } catch (e) { }
+                $("vSua").classList.toggle("an", d.DangKyTT !== 3);
+                if (d.DangKyTT === 3) $("suaLyDo").innerHTML = "<b>Lý do:</b> " + esc(d.DangKyLyDo || "Thông tin chưa đúng");
+                $("dauDuAn").textContent = (d.TenDuAn || "") + (d.MaDuAn ? " · " + d.MaDuAn : "");
+                if (d.Them && d.Them.ThietBi) { try { localStorage.setItem(KHOA_TB, d.Them.ThietBi); } catch (e) { } document.cookie = KHOA_TB + "=1; max-age=31536000; path=/; samesite=lax"; }
+                if (DIEM && tbLuu() && d.HoTen) nhoNguoi(tbLuu(), d.HoTen, d.MaNV);
+                var dcm = d.Them && d.Them.DungChungMay, tD = $("tbDcm");
+                tD.className = dcm ? "tb cho" : "tb"; tD.textContent = dcm ? "⚠ Điện thoại này vừa dùng chấm công cho: " + dcm + ". Được phép dùng chung máy — mỗi lượt sẽ ghi «Dùng chung máy» để người quản lý xem. Nếu không phải bạn, bấm «Không phải bạn?» ở trên." : "";
+                $("doiNguoi").parentNode.classList.toggle("an", !DIEM); $("vDoiNguoi").classList.add("an");
+                $("ten").textContent = "Xin chào, " + (d.HoTen || "") + (d.MaNV ? " (" + d.MaNV + ")" : "");
+                $("da").textContent = (d.TenDuAn || "") + (d.MaDuAn ? " · " + d.MaDuAn : "");
+                $("tenca").textContent = d.Ca && d.Ca.TenCa ? d.Ca.TenCa : "Ca hôm nay";
+                $("khung").textContent = d.Ca ? (d.Ca.BatDau || "") + "–" + (d.Ca.KetThuc || "") : "--";
+                $("vao").textContent = d.GioVao || "--:--";
+                $("ra").textContent = d.GioRa || "--:--";
+                var t = $("tbTam"); t.className = d.TamDuyet && d.DangKyTT !== 3 ? "tb cho" : "tb"; t.textContent = d.TamDuyet && d.DangKyTT !== 3 ? "Hồ sơ đang chờ tổ trưởng xác nhận — công và sản lượng là TẠM TÍNH." : "";
+                // 06/12: mã / thẻ QR sắp hết hạn (≤ 7 ngày) — báo trước để nhờ quản lý gia hạn
+                var th = $("tbHan"), hd = d.Them && d.Them.HanDen;
+                if (hd) {
+                    var con = Math.round((new Date(hd + "T00:00:00") - new Date(new Date().toDateString())) / 864e5), nd = hd.slice(8, 10) + "/" + hd.slice(5, 7) + "/" + hd.slice(0, 4);
+                    th.className = "tb cho"; th.textContent = (d.Them.HanLoai === "THE" ? "Thẻ QR của bạn" : "Mã QR chấm công của dự án") + (con <= 0 ? " hết hạn cuối ngày hôm nay" : " còn " + con + " ngày (hết hạn " + nd + ")") + " — báo quản lý / tổ trưởng gia hạn để chấm công không bị gián đoạn.";
+                } else { th.className = "tb"; th.textContent = ""; }
+                var n = $("nutCham");
+                // 13/12 khuya (chủ dự án «không giới hạn số lần bấm trong ngày»): đã ra ca vẫn bấm được — máy chủ cập nhật giờ ra muộn hơn (BAM-KHONG-GIOIHAN-1312)
+                n.className = "nut lon" + (d.TiepTheo !== "VAO" ? " ra" : "");
+                n.disabled = false;
+                n.textContent = d.TiepTheo === "VAO" ? "Điểm danh VÀO" : d.TiepTheo === "RA" ? "Điểm danh RA" : "Điểm danh RA lại (cập nhật giờ ra)";
+                $("gps").textContent = (EP_ANH || d.BatAnh) ? "Bắt buộc chụp ảnh tại chỗ làm việc mỗi lần chấm VÀO / RA." : "";   // 09/12: QR luôn bắt buộc ảnh (EP_ANH)
+                $("kemAnhO").classList.toggle("an", EP_ANH || !!d.BatAnh || d.TiepTheo === "XONG");   // ép ảnh → ẩn ô «tuỳ chọn» (ảnh là bắt buộc)
+                // nhân viên công ty: chỉ vào / ra, ghi Chấm công công ty — không khai khối lượng
+                $("nutBaoCao").classList.toggle("an", !!d.CongTy || !(d.CongViec || []).length);
+                if (d.CongTy) $("khoiKhai").classList.add("an");
+                if (d.CongTy) t.className = "tb dang", t.textContent = "Nhân viên công ty: giờ vào / ra ghi vào Chấm công công ty. Chấm lại để cập nhật giờ ra.";
+                veKhai(); veLichSu(); veTien(d); veDx(d);
+            }
+            /* ---------- 07/12 Đợt 3: ĐỀ XUẤT tăng ca / nghỉ / chuyển tổ ---------- */
+            var dx = { loai: null, da: null, nap: false };
+            (function () { var g = []; for (var h = 0.5; h <= 8; h += 0.5) g.push("<option value='" + h + "'" + (h === 2 ? " selected" : "") + ">" + String(h).replace(".", ",") + " giờ</option>"); $("dxGio").innerHTML = g.join(""); })();
+            function veDx(d) {
+                var k = $("khoiDx"), co = !d.CongTy && !d.TamDuyet && d.DangKyTT !== 3;
+                k.classList.toggle("an", !co); if (!co || dx.nap) return;
+                dx.nap = true; taiDx();
+            }
+            function taiDx() { return goi("dx-ds", {}).then(veDsDx, function (e) { $("dxDs").innerHTML = "<div class='phu' style='margin-top:8px'>" + esc(e.message) + "</div>"; }); }
+            function veDsDx(r) {
+                dx.da = r || {};
+                $("dxTo").innerHTML = (r.To || []).filter(function (t) { return String(t.Id).toLowerCase() !== String(r.ToHienTai || "").toLowerCase(); })
+                    .map(function (t) { return "<option value='" + esc(t.Id) + "'>" + esc(t.Ten) + "</option>"; }).join("") || "<option value=''>Dự án chưa có tổ khác</option>";
+                var ng = function (x) { return x ? x.slice(8, 10) + "/" + x.slice(5, 7) : ""; }, TT = { 0: "Chờ duyệt", 1: "Đã duyệt", 9: "Từ chối", 8: "Đã huỷ" };
+                $("dxDs").innerHTML = (r.DeXuat || []).map(function (x) {
+                    var mo = x.Loai === "OT" ? "Tăng ca " + String(x.GioOT).replace(".", ",") + " giờ · " + ng(x.TuNgay) : x.Loai === "NGHI" ? "Nghỉ " + ng(x.TuNgay) + (x.DenNgay !== x.TuNgay ? " → " + ng(x.DenNgay) : "") : "Chuyển sang " + (x.ToMoi || "tổ khác");
+                    return "<div class='dx-dong'><div><b>" + esc(mo) + "</b>" + (x.LyDo ? "<small>" + esc(x.LyDo) + "</small>" : "") + (x.YKien ? "<small>Quản lý: " + esc(x.YKien) + "</small>" : "") + "</div>" +
+                        "<span class='dx-tt t" + x.TrangThai + "'>" + TT[x.TrangThai] + "</span>" + (x.TrangThai === 0 ? "<button type='button' class='nut phu2' data-huy='" + esc(x.Id) + "'>Huỷ</button>" : "") + "</div>";
+                }).join("") + (r.TenToHienTai ? "<div class='phu' style='font-size:13px;margin-top:8px'>Tổ hiện tại: <b>" + esc(r.TenToHienTai) + "</b></div>" : "");
+                $("dxDs").querySelectorAll("[data-huy]").forEach(function (b) { b.onclick = function () {
+                    hoiQ("Huỷ đề xuất này?", "Huỷ đề xuất", true).then(function (co) { if (!co) return; b.disabled = true;
+                        goi("dx-huy", { Id: b.dataset.huy }).then(function (r2) { bao("ok", "Đã huỷ đề xuất."); veDsDx(r2); }, function (e) { b.disabled = false; bao("loi", e.message); }); });
+                }; });
+            }
+            function moDx(loai) {
+                dx.loai = loai;
+                document.querySelectorAll(".dx-loai .nut").forEach(function (b) { b.classList.toggle("on", b.dataset.dx === loai); });
+                $("dxForm").classList.remove("an");
+                var hn = gioMay().slice(0, 10); if (!$("dxTu").value || $("dxTu").value < hn) $("dxTu").value = hn; if (!$("dxDen").value || $("dxDen").value < $("dxTu").value) $("dxDen").value = $("dxTu").value;
+                $("dxTuNhan").textContent = loai === "NGHI" ? "Từ ngày" : loai === "OT" ? "Ngày tăng ca" : "Từ ngày";
+                $("dxDenO").classList.toggle("an", loai !== "NGHI"); $("dxGioO").classList.toggle("an", loai !== "OT"); $("dxToO").classList.toggle("an", loai !== "CHUYENTO");
+                $("dxLyDoNhan").textContent = loai === "OT" ? "Lý do (tuỳ chọn)" : "Lý do (bắt buộc)";
+                $("dxForm").scrollIntoView({ behavior: "smooth", block: "nearest" });
+            }
+            document.querySelectorAll(".dx-loai .nut").forEach(function (b) { b.onclick = function () { moDx(b.dataset.dx); }; });
+            $("dxHuy").onclick = function () { dx.loai = null; $("dxForm").classList.add("an"); document.querySelectorAll(".dx-loai .nut").forEach(function (b) { b.classList.remove("on"); }); };
+            $("dxGui").onclick = function () {
+                var l = dx.loai, ly = $("dxLyDo").value.trim(); if (!l) return;
+                if (l !== "OT" && !ly) { bao("loi", "Nhập lý do."); $("dxLyDo").focus(); return; }
+                if (l === "CHUYENTO" && !$("dxTo").value) { bao("loi", "Dự án chưa có tổ khác để chuyển."); return; }
+                var b = this; b.disabled = true;
+                goi("dx", { Loai: l, TuNgay: $("dxTu").value, DenNgay: l === "NGHI" ? $("dxDen").value : null, GioOT: l === "OT" ? +$("dxGio").value : null, ToMoiId: l === "CHUYENTO" ? $("dxTo").value : null, LyDo: ly || null, ClientEventId: maSK() })
+                    .then(function (r) { bao("ok", "Đã gửi đề xuất — người quản lý dự án được báo để duyệt."); $("dxLyDo").value = ""; $("dxHuy").onclick(); veDsDx(r); },
+                          function (e) { bao("loi", e.mang ? "Mất mạng — chưa gửi được đề xuất, thử lại khi có sóng." : e.message); })
+                    .finally(function () { b.disabled = false; });
+            };
+            function veTien(d) {
+                var t = d.Tien, k = $("khoiTien");
+                if (!t || d.CongTy) { k.classList.add("an"); return; }
+                var vnd = function (x) { return Math.round(+x || 0).toLocaleString("vi-VN") + " ₫"; };
+                k.classList.remove("an");
+                $("tienNhanThang").textContent = "Tạm tính T" + t.Thang;
+                $("tienThang").textContent = vnd(t.ThangNay);
+                $("tienNhan").textContent = vnd(t.DaNhan);
+                var g = [];
+                // 14/12/2026 «tóm tắt sản lượng, điểm danh từng người» — phía người lao động: 7 ngày qua tính từ ngày đã vào bảng công (dữ liệu sẵn có, không thêm API)
+                var moc7 = new Date(); moc7.setDate(moc7.getDate() - 6); moc7 = moc7.toISOString().slice(0, 10);
+                var t7 = { n: 0, gio: 0, sl: 0, tien: 0 };
+                (d.DaDuyet || []).forEach(function (x) { if (String(x.Ngay).slice(0, 10) >= moc7) { t7.n++; t7.gio += +(x.TGian || 0) + +(x.OT_TGian || 0); t7.sl += +(x.KLuong || 0); t7.tien += +(x.ThanhTien || 0); } });
+                if (t7.n) g.push("7 ngày qua: " + t7.n + " ngày công · " + (+t7.gio.toFixed(1)).toLocaleString("vi-VN") + " giờ" + (t7.sl ? " · sản lượng " + (+t7.sl.toFixed(2)).toLocaleString("vi-VN") : "") + " · " + vnd(t7.tien) + (t7.n >= 5 ? " — cảm ơn bạn đã làm việc chăm chỉ! 👏" : "") + ".");
+                if (t.ChoDuyet) g.push(t.ChoDuyet + " ngày tự chấm / tự khai đang chờ tổ trưởng duyệt — duyệt xong mới cộng vào tạm tính.");
+                if (t.KyCuoi) g.push("Lần chi trả gần nhất: tháng " + t.KyCuoi + (t.DaNhanDuAn != null && +t.DaNhanDuAn !== +t.DaNhan ? " · dự án này " + vnd(t.DaNhanDuAn) : "") + ".");
+                if (d.TamDuyet) g.push("Hồ sơ chờ xác nhận nên số tiền chỉ là tạm tính.");
+                $("tienGhi").textContent = g.join(" ");
+            }
+            var TT = { 0: ["t0", "Chờ kiểm tra"], 2: ["t2", "Tạm tính"], 1: ["t1", "Đã duyệt"], 9: ["t9", "Từ chối"] };
+            function so(x) { return x == null ? "" : (+x).toLocaleString("vi-VN", { maximumFractionDigits: 2 }); }
+            function veLichSu() {
+                var h = [], map = {};
+                $("lsThang").style.display = st.CongTy ? "none" : ""; if (st.CongTy) $("lsTong").innerHTML = "";
+                if (st.CongTy) { $("lichSu").innerHTML = (st.CongTyNgay || []).map(function (n) { return "<div class='ls'><span class='n'>" + n.Ngay.slice(8, 10) + "/" + n.Ngay.slice(5, 7) + "</span> · " + (n.GioVao || "…") + "–" + (n.GioRa || "…") + "<small>Chấm công công ty</small></div>"; }).join("") || "Chưa có ngày công nào."; return; }
+                (st.TuKhai || []).forEach(function (n) { map[n.Ngay] = map[n.Ngay] || {}; map[n.Ngay].k = n; });
+                (st.DaDuyet || []).forEach(function (n) { map[n.Ngay] = map[n.Ngay] || {}; map[n.Ngay].d = n; });
+                // 06/12/2026: xem theo tháng (3 tháng gần nhất) — chọn tháng, tổng ngày đã duyệt / sản lượng / tiền của tháng
+                var cacThang = {}; Object.keys(map).forEach(function (ng) { cacThang[ng.slice(0, 7)] = 1; }); cacThang[(st.Ngay || "").slice(0, 7)] = 1;
+                var dsT = Object.keys(cacThang).filter(Boolean).sort().reverse(), selT = $("lsThang"), thang = selT.value && cacThang[selT.value] ? selT.value : dsT[0];
+                selT.innerHTML = dsT.map(function (t) { return "<option value='" + t + "'" + (t === thang ? " selected" : "") + ">Tháng " + t.slice(5, 7) + "/" + t.slice(0, 4) + "</option>"; }).join("");
+                selT.onchange = veLichSu;
+                var tg = { dd: 0, cho: 0, tc: 0, sl: 0, tien: 0 };
+                Object.keys(map).sort().reverse().filter(function (ng) { return ng.slice(0, 7) === thang; }).forEach(function (ng) {
+                    var k = map[ng].k, d = map[ng].d, tt = k ? TT[k.TrangThai] : (d ? TT[1] : null);
+                    var dong2 = [];
+                    if (d) dong2.push("Bảng công: " + (d.TGian != null ? so(d.TGian) + " giờ" : "") + (d.OT_TGian ? " + OT " + so(d.OT_TGian) : "") + (d.KLuong ? " · SL " + so(d.KLuong) : "") + (+d.ThanhTien ? " · <b>" + Math.round(+d.ThanhTien).toLocaleString("vi-VN") + " ₫</b>" : "") /* 06/12/2026: tiền công ngày (ThanhTien cùng nguồn bảng công) */ + (d.DiemDanh ? " · điểm danh " + ({ CM: "có mặt", NN: "nửa ngày", V: "vắng", P: "nghỉ phép" }[d.DiemDanh] || d.DiemDanh) : ""));
+                    if (k && k.TrangThai !== 1) dong2.push("Tự khai: " + (k.Dong || []).map(function (x) { return esc(x.TenGoi || "Việc") + (laPs(x) ? "<span class='nhan ps'>Phát sinh – đề xuất</span>" : "") + (x.TGian != null ? " " + so(x.TGian) + "g" : "") + (x.KLuong != null ? " · " + so(x.KLuong) : "") + (x.OT_TGian ? " · OT " + so(x.OT_TGian) + "g" : "") + (x.OT_KLuong ? " · SL OT " + so(x.OT_KLuong) : ""); }).join("; ") + (k.LyDo ? " — " + esc(k.LyDo) : ""));
+                    // 06/12/2026: ngày đã duyệt — vẫn ghi việc phát sinh đã đề xuất (bảng công chỉ có số tổng)
+                    if (k && k.TrangThai === 1 && (k.Dong || []).some(laPs)) dong2.push("<span class='nhan ps'>Phát sinh – đề xuất</span> " + (k.Dong || []).filter(laPs).map(function (x) { return esc(x.TenGoi || "Việc") + (x.TGian != null || x.KLuong != null ? "" : " (không được tính)"); }).join("; "));
+                    // 06/12/2026: ai xác nhận / duyệt, khi nào + sản lượng đã duyệt từng việc
+                    var gio = function (t) { return t ? t.slice(8, 10) + "/" + t.slice(5, 7) + " " + t.slice(11, 16) : ""; };
+                    if (k && (k.NguoiKiemTra || k.NgayKiemTra)) dong2.push("Tổ trưởng xác nhận: " + esc(k.NguoiKiemTra || "—") + (k.NgayKiemTra ? " · " + gio(k.NgayKiemTra) : ""));
+                    if (k && (k.TrangThai === 1 || k.TrangThai === 9) && (k.NguoiDuyet || k.NgayDuyet)) dong2.push("<span class='" + (k.TrangThai === 1 ? "dy" : "") + "'>" + (k.TrangThai === 1 ? "✓ Duyệt" : "Từ chối") + ": " + esc(k.NguoiDuyet || "—") + (k.NgayDuyet ? " · " + gio(k.NgayDuyet) : "") + "</span>");
+                    if (d && (d.Viec || []).length) (d.Viec || []).filter(function (v) { return +v.TGian || +v.KLuong || +v.OT_TGian || +v.OT_KLuong || +v.ThanhTien; }).forEach(function (v) {
+                        dong2.push("<span class='vc'>• " + esc(v.TenGoi || "Việc") + ": " + [v.TGian != null ? so(v.TGian) + " giờ" : "", v.KLuong != null ? "SL " + so(v.KLuong) : "", v.OT_TGian ? "OT " + so(v.OT_TGian) + " giờ" : "", v.OT_KLuong ? "SL OT " + so(v.OT_KLuong) : "", +v.ThanhTien ? Math.round(+v.ThanhTien).toLocaleString("vi-VN") + " ₫" : ""].filter(Boolean).join(" · ") + "</span>");
+                    });
+                    if (k && (k.TrangThai === 0 || k.TrangThai === 2)) tg.cho++; else if (k && k.TrangThai === 9) tg.tc++;
+                    else if (d && (d.TGian != null || d.KLuong != null || d.OT_TGian != null)) { tg.dd++; tg.sl += +(d.KLuong || 0); tg.tien += +(d.ThanhTien || 0); }
+                    var gv = (k && k.GioVao) || (d && d.GioVao), gr = (k && k.GioRa) || (d && d.GioRa);
+                    h.push("<div class='ls'><span class='n'>" + ng.slice(8, 10) + "/" + ng.slice(5, 7) + "</span> " + (gv ? "· " + gv + "–" + (gr || "…") : "") +
+                        (tt ? "<span class='nhan " + tt[0] + "'>" + tt[1] + "</span>" : "") + dong2.map(function (x) { return "<small>" + x + "</small>"; }).join("") + "</div>");
+                });
+                $("lichSu").innerHTML = h.join("") || "Chưa có ngày công nào trong tháng này.";
+                $("lsTong").innerHTML = tg.dd + tg.cho + tg.tc ? (tg.dd + " ngày vào bảng công" + (tg.sl ? " · SL " + so(tg.sl) : "") + (tg.tien ? " · <b>" + Math.round(tg.tien).toLocaleString("vi-VN") + " ₫</b>" : "") + (tg.cho ? " · " + tg.cho + " ngày chờ duyệt" : "") + (tg.tc ? " · " + tg.tc + " ngày từ chối" : "")) : "";
+            }
+            // 06/12/2026: dòng tự khai là việc phát sinh ngoài dự kiến — cờ PhatSinh từ máy chủ (sp_CL_CHAMNHANH_CaNhan); máy chủ chưa có cờ thì so danh sách giao hiện tại
+            function laPs(x) { return x.PhatSinh != null ? !!+x.PhatSinh : (coGiaoKhai && !x.TuDong && !daLietKe[x.CongViecId]); }
+            var daLietKe = {};   // việc đã liệt kê sẵn thành dòng cố định (không lặp trong ô chọn «Thêm việc khác»)
+            function cvOpt(chon, chiChuaGan) {
+                return "<option value=''>— Chọn việc —</option>" + (st.CongViec || []).filter(function (c) { return !chiChuaGan || !daLietKe[c.Id] || c.Id === chon; })
+                    .map(function (c) { return "<option value='" + c.Id + "'" + (c.Id === chon ? " selected" : "") + ">" + esc(c.TenGoi) + "</option>"; }).join("");
+            }
+            function cvCua(id) { return (st.CongViec || []).filter(function (x) { return x.Id === id; })[0] || null; }
+            function dinhMuc(c) {
+                if (!c) return "";
+                var p = ["Loại: " + esc(c.Ma || "—")];
+                if (c.DinhMucKL) p.push("Định mức: " + so(c.DinhMucKL) + " " + esc(c.DonViTinh || "") + (c.GioCong ? " / " + so(c.GioCong) + " giờ công" : ""));
+                else if (c.DonViTinh) p.push("ĐVT: " + esc(c.DonViTinh));
+                return p.join(" · ");
+            }
+            // 1 khối / công việc — như form Chấm công NS dự án: Định mức (xem) | Thời gian thường: T.Gian, K.Lượng, Nội dung | OT: T.Gian, K.Lượng, Nội dung
+            // 06/12/2026: ps = dòng VIỆC PHÁT SINH ngoài dự kiến (đề xuất quản lý duyệt) — khối riêng #psDong, chỉ chọn việc chưa giao, bắt buộc lý do
+            function themDong(x, coDinh, ps) {
+                x = x || {};
+                var c = cvCua(x.CongViecId), e = document.createElement("div"); e.className = "dong" + (ps ? " ps" : "");
+                var o = function (lb, k, kieu, buoc) {
+                    return "<div" + (kieu === "text" ? " class='rong'" : "") + "><label>" + lb + "<input " + (kieu === "text" ? "type='text' maxlength='300'" : "type='number' inputmode='decimal' min='0'" + (buoc ? " step='" + buoc + "'" : "")) +
+                        " data-k='" + k + "' value='" + esc(x[k] != null ? x[k] : "") + "'></label></div>";
+                };
+                e.innerHTML = "<div class='viec'><div>" + (coDinh ? "<b>" + esc(c ? c.TenGoi : "Việc") + "</b><input type='hidden' class='cv' value='" + esc(x.CongViecId || "") + "'>"
+                        : "<select class='cv' aria-label='" + (ps ? "Việc phát sinh" : "Công việc") + "'>" + cvOpt(x.CongViecId, true) + "</select>") + "<div class='dm'>" + dinhMuc(c) + "</div>" +
+                        (ps ? "<span class='nhan ps'>Đề xuất – chờ quản lý duyệt</span>" : "") + "</div>" +
+                    (coDinh ? "" : "<button type='button' class='x' aria-label='Bỏ việc này'>&times;</button>") + "</div>" +
+                    "<div class='nhom'><small>Thời gian thường</small><div class='o3'>" + o("T.Gian (giờ)", "TGian", "num", "0.25") + o("K.Lượng" + (c && c.DonViTinh ? " (" + esc(c.DonViTinh) + ")" : ""), "KLuong", "num") + o(ps ? "Nội dung / lý do phát sinh (bắt buộc)" : "Nội dung", "NoiDung", "text") + "</div></div>" +
+                    "<div class='nhom'><small>Thời gian OT</small><div class='o3'>" + o("T.Gian OT (giờ)", "OT_TGian", "num", "0.25") + o("K.Lượng OT", "OT_KLuong", "num") + o("Nội dung OT", "OT_NoiDung", "text") + "</div></div>";
+                // 05/12/2026: chứng từ minh chứng (ảnh / PDF) — tệp đã gửi (x.ChungTu) + tệp mới chờ gửi; bắt buộc theo «Cách quy đổi» của việc (ChungTu = 2)
+                e._cu = (x.ChungTu || []).slice(); e._moi = []; e._xoa = [];
+                var ctK = document.createElement("div"); ctK.className = "ct"; e.appendChild(ctK);
+                var tepIn = document.createElement("input"); tepIn.type = "file"; tepIn.accept = "image/*,application/pdf"; tepIn.multiple = true; tepIn.style.display = "none"; e.appendChild(tepIn);
+                e._veCt = function () {
+                    var cc = cvCua(e.querySelector(".cv").value), muc = cc ? Number(cc.ChungTu || 0) : 0;
+                    var h = "<button type='button' class='ctnut'>📎 Chứng từ</button>" +
+                        (muc === 2 ? "<span class='ctnhan bb'>Bắt buộc đính kèm hoá đơn / chứng từ</span>" : muc === 1 ? "<span class='ctnhan'>Nên đính kèm hoá đơn / chứng từ</span>" : "<span class='ctnhan'>Tuỳ chọn</span>");
+                    e._cu.forEach(function (f, i) { h += "<span class='tep'><span title='" + esc(f.Ten) + "'>✓ " + esc(f.Ten) + "</span><button type='button' data-cu='" + i + "' aria-label='Bỏ tệp'>&times;</button></span>"; });
+                    e._moi.forEach(function (f, i) { h += "<span class='tep'><span title='" + esc(f.Ten) + "'>⬆ " + esc(f.Ten) + "</span><button type='button' data-moi='" + i + "' aria-label='Bỏ tệp'>&times;</button></span>"; });
+                    ctK.innerHTML = h;
+                    var khoaCt = $("guiKhai").disabled && /Đã/.test($("guiKhai").textContent);
+                    ctK.querySelectorAll("button").forEach(function (b) { b.disabled = khoaCt; });
+                };
+                ctK.addEventListener("click", function (ev) {
+                    var b = ev.target.closest("button"); if (!b) return;
+                    if (b.classList.contains("ctnut")) { tepIn.value = ""; tepIn.click(); return; }
+                    if (b.dataset.cu != null) { var f = e._cu.splice(+b.dataset.cu, 1)[0]; if (f && f.Id) e._xoa.push(f.Id); }
+                    else if (b.dataset.moi != null) e._moi.splice(+b.dataset.moi, 1);
+                    e._veCt(); $("guiKhai").textContent = "Gửi khai báo";
+                });
+                tepIn.onchange = function () {
+                    var ds = Array.prototype.slice.call(tepIn.files || []);
+                    Promise.all(ds.map(docTepCt)).then(function (kq) {
+                        kq.forEach(function (f) { if (f) e._moi.push(f); });
+                        e._veCt(); e.classList.remove("thieuct"); $("guiKhai").textContent = "Gửi khai báo";
+                    }).catch(function (er) { bao("loi", er.message); });
+                };
+                var sel = e.querySelector("select.cv");
+                if (sel) sel.onchange = function () { var cc = cvCua(this.value); e.querySelector(".dm").innerHTML = dinhMuc(cc); e._veCt(); };
+                var bx = e.querySelector(".x"); if (bx) bx.onclick = function () { e.remove(); };
+                if (ps) {
+                    var oLy = e.querySelector("input[data-k='NoiDung']");
+                    oLy.parentNode.parentNode.classList.add("ly"); oLy.required = true; oLy.placeholder = "Vì sao phải làm việc này, làm ở đâu, theo yêu cầu của ai…";
+                    oLy.addEventListener("input", function () { if (oLy.value.trim()) e.classList.remove("thieuly"); });
+                }
+                (ps ? $("psDong") : $("khaiDong")).appendChild(e);
+                e._veCt();
+                return e;
+            }
+            function tatCaDong() { return Array.prototype.slice.call($("khaiDong").querySelectorAll(".dong")).concat(Array.prototype.slice.call($("psDong").querySelectorAll(".dong"))); }
+            // dòng phát sinh có số liệu: bắt buộc lý do, không chọn trùng một việc ở 2 dòng
+            function kiemPs() {
+                var thieu = [], trung = [], da = {};
+                $("psDong").querySelectorAll(".dong").forEach(function (e) {
+                    var cv = e.querySelector(".cv").value, coSo = Array.prototype.some.call(e.querySelectorAll("input[data-k]"), function (i) { return i.type === "number" && i.value.trim() !== ""; });
+                    if (!cv || !coSo) return;
+                    var ten = (cvCua(cv) || {}).TenGoi || "Việc";
+                    if (da[cv]) trung.push(ten); da[cv] = 1;
+                    if (!e.querySelector("input[data-k='NoiDung']").value.trim()) { thieu.push(ten); e.classList.add("thieuly"); }
+                });
+                if (trung.length) return "Việc phát sinh «" + trung.join("», «") + "» chọn trùng ở 2 dòng — gộp số liệu vào một dòng.";
+                if (thieu.length) return "Ghi nội dung / lý do phát sinh cho: «" + thieu.join("», «") + "» — người quản lý cần biết vì sao phải làm thêm việc này.";
+                return "";
+            }
+            // ảnh: thu nhỏ ≤1600px JPEG (≈200–400 KB) trước khi gửi; PDF ≤ 4 MB
+            function docTepCt(f) {
+                return new Promise(function (ok, ko) {
+                    var laAnh = /^image\//i.test(f.type), laPdf = f.type === "application/pdf" || /\.pdf$/i.test(f.name);
+                    if (!laAnh && !laPdf) return ko(new Error("«" + f.name + "»: chỉ nhận ảnh hoặc PDF."));
+                    if (laPdf) {
+                        if (f.size > 4 * 1024 * 1024) return ko(new Error("«" + f.name + "» lớn hơn 4 MB — chụp ảnh hoá đơn thay cho PDF."));
+                        var r = new FileReader(); r.onload = function () { ok({ Ten: f.name, Loai: "application/pdf", Data: String(r.result).split(",")[1] }); }; r.onerror = function () { ko(new Error("Không đọc được tệp.")); }; r.readAsDataURL(f); return;
+                    }
+                    var u = URL.createObjectURL(f), im = new Image();
+                    im.onload = function () {
+                        var w = im.naturalWidth, h = im.naturalHeight, k = Math.min(1, 1600 / Math.max(w, h)), c = document.createElement("canvas");
+                        c.width = Math.round(w * k); c.height = Math.round(h * k); c.getContext("2d").drawImage(im, 0, 0, c.width, c.height); URL.revokeObjectURL(u);
+                        ok({ Ten: (f.name || "chung-tu").replace(/\.[^.]+$/, "") + ".jpg", Loai: "image/jpeg", Data: c.toDataURL("image/jpeg", 0.8).split(",")[1] });
+                    };
+                    im.onerror = function () { URL.revokeObjectURL(u); ko(new Error("«" + f.name + "»: không mở được ảnh.")); };
+                    im.src = u;
+                });
+            }
+            // chứng từ của các dòng có số liệu + kiểm bắt buộc trên máy (máy chủ kiểm lại)
+            function docCt() {
+                var ct = [], xoa = [], thieu = [];
+                Array.prototype.forEach.call(tatCaDong(), function (e) {   // 06/12: gồm cả dòng phát sinh
+                    var cv = e.querySelector(".cv").value || null, coSo = Array.prototype.some.call(e.querySelectorAll("input[data-k]"), function (i) { return i.type === "number" && i.value.trim() !== ""; });
+                    xoa = xoa.concat(e._xoa || []);
+                    if (!cv || !coSo) return;
+                    (e._moi || []).forEach(function (f) { ct.push({ CongViecId: cv, Ten: f.Ten, Loai: f.Loai, Data: f.Data }); });
+                    var cc = cvCua(cv);
+                    if (cc && Number(cc.ChungTu) === 2 && !(e._cu || []).length && !(e._moi || []).length) { thieu.push(cc.TenGoi); e.classList.add("thieuct"); }
+                });
+                return { ChungTu: ct, ChungTuXoa: xoa, thieu: thieu, co: ct.length + xoa.length };
+            }
+            function veKhai() {
+                $("khaiDong").innerHTML = "";
+                var hom = (st.TuKhai || []).filter(function (n) { return n.Ngay === st.Ngay; })[0];
+                var dong = hom ? (hom.Dong || []) : [], daCo = {};
+                var khoa = hom && (hom.TrangThai === 1 || hom.TrangThai === 9);
+                // việc đã giao cho người này: liệt kê sẵn (như danh sách công việc trong form chấm công NS dự án), điền số liệu nếu đã khai
+                // 06/12/2026: «lôi ra tất cả việc đã phân công để điền» — người chưa được giao riêng thì liệt kê các việc đã phân công trong dự án (DaGanDuAn)
+                // 07/12/2026 (luồng người quản lý chấm công, mục 1): CHỈ việc đã gắn cho chính người này mới được khai — bỏ nhánh «việc đã phân công trong dự án»;
+                //   chưa được duyệt vào dự án / chưa được giao việc → báo liên hệ người quản lý, không cho khai (máy chủ cũng chặn, lỗi 51329)
+                var cvAll = st.CongViec || [], giao = cvAll.filter(function (c) { return c.DaGan; });
+                daLietKe = {}; giao.forEach(function (c) { daLietKe[c.Id] = 1; });
+                $("khaiNguon").textContent = giao.length ? (giao.length + " việc đã phân công cho bạn — điền số liệu việc đã làm, việc không làm để trống.")
+                    : "Bạn chưa được giao đầu việc nào trong dự án — liên hệ người quản lý phân công việc rồi mới khai sản lượng.";
+                if (!giao.length && !khoa) khoa = "chuagiao";
+                giao.forEach(function (c) {
+                    var d = dong.filter(function (x) { return x.CongViecId === c.Id; })[0] || { CongViecId: c.Id }; daCo[c.Id] = 1; themDong(d, true);
+                });
+                // 06/12/2026: có danh sách giao → việc ngoài danh sách là PHÁT SINH (khối riêng, đề xuất quản lý duyệt); chưa có danh sách giao → như cũ
+                coGiaoKhai = giao.length > 0; $("psDong").innerHTML = "";
+                if (coGiaoKhai) $("khaiDong").insertAdjacentHTML("afterbegin", "<div class='khai-tit'>Việc được giao (" + giao.length + ")</div>");
+                $("psTieuDe").classList.toggle("an", !coGiaoKhai);
+                $("themDong").textContent = coGiaoKhai ? "+ Đề xuất việc phát sinh" : "+ Thêm việc";
+                dong.filter(function (x) { return !daCo[x.CongViecId]; }).forEach(function (x) { themDong(x, false, coGiaoKhai && !x.TuDong); });
+                if (!$("khaiDong").children.length && khoa !== "chuagiao") themDong(null, false);
+                [$("khaiDong"), $("psDong")].forEach(function (k) { k.querySelectorAll("input,select,button").forEach(function (i) { i.disabled = !!khoa; }); });
+                $("themDong").disabled = $("guiKhai").disabled = !!khoa;
+                $("khoiPs").classList.toggle("an", !!khoa && !$("psDong").children.length);
+                $("guiKhai").textContent = khoa === "chuagiao" ? "Chưa được giao việc" : khoa ? (hom.TrangThai === 1 ? "Đã duyệt" : "Đã bị từ chối") : "Gửi khai báo";
+            }
+            var coGiaoKhai = false;
+            $("themDong").onclick = function () {
+                var e = themDong(null, false, coGiaoKhai), s = e.querySelector("select.cv");
+                if (coGiaoKhai && s && s.options.length <= 1) { e.remove(); return bao("loi", "Mọi việc trong danh mục đều đã có trong danh sách được giao — điền vào dòng tương ứng ở trên."); }
+                e.scrollIntoView({ behavior: "smooth", block: "nearest" }); if (s) s.focus();
+            };
+            function docKhai() {
+                return Array.prototype.map.call(tatCaDong(), function (e) {   // 06/12: gồm cả dòng phát sinh
+                    var r = { CongViecId: e.querySelector(".cv").value || null };
+                    e.querySelectorAll("input[data-k]").forEach(function (i) { var v = i.value.trim(); r[i.dataset.k] = v === "" ? null : (i.type === "number" ? +v : v); });
+                    return r;
+                }).filter(function (x) { return x.TGian != null || x.KLuong != null || x.OT_TGian != null || x.OT_KLuong != null; });
+            }
+            var khaiDaGui = "";   // số liệu đã gửi gần nhất — để biết form còn thay đổi chưa gửi
+            $("khaiDong").addEventListener("input", function () { $("guiKhai").textContent = "Gửi khai báo"; });
+            $("psDong").addEventListener("input", function () { $("guiKhai").textContent = "Gửi khai báo"; });
+            $("guiKhai").onclick = function () {
+                if (dang) return;
+                var dcmK = st && st.Them && st.Them.DungChungMay;
+                if (dcmK && dcmDongY !== tbLuu()) { hoiDungChung(dcmK).then(function (ok) { if (ok) $("guiKhai").onclick(); }); return; }
+                var ds = docKhai();
+                if (!ds.length) return bao("loi", "Nhập ít nhất một việc có giờ hoặc sản lượng.");
+                if (ds.some(function (x) { return !x.CongViecId; })) return bao("loi", "Chọn việc cho từng dòng.");
+                var loiPs = kiemPs(); if (loiPs) return bao("loi", loiPs);
+                var ct = docCt();
+                if (ct.thieu.length) return bao("loi", "Chưa đính kèm chứng từ cho khoản bắt buộc: " + ct.thieu.join(", ") + ". Bấm «📎 Chứng từ» ở dòng đó để chụp / chọn hoá đơn.");
+                if (ct.ChungTu.reduce(function (t, f) { return t + f.Data.length; }, 0) > 6 * 1024 * 1024) return bao("loi", "Tổng chứng từ quá lớn — gửi bớt tệp, phần còn lại gửi lần sau.");
+                dang = true; $("guiKhai").disabled = true; bao("dang", ct.ChungTu.length ? "Đang gửi kèm " + ct.ChungTu.length + " chứng từ…" : "Đang gửi…");
+                goi("khai", { Dong: ds, ChungTu: ct.ChungTu, ChungTuXoa: ct.ChungTuXoa }).then(function (d) { khaiDaGui = JSON.stringify(ds); ve(d); bao("ok", "✓ " + ((d.KetQua && d.KetQua.ThongBao) || "Đã gửi.")); })
+                    .catch(function (e) { bao("loi", e.message); }).then(function () { dang = false; $("guiKhai").disabled = false; });
+            };
+            function viTri() {
+                return new Promise(function (ok, ko) {
+                    if (!navigator.geolocation) return ko(new Error("Máy không hỗ trợ định vị."));
+                    navigator.geolocation.getCurrentPosition(function (p) { ok(p.coords); }, function (e) {
+                        ko(new Error(e.code === 1 ? "Bạn chưa cho phép định vị. Bật quyền Vị trí cho trình duyệt rồi bấm lại." : "Chưa lấy được vị trí. Ra chỗ thoáng rồi bấm lại."));
+                    }, { enableHighAccuracy: true, timeout: 15000, maximumAge: 10000 });
+                });
+            }
+            // vị trí mặc định khi đăng ký / kích hoạt: thử lấy GPS, không được thì vẫn gửi (người duyệt thấy «không có vị trí»)
+            function layViTri() { return viTri().then(function (c) { return { Lat: c.latitude, Lon: c.longitude, DoChinhXac: Math.round(c.accuracy) }; }, function () { return {}; }); }
+            function ganViTri(d, v) { d.Lat = v.Lat == null ? null : v.Lat; d.Lon = v.Lon == null ? null : v.Lon; d.DoChinhXac = v.DoChinhXac == null ? null : v.DoChinhXac; return d; }
+            function banDo(lat, lon) { return "https://www.google.com/maps?q=" + lat + "," + lon; }
+            if (/Zalo/i.test(navigator.userAgent)) $("nhacZalo").classList.remove("an");
+            $("nutBaoCao").onclick = function () { var kb = $("khoiKhai"); kb.classList.toggle("an"); if (!kb.classList.contains("an")) kb.scrollIntoView({ behavior: "smooth", block: "start" }); };
+            $("nutCham").onclick = function () {
+                if (dang || !st) return;
+                var dcmT = st.Them && st.Them.DungChungMay;
+                if (dcmT && dcmDongY !== tbLuu()) { hoiDungChung(dcmT).then(function (ok) { if (ok) $("nutCham").onclick(); }); return; }
+                dang = true; var n = $("nutCham"); n.disabled = true; n.textContent = "Đang lấy vị trí…"; bao("dang", "Đang lấy vị trí GPS…");
+                // 1 lượt chấm = GPS hiện tại + ẢNH CHỤP THỰC TẾ + giờ trên máy + mã duy nhất ClientEventId (gửi lại không bị ghi trùng)
+                // vị trí / ảnh chỉ để PHÂN LOẠI (không chặn): thiếu thì vẫn ghi, máy chủ gắn cờ chờ tổ trưởng duyệt
+                var sk = { ClientEventId: maSK(), ThoiGian: gioMay() };
+                if (DIEM && tbLuu()) sk.ThietBi = tbLuu();   // 12/12 dùng chung máy: lượt lưu tạm khi mất sóng vẫn gửi đúng người đã chấm
+                layViTri().then(function (v) {
+                    ganViTri(sk, v);
+                    $("gps").textContent = v.Lat != null ? "GPS ±" + v.DoChinhXac + " m" : "Không lấy được vị trí";
+                    // 04/12: mặc định KHÔNG chụp ảnh — chỉ cần toạ độ vị trí (máy chủ so bán kính công trường, xa thì gắn cờ cho tổ trưởng xem trên bản đồ)
+                    if (v.Lat != null) $("gps").innerHTML = "GPS ±" + v.DoChinhXac + " m · <a href='https://www.google.com/maps?q=" + v.Lat + "," + v.Lon + "' target='_blank' rel='noopener'>xem vị trí trên bản đồ</a>";
+                    // chỉ khi QUẢN LÝ YÊU CẦU riêng người này (BatAnh) mới chụp ảnh tại chỗ — in giờ + toạ độ lên góc ảnh
+                    var batAnh = EP_ANH || st.BatAnh;   // 09/12: QR luôn bắt buộc ảnh
+                    if (batAnh || $("kemAnh").checked) {   // bắt buộc (EP_ANH / cấu hình) hoặc người lao động tự nguyện kèm ảnh
+                        n.textContent = "Chụp ảnh xác nhận…";
+                        var chu = sk.ThoiGian.slice(11, 16) + " " + sk.ThoiGian.slice(8, 10) + "/" + sk.ThoiGian.slice(5, 7) + "/" + sk.ThoiGian.slice(0, 4) + (v.Lat != null ? " · " + (+v.Lat).toFixed(5) + ", " + (+v.Lon).toFixed(5) : " · không có GPS");
+                        return chup((batAnh ? "Bắt buộc chụp ảnh tại chỗ làm việc khi " : "Chụp ảnh tại chỗ làm việc khi ") + (st.TiepTheo === "RA" ? "RA CA" : "VÀO CA"), true, 640, chu)
+                            .then(function (url) { sk.Anh = b64(url); }, function (e) {   // tự nguyện: huỷ chụp vẫn chấm bằng vị trí
+                                if (batAnh) throw new Error("Bắt buộc chụp ảnh tại chỗ làm việc mới chấm công được — bấm lại và chụp ảnh. (" + ((e && e.message) || "chưa chụp") + ")");   // 09/12: ép ảnh
+                                sk.Anh = null; });
+                    }
+                }).then(function () {
+                    n.textContent = "Đang ghi…";
+                    return goi("cham", JSON.parse(JSON.stringify(sk))).catch(function (e) {
+                        if (!e.mang) throw e;
+                        // MẤT SÓNG: lưu tạm, cập nhật màn hình như đã chấm; tự gửi khi có mạng
+                        ghiHD(docHD().concat([{ lenh: "cham", data: sk, luc: sk.ThoiGian }]));
+                        var gio = sk.ThoiGian.slice(11, 16), laRa = st.TiepTheo === "RA", st2 = JSON.parse(JSON.stringify(st));
+                        if (laRa) st2.GioRa = gio; else st2.GioVao = gio;
+                        st2.TiepTheo = laRa && !st.CongTy ? "XONG" : "RA";
+                        st2.KetQua = { Ok: 1, Loai: laRa ? "RA" : "VAO", ThongBao: (laRa ? "Ra ca " : "Vào ca ") + gio + " — ĐÃ LƯU TẠM trên máy (mất sóng), sẽ tự gửi khi có mạng", CanhBao: null, LuuTam: 1 };
+                        return st2;
+                    });
+                }).then(function (d) {
+                    // khai kết quả làm việc đi cùng chấm công: ra ca thì gửi luôn số liệu đã điền (nếu có thay đổi), chưa điền thì nhắc khai
+                    var k0 = d.KetQua || {}, dsK = k0.Loai === "RA" ? docKhai() : [];
+                    var ctK0 = k0.Loai === "RA" && dsK.length ? docCt() : { co: 0, thieu: [] };
+                    if (ctK0.co || ctK0.thieu.length) return d;   // 05/12/2026: có chứng từ chờ gửi / thiếu chứng từ bắt buộc → để người lao động bấm «Gửi khai báo»
+                    if (k0.Loai === "RA" && dsK.length && JSON.stringify(dsK) !== khaiDaGui && !dsK.some(function (x) { return !x.CongViecId; })) {
+                        if (k0.LuuTam) { ghiHD(docHD().concat([{ lenh: "khai", data: { Dong: dsK, Ngay: sk.ThoiGian.slice(0, 10), ThietBi: sk.ThietBi }, luc: sk.ThoiGian }])); khaiDaGui = JSON.stringify(dsK); return d; }
+                        return goi("khai", { Dong: dsK }).then(function (d2) { khaiDaGui = JSON.stringify(dsK); d2.KetQua = Object.assign({}, k0, { ThongBao: k0.ThongBao + " · đã gửi kết quả làm việc" }); return d2; }, function () { return d; });
+                    }
+                    return d;
+                }).then(function (d) {
+                    ve(d);
+                    var k = d.KetQua || {};
+                    if (k.Loai === "RA" && !docKhai().length && !st.CongTy) $("khoiKhai").classList.remove("an");
+                    if (k.Loai === "RA" && !docKhai().length && !st.CongTy) setTimeout(function () { var kb = $("khaiDong").closest(".khoi"); kb.scrollIntoView({ behavior: "smooth", block: "start" }); var f = kb.querySelector("input[data-k=TGian]"); if (f) f.focus(); }, 400);
+                    bao(k.CanhBao || k.LuuTam ? "cho" : "ok", "✓ " + (k.ThongBao || "Đã chấm công.") + (k.KhoangCachM != null && !k.CanhBao ? " · cách công trường " + k.KhoangCachM + " m" : "") +
+                        (k.CanhBao ? "\n⚠ Chờ tổ trưởng duyệt: " + k.CanhBao : k.HopLe ? "\nHợp lệ — đã tính công." : "") +
+                        (k.Loai === "RA" && !docKhai().length ? "\n→ Khai kết quả làm việc hôm nay ở bên dưới." : k.Loai === "VAO" ? (st.CongTy ? "" : "\nCuối ngày: bấm «Báo cáo sản lượng» rồi Ra ca.") : ""));
+                    if (navigator.vibrate) navigator.vibrate(80);
+                }).catch(function (e) { bao("loi", e.message || String(e)); if (st) ve(st); }).then(function () { dang = false; });
+            };
+
+            /* ---------- camera: chụp trực tiếp, nén JPEG ≤ 720px ---------- */
+            var camCb = null, camStream = null;
+            function chup(huong, matTruoc, toiDa, chu) {
+                return new Promise(function (ok, ko) {
+                    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) return ko(new Error("Trình duyệt không mở được camera."));
+                    $("camHuong").textContent = huong; $("cam").classList.remove("an");
+                    navigator.mediaDevices.getUserMedia({ video: { facingMode: matTruoc ? "user" : "environment", width: { ideal: 1280 } }, audio: false }).then(function (s) {
+                        camStream = s; $("camVideo").srcObject = s; camCb = { ok: ok, ko: ko, toiDa: toiDa, chu: chu };
+                    }).catch(function () { $("cam").classList.add("an"); ko(new Error("Chưa cho phép dùng camera. Bật quyền Camera cho trình duyệt rồi thử lại.")); });
+                });
+            }
+            function tatCam() { if (camStream) camStream.getTracks().forEach(function (t) { t.stop(); }); camStream = null; $("cam").classList.add("an"); }
+            $("camHuy").onclick = function () { tatCam(); if (camCb) camCb.ko(new Error("Đã huỷ chụp ảnh.")); camCb = null; };
+            $("camChup").onclick = function () {
+                var v = $("camVideo"), w = v.videoWidth, h = v.videoHeight; if (!w) return;
+                var k = Math.min(1, (camCb && camCb.toiDa || 720) / Math.max(w, h)), c = document.createElement("canvas"); c.width = Math.round(w * k); c.height = Math.round(h * k);
+                var g = c.getContext("2d"); g.drawImage(v, 0, 0, c.width, c.height);
+                if (camCb && camCb.chu) { var fs = Math.max(14, Math.round(c.width / 28)); g.font = "bold " + fs + "px sans-serif"; var tw = g.measureText(camCb.chu).width; g.fillStyle = "rgba(0,0,0,.55)"; g.fillRect(0, c.height - fs * 1.8, tw + fs, fs * 1.8); g.fillStyle = "#fff"; g.fillText(camCb.chu, fs / 2, c.height - fs * .55); }
+                var url = c.toDataURL("image/jpeg", 0.75); tatCam(); if (camCb) camCb.ok(url); camCb = null;
+            };
+            function b64(url) { return url.split(",")[1]; }
+
+            /* ---------- QR điểm: định danh lần đầu / đăng ký ---------- */
+            function moDinhDanh(d) {
+                hien("vDinhDanh"); bao("", ""); veQuanLy(d);
+                if (!(d.Them && d.Them.QuanLy)) quanLyDangNhap(d);
+                $("dauDuAn").textContent = (d.TenDuAn || "") + (d.MaDuAn ? " · " + d.MaDuAn : "");
+                $("ddDuAn").textContent = "Dự án: " + (d.TenDuAn || "") + (d.MaDuAn ? " (" + d.MaDuAn + ")" : "") + (dsMay().length ? ". Máy này dùng chung: người mới hãy xác nhận thông tin của mình (mỗi người một lần)." : ". Lần đầu dùng điện thoại này, hãy xác nhận thông tin của bạn.");
+                $("ddSdt").value = ""; $("ddC4").value = ""; $("ddKetQua").classList.add("an"); $("ddChuaCo").classList.add("an"); $("buoc2").classList.remove("on"); $("ddTieuDe").textContent = "Bước 1/2 · Xác nhận thông tin";
+                $("ddQuayLai").classList.toggle("an", !dsMay().length);
+                dsToTruong(d.ToTruong, null);
+            }
+            $("ddTim").onclick = function () {
+                var sdt = $("ddSdt").value.trim(), c4 = $("ddC4").value.trim();
+                if (sdt.replace(/\D/g, "").length < 9 || !/^\d{4}$/.test(c4)) return bao("loi", "Nhập số điện thoại và đúng 4 số cuối CCCD.");
+                $("ddKetQua").classList.add("an"); $("ddChuaCo").classList.add("an"); bao("dang", "Đang tìm hồ sơ…");
+                goi("diem-tim", { SDT: sdt, CCCD4: c4, ThietBi: "" }).then(function (d) {
+                    bao("", "");
+                    if (d.ChuaCo) { $("ddChuaCo").classList.remove("an"); $("dkSdt").value = sdt; return; }
+                    tim = { SDT: sdt, CCCD4: c4 }; $("buoc2").classList.add("on"); $("ddTieuDe").textContent = "Bước 2/2 · Xác nhận đúng người";
+                    $("ddTxt").innerHTML = "<div style='font-size:17px'>Xác nhận bạn là: <b>" + esc(d.HoTen) + "</b>" + (d.VaiTro ? " – " + esc(d.VaiTro) : "") + "?</div>" + (d.MaNV ? "<div class='phu'>Mã NV: " + esc(d.MaNV) + "</div>" : "") +
+                        (d.DungChungMay ? "<div class='tb cho' style='display:block;margin:8px 0 0'>⚠ Điện thoại này vừa dùng chấm công cho: " + esc(d.DungChungMay) + ". Được phép dùng chung máy — bấm «Vẫn tiếp tục, lưu vào máy này» nếu đúng là bạn; lượt này ghi «Dùng chung máy» để người quản lý xem.</div>" : "") +
+                        (d.DoiThietBi ? "<div class='tb cho' style='display:block;margin:8px 0 0'>Bạn đã dùng điện thoại khác trước đây. Lưu vào máy này sẽ gỡ máy cũ và báo tổ trưởng kiểm tra lại 1 lần.</div>" : "");
+                    $("ddLaToi").textContent = d.DungChungMay ? "Vẫn tiếp tục, lưu vào máy này" : "Đúng, lưu vào máy này";
+                    $("ddKetQua").classList.remove("an");
+                }).catch(function (e) { bao("loi", e.message); });
+            };
+            function moiNguoi(tok) {   // chuyển sang người đã lưu trên máy (thẻ điện thoại của họ)
+                try { localStorage.setItem(KHOA_TB, tok); } catch (e) { }
+                st = null; dcmDongY = ""; $("vQuanLy").classList.add("an"); $("qlMan").classList.add("an"); bao("dang", "Đang mở…");
+                goi("diem-xem", {}).then(function (d) {
+                    if (d.CanDinhDanh) { quenTok(tok); try { localStorage.removeItem(KHOA_TB); } catch (e) { } bao("loi", "Thẻ của người này trên máy đã hết hiệu lực — xác nhận lại SĐT + CCCD."); return moDinhDanh(d); }
+                    if (d.TuChoi) { location.reload(); return; }
+                    ve(d); bao("dang", "Đang chấm cho " + (d.HoTen || "") + ". Bấm nút để " + (d.TiepTheo === "RA" ? "ra ca" : d.TiepTheo === "XONG" ? "xem / khai sản lượng" : "vào ca") + ".");
+                }).catch(function (e) { bao("loi", e.message); });
+            }
+            function veDoiNguoi() {
+                var cur = tbLuu(), a = dsMay().filter(function (x) { return x.t !== cur; });
+                $("dnDs").innerHTML = a.length ? a.map(function (x) { return "<button type='button' class='nut phu2' style='width:100%;margin:0 0 6px;justify-content:flex-start' data-tok='" + esc(x.t) + "'>👤 " + esc(x.ten) + (x.ma ? " · " + esc(x.ma) : "") + "</button>"; }).join("")
+                    : "<div class='phu' style='margin-bottom:6px'>Chưa có người khác lưu trên máy này.</div>";
+                $("dnDs").querySelectorAll("[data-tok]").forEach(function (b) { b.onclick = function () { moiNguoi(b.getAttribute("data-tok")); }; });
+                $("vDoiNguoi").classList.remove("an"); $("vDoiNguoi").scrollIntoView({ block: "nearest", behavior: "smooth" });
+            }
+            $("doiNguoi").onclick = function () { if ($("vDoiNguoi").classList.contains("an")) veDoiNguoi(); else $("vDoiNguoi").classList.add("an"); };
+            $("dnHuy").onclick = function () { $("vDoiNguoi").classList.add("an"); };
+            $("dnMoi").onclick = function () { var giu = st; try { localStorage.removeItem(KHOA_TB); } catch (e) { } st = null; dcmDongY = ""; $("vQuanLy").classList.add("an"); $("qlMan").classList.add("an"); moDinhDanh(giu ? { TenDuAn: giu.TenDuAn, MaDuAn: giu.MaDuAn, ToTruong: giu.ToTruong } : {}); };
+            $("ddQuayLai").onclick = function () { var a = dsMay(); if (!a.length) return; moiNguoi(a[0].t); };   // người dùng máy gần nhất; muốn người khác bấm «Không phải bạn?»
+            $("ddKhong").onclick = function () { tim = null; $("ddKetQua").classList.add("an"); bao("loi", "Kiểm tra lại số điện thoại / CCCD, hoặc liên hệ tổ trưởng."); };
+            $("ddLaToi").onclick = function () {
+                if (!tim) return;
+                // 14/12: chờ GPS lâu người dùng bấm nhiều lần → nhiều thẻ, máy giữ nhầm thẻ đã thu hồi (lỗi 51302) — khoá nút tới khi xong
+                var nut = $("ddLaToi"); if (nut.disabled) return; nut.disabled = true;
+                bao("dang", "Đang lưu vào máy này… (đang lấy vị trí, chờ vài giây)");
+                layViTri().then(function (v) { return goi("diem-kichhoat", ganViTri({ SDT: tim.SDT, CCCD4: tim.CCCD4, ThietBi: "" }, v)); })
+                  .then(function (d) { nut.disabled = false; ve(d); bao("ok", "✓ Đã lưu vào máy này. Lần sau quét mã là vào thẳng — bấm Điểm danh."); })
+                  .catch(function (e) { nut.disabled = false; bao("loi", e.message); });
+            };
+            var dkSua = false;
+            function dsToTruong(ds, chon) {
+                $("dkTo").innerHTML = "<option value=''>— Chọn tổ trưởng —</option>" + (ds || []).map(function (t) { return "<option value='" + t.Id + "'" + (chon && t.Id.toUpperCase() === String(chon).toUpperCase() ? " selected" : "") + ">" + esc(t.HoTen) + (t.VaiTro ? " · " + esc(t.VaiTro) : "") + "</option>"; }).join("");
+                $("dkTo").dataset.batBuoc = (ds || []).length ? "1" : "";
+            }
+            $("ddMoDk").onclick = function () { dkSua = false; hien("vDangKy"); bao("", ""); };
+            $("dkHuy").onclick = function () { if (dkSua && st) ve(st); else hien("vDinhDanh"); };
+            $("moSua").onclick = function () {
+                dkSua = true; dkAnh = {};
+                $("dkTieuDe").textContent = "Sửa đăng ký"; $("dkGui").textContent = "Gửi lại đăng ký";
+                $("dkTen").value = st.HoTen || ""; $("dkSdt").value = st.DangKySDT || ""; $("dkCccd").value = st.DangKyCCCD || "";
+                dsToTruong(st.ToTruong, st.DangKyToTruong);
+                $("dkAnhC").textContent = "Chụp lại mặt trước CCCD (nếu cần)"; $("dkAnhM").textContent = "Chụp lại chân dung (nếu cần)";
+                hien("vDangKy"); bao("", "");
+            };
+            function ganChup(id, huong, matTruoc) {
+                var o = $(id);
+                o.onclick = o.onkeydown = function (e) {
+                    if (e.type === "keydown" && e.key !== "Enter" && e.key !== " ") return;
+                    chup(huong, matTruoc).then(function (url) { dkAnh[id] = url; o.innerHTML = "<img alt='' src='" + url + "'>"; }).catch(function (er) { bao("loi", er.message); });
+                };
+            }
+            ganChup("dkAnhC", "Chụp MẶT TRƯỚC thẻ CCCD — rõ chữ, đủ 4 góc", false);
+            ganChup("dkAnhM", "Chụp ảnh chân dung rõ mặt", true);
+            $("dkGui").onclick = function () {
+                var ten = $("dkTen").value.replace(/\s+/g, " ").trim(), sdt = $("dkSdt").value.trim(), cc = $("dkCccd").value.replace(/\D/g, ""), to = $("dkTo").value;
+                if (ten.split(" ").length < 2) return bao("loi", "Nhập đầy đủ họ và tên.");
+                if (sdt.replace(/\D/g, "").length < 10) return bao("loi", "Số điện thoại không hợp lệ.");
+                if (cc.length !== 12 && cc.length !== 9) return bao("loi", "Số CCCD phải có 12 số.");
+                if (!to && $("dkTo").dataset.batBuoc) return bao("loi", "Chọn tổ trưởng phụ trách.");
+                if (!dkSua && (!dkAnh.dkAnhC || !dkAnh.dkAnhM)) return bao("loi", "Cần chụp ảnh mặt trước CCCD và ảnh chân dung.");
+                if (dang) return; dang = true; bao("dang", "Đang lấy vị trí và gửi đăng ký…");
+                var thamSo = { HoTen: ten, SDT: sdt, CCCD: cc, ToTruongId: to || null, AnhCCCD: dkAnh.dkAnhC ? b64(dkAnh.dkAnhC) : null, AnhMat: dkAnh.dkAnhM ? b64(dkAnh.dkAnhM) : null };
+                if (!dkSua) thamSo.ThietBi = "";   // đăng ký mới: chưa có điện thoại khoá; sửa: dùng điện thoại đã khoá với đăng ký
+                layViTri().then(function (v) { return goi(dkSua ? "diem-sua" : "diem-dangky", ganViTri(thamSo, v)); })
+                    .then(function (d) { ve(d); bao("cho", dkSua ? "Đã gửi lại đăng ký — chờ tổ trưởng duyệt. Đưa mã xác nhận bên dưới cho tổ trưởng quét." : "Đã gửi đăng ký. Bạn chấm công được ngay — số liệu tạm tính đến khi tổ trưởng duyệt."); dkSua = false; })
+                    .catch(function (e) { bao("loi", e.message); }).then(function () { dang = false; });
+            };
+
+            /* ---------- tổ trưởng / quản lý quét MÃ XÁC NHẬN đăng ký (cần đăng nhập + phân quyền; máy chủ kiểm) ---------- */
+            function apiQL(lenh, d) {
+                return fetch("/ChamCongNhanVien/ChamNhanhApi/" + lenh, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(d), credentials: "same-origin" })
+                    .then(function (r) { return r.json(); }).then(function (r) { if (!r || !r.IsSuccess) throw new Error((r && r.Message) || "Lỗi máy chủ."); return r.Data; });
+            }
+            // 07/12/2026: người quản lý ĐÃ ĐĂNG NHẬP quét mã chung trên điện thoại CHƯA định danh (chưa có Them.QuanLy) → tìm dự án này
+            // trong «Dự án của tôi» (dact-ds, máy chủ kiểm phân công) rồi hiện thanh «Quản lý dự án này» ngay trên form xác nhận. Chưa đăng nhập → im lặng.
+            var _qlDn = false;
+            function quanLyDangNhap(d) {
+                if (_qlDn || !d || !d.MaDuAn) return; _qlDn = true;
+                var tim = function (r) { return ((r && r.DuAn) || []).filter(function (a) { return a.MaDuAn === d.MaDuAn; })[0]; };
+                apiQL("dact-ds", {}).then(function (r) { return tim(r) || apiQL("dact-ds", { TatCa: 1 }).then(tim); })
+                    .then(function (x) { if (x && x.Quyen) veQuanLy({ Them: { QuanLy: x.Quyen, DuAnId: x.Id } }); }, function () { });
+            }
+            function moXacNhan() {
+                bao("dang", "Đang tải đăng ký…");
+                apiQL("dk-ma", { Ma: XN }).then(function (k) {
+                    hien("vXacNhan"); bao("", "");
+                    $("dauDuAn").textContent = (k.TenDuAn || "") + (k.MaDuAn ? " · " + k.MaDuAn : "");
+                    $("xnDuAn").textContent = "Đăng ký lúc " + (k.NgayTao || "").slice(11, 16) + " " + (k.NgayTao || "").slice(8, 10) + "/" + (k.NgayTao || "").slice(5, 7) + (k.ToTruong ? " · tổ trưởng " + k.ToTruong : "") + ". Đối chiếu ảnh với người thật và thẻ CCCD.";
+                    $("xnAnh").innerHTML = (k.Anh || []).map(function (a) { return "<div class='o2' style='cursor:default'><img alt='" + (a.Loai === "CCCD" ? "Ảnh CCCD" : "Ảnh chân dung") + "' src='data:image/jpeg;base64," + a.B64 + "' style='height:150px;object-fit:contain;background:#000'></div>"; }).join("") || "<div class='phu'>Không có ảnh.</div>";
+                    $("xnTen").value = k.HoTen || ""; $("xnSdt").value = k.SDT || ""; $("xnCccd").value = k.CCCD || "";
+                    $("xnThem").innerHTML = (k.SoNgay || 0) + " ngày công tạm tính" + (k.TongKLuong ? " · sản lượng " + (+k.TongKLuong).toLocaleString("vi-VN") : "") + " — duyệt sẽ chuyển thành hợp lệ.<br>" +
+                        (k.Lat != null ? "Vị trí lúc đăng ký: <a target='_blank' rel='noopener' href='" + banDo(k.Lat, k.Lon) + "'>xem trên Google Maps</a>" + (k.DoChinhXacM != null ? " (±" + k.DoChinhXacM + " m)" : "") +
+                            (k.KhoangCachM != null ? " · cách công trường " + (+k.KhoangCachM).toLocaleString("vi-VN") + " m" : "") : "<span style='color:var(--cn-loi)'>Không có vị trí lúc đăng ký (máy không cho định vị).</span>");
+                    var xong = k.TrangThai !== 0;
+                    if (xong) { bao(k.TrangThai === 1 ? "ok" : "loi", ({ 1: "✓ Đã duyệt", 3: "Đã trả lại để sửa", 9: "Đã từ chối tham gia" }[k.TrangThai] || "Đã xử lý") + (k.NguoiDuyet ? " bởi " + k.NguoiDuyet : "") + (k.NgayDuyet ? " lúc " + k.NgayDuyet.slice(11, 16) : "") + (k.LyDo ? " — " + k.LyDo : "") + "."); }
+                    if (k.TrangThai === 3) xong = false;   // đã trả lại: quản lý vẫn duyệt / từ chối được nếu người đăng ký sửa trực tiếp trước mặt
+                    if (xong || !(k.Quyen & 4)) { $("xnDuyet").disabled = $("xnTuChoi").disabled = $("xnTraLai").disabled = true; if (!xong) bao("loi", "Bạn chưa có quyền Duyệt «Chấm công lao động» — liên hệ quản trị phân quyền."); }
+                    $("xnDuyet").onclick = function () {
+                        hoiQ("Duyệt «" + $("xnTen").value + "» vào danh sách làm việc của dự án?", "Duyệt").then(function (co) {
+                        if (!co) return;
+                        $("xnDuyet").disabled = true;
+                        apiQL("dk-duyet", { DuAnId: k.DuAnId, Id: k.Id, HoTen: $("xnTen").value, SDT: $("xnSdt").value, CCCD: $("xnCccd").value })
+                            .then(function (r) { bao("ok", "✓ Đã duyệt " + r.HoTen + " — đã vào danh sách làm việc (" + r.SoNgay + " ngày công tạm tính thành hợp lệ)."); $("xnTuChoi").disabled = true; })
+                            .catch(function (e) { bao("loi", e.message); $("xnDuyet").disabled = false; });
+                        });
+                    };
+                    $("xnTraLai").onclick = function () {
+                        hoiQ("Trả lại để người đăng ký SỬA (họ thấy lý do khi quét mã). Cần sửa gì?", "Trả lại sửa", false, "Ảnh CCCD mờ, chụp lại").then(function (ly) { if (ly === null) return;
+                        apiQL("dk-tuchoi", { DuAnId: k.DuAnId, Id: k.Id, LyDo: ly, Kieu: "SUA" }).then(function () { bao("cho", "Đã trả lại để sửa — người đăng ký sẽ thấy lý do khi quét mã."); $("xnDuyet").disabled = $("xnTuChoi").disabled = $("xnTraLai").disabled = true; })
+                            .catch(function (e) { bao("loi", e.message); }); });
+                    };
+                    $("xnTuChoi").onclick = function () {
+                        hoiQ("KHÔNG cho tham gia (huỷ công / sản lượng tạm tính; người đăng ký quét mã sẽ thấy lý do). Lý do:", "Không cho tham gia", true, "Không đúng người").then(function (ly) { if (ly === null) return;
+                        apiQL("dk-tuchoi", { DuAnId: k.DuAnId, Id: k.Id, LyDo: ly, Kieu: "KHONG" }).then(function () { bao("loi", "Đã từ chối tham gia và huỷ dữ liệu đăng ký."); $("xnDuyet").disabled = $("xnTuChoi").disabled = $("xnTraLai").disabled = true; })
+                            .catch(function (e) { bao("loi", e.message); }); });
+                    };
+                }).catch(function (e) { bao("loi", e.message); });
+            }
+            if (XN) { moXacNhan(); return; }
+
+            /* ---------- khởi động ---------- */
+            if (!TOKEN && !DIEM && !TOI) { bao("loi", "Mã QR không hợp lệ. Hãy quét lại mã chấm công."); return; }
+            bao("dang", "Đang kiểm tra…");
+            tinhHash().then(function (h) { HASH = h; return goi(DIEM ? "diem-xem" : "xem", {}); }).then(function (d) {
+                if (d.TuChoi) {
+                    hien("vTuChoi"); bao("", "");
+                    $("dauDuAn").textContent = (d.TenDuAn || "") + (d.MaDuAn ? " · " + d.MaDuAn : "");
+                    $("tcTxt").innerHTML = d.DinhChi
+                        ? "<b>" + esc(d.HoTen) + "</b> đã bị <b style='color:var(--cn-loi)'>đình chỉ / cho nghỉ việc</b> ở dự án này" + (d.Ngay ? " từ " + esc(d.Ngay) : "") + ". Bạn tạm thời không chấm công được.<br><b>Lý do:</b> " + esc(d.LyDo || "—")
+                        : "Đăng ký của <b>" + esc(d.HoTen) + "</b> đã bị từ chối tham gia dự án" + (d.Ngay ? " ngày " + esc(d.Ngay) : "") + ".<br><b>Lý do:</b> " + esc(d.LyDo || "—");
+                    return;
+                }
+                if (d.CanDinhDanh) { quenTok(tbLuu()); try { localStorage.removeItem(KHOA_TB); } catch (e) { } return moDinhDanh(d); }
+                ve(d);
+                bao(d.TiepTheo === "XONG" ? "ok" : "dang", d.TiepTheo === "XONG" ? "✓ Hôm nay đã vào " + d.GioVao + " · ra " + d.GioRa + "." : "Bấm nút để " + (d.TiepTheo === "RA" ? "ra ca" : "vào ca") + " (máy lấy vị trí GPS), rồi khai sản lượng bên dưới.");
+                guiHangDoi();
+            }).catch(function (e) {
+                // MẤT SÓNG lúc mở trang (trang lấy từ bộ nhớ máy): dùng trạng thái lưu lần trước, vẫn chấm được — lượt chấm lưu tạm, tự gửi khi có mạng
+                var luu = null; try { luu = JSON.parse(localStorage.getItem(KHOA_ST) || "null"); } catch (z) { }
+                if (e.mang && luu && luu.HoTen) {
+                    if (luu.Ngay !== gioMay().slice(0, 10)) { luu.Ngay = gioMay().slice(0, 10); luu.GioVao = null; luu.GioRa = null; luu.TiepTheo = "VAO"; luu.TuKhai = []; }
+                    ve(luu); bao("cho", "Mất sóng — đang dùng dữ liệu lưu trên máy. Cứ chấm công bình thường: lượt chấm được lưu tạm và tự gửi khi có mạng.");
+                } else bao("loi", e.message || String(e));
+            });
+            // trang mở được cả khi mất sóng (lưu sẵn trang + thư viện); chỉ hoạt động trên https / localhost
+            if ("serviceWorker" in navigator) navigator.serviceWorker.register("/ChamCongNhanVien/QrSw").catch(function () { });
+            veHD();
+        })();
+    </script>
+    <script>
+        (function () {   // 05/12/2026: tin nhắn người quản lý ↔ người lao động (độc lập với khối chấm công phía trên)
+            "use strict";
+            var TOKEN = "", DIEM = "af4f10bc02fbd3482116d4f0efa3242aba1b8f88", API = "/ChamCongNhanVien/LaoDongQrApi/";
+            var k = document.getElementById("khoiTinLd"); if (!k || (!TOKEN && !DIEM)) return;
+            function e(s) { return String(s == null ? "" : s).replace(/[&<>"]/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]; }); }
+            function tb() { try { return localStorage.getItem("sbcc_thietbi") || ""; } catch (x) { return ""; } }
+            function goi(l, d) {
+                d = d || {}; if (TOKEN) d.Token = TOKEN; else { d.Diem = DIEM; d.ThietBi = tb(); if (!d.ThietBi) return Promise.reject(new Error("")); }
+                return fetch(API + l, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(d), credentials: "same-origin", cache: "no-store" })
+                    .then(function (r) { return r.json(); }).then(function (r) { if (!r || !r.IsSuccess) throw new Error((r && r.Message) || "Lỗi máy chủ."); return r.Data; });
+            }
+            function ve(d) {
+                var ds = (d && d.Tin) || [];
+                k.classList.remove("an");
+                document.getElementById("tinLdDs").innerHTML = ds.length ? ds.slice().reverse().map(function (m) {
+                    var ql = m.Chieu === "QL";
+                    return "<div style='align-self:" + (ql ? "flex-start" : "flex-end") + ";max-width:88%;padding:8px 10px;border-radius:10px;white-space:pre-wrap;word-break:break-word;background:" + (ql ? "#eef2ff" : "#f3f4f6") + "'>" +
+                        e(m.NoiDung) + "<small style='display:block;opacity:.75;margin-top:2px'>" + (ql ? e(m.NguoiGui || "Quản lý") + (m.CaDuAn ? " · cả dự án" : "") : "Tôi") + " · " + e((m.ThoiGian || "").slice(8, 10) + "/" + (m.ThoiGian || "").slice(5, 7) + " " + (m.ThoiGian || "").slice(11, 16)) + "</small></div>";
+                }).join("") : "Chưa có tin nhắn. Bạn có thể gửi ý kiến cho người quản lý dự án.";
+                var el = document.getElementById("tinLdDs"); el.scrollTop = el.scrollHeight;
+            }
+            function tai() { goi("xem").then(ve, function () { /* chưa xác định người (chưa kích hoạt / thẻ thu hồi): ẩn khối */ }); }
+            document.getElementById("tinLdGui").onclick = function () {
+                var ta = document.getElementById("tinLdNd"), nd = ta.value.trim(), b = this;
+                if (nd.length < 2) { ta.focus(); return; }
+                b.disabled = true;
+                goi("gui", { NoiDung: nd }).then(function (d) { ta.value = ""; ve(d); }, function (x) { alert(x.message || "Không gửi được."); }).then(function () { b.disabled = false; });
+            };
+            setTimeout(tai, 1200);
+        })();
+    </script>
+    <script>
+        (function () {   // 08/12/2026: phản hồi 2 chiều với quản lý CHẤM CÔNG (QrApi ph-xem / ph-noi) — gắn phiếu đăng ký thời vụ; chỉ hiện khối khi có tin để không trùng khối «Tin nhắn với người quản lý»
+            "use strict";
+            var TOKEN = "", DIEM = "af4f10bc02fbd3482116d4f0efa3242aba1b8f88", API = "/ChamCongNhanVien/QrApi/";
+            var k = document.getElementById("phTv"); if (!k || (!TOKEN && !DIEM)) return;
+            var hienR = false;
+            function e(s) { return String(s == null ? "" : s).replace(/[&<>"]/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]; }); }
+            function tb() { try { return localStorage.getItem("sbcc_thietbi") || ""; } catch (x) { return ""; } }
+            function goi(l, d) {
+                d = d || {}; if (TOKEN) d.Token = TOKEN; else { d.Diem = DIEM; d.ThietBi = tb(); if (!d.ThietBi) return Promise.reject(new Error("")); }
+                return fetch(API + l, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(d), credentials: "same-origin", cache: "no-store" })
+                    .then(function (r) { return r.json(); }).then(function (r) { if (!r || !r.IsSuccess) throw new Error((r && r.Message) || "Lỗi máy chủ."); return r.Data; });
+            }
+            function ve(ds) {
+                ds = Array.isArray(ds) ? ds : [];
+                if (!ds.length && !hienR) return;   // chưa có tin: ẩn khối (tránh trùng)
+                hienR = true; k.classList.remove("an");
+                document.getElementById("phTvDs").innerHTML = ds.length ? ds.map(function (m) {
+                    var ql = m.VaiTro === "QL";
+                    return "<div style='align-self:" + (ql ? "flex-start" : "flex-end") + ";max-width:88%;padding:8px 10px;border-radius:10px;white-space:pre-wrap;word-break:break-word;background:" + (ql ? "#eef2ff" : "#f3f4f6") + "'>" +
+                        e(m.NoiDung) + "<small style='display:block;opacity:.75;margin-top:2px'>" + (ql ? e(m.Nguoi || "Quản lý") : "Tôi") + " · " + e((m.NgayGui || "").slice(8, 10) + "/" + (m.NgayGui || "").slice(5, 7) + " " + (m.NgayGui || "").slice(11, 16)) + "</small></div>";
+                }).join("") : "Chưa có tin. Bạn có thể trả lời quản lý chấm công ở đây.";
+                var el = document.getElementById("phTvDs"); el.scrollTop = el.scrollHeight;
+            }
+            function tai() { goi("ph-xem").then(ve, function () { }); }
+            document.getElementById("phTvGui").onclick = function () {
+                var ta = document.getElementById("phTvNd"), nd = ta.value.trim(), b = this;
+                if (nd.length < 2) { ta.focus(); return; }
+                b.disabled = true;
+                goi("ph-noi", { NoiDung: nd }).then(function (d) { ta.value = ""; hienR = true; ve(d); }, function (x) { alert(x.message || "Không gửi được."); }).then(function () { b.disabled = false; });
+            };
+            setTimeout(tai, 1400);
+        })();
+    </script>
+    <script>
+        (function () {   // 05/12/2026: người lao động tự gắn ảnh đại diện (chụp / chọn từ điện thoại) — ảnh thu nhỏ ≤ 600px trên máy rồi mới gửi
+            "use strict";
+            var TOKEN = "", DIEM = "af4f10bc02fbd3482116d4f0efa3242aba1b8f88", BE = "http://smart-service.sjob.vn/", API = "/ChamCongNhanVien/LaoDongAnhApi/";
+            var k = document.getElementById("anhLd"); if (!k || (!TOKEN && !DIEM)) return;
+            var hinh = document.getElementById("anhLdHinh"), chu = document.getElementById("anhLdChu"), tep = document.getElementById("anhLdTep"), ten = "";
+            function tb() { try { return localStorage.getItem("sbcc_thietbi") || ""; } catch (x) { return ""; } }
+            function goi(l, d) {
+                d = d || {}; if (TOKEN) d.Token = TOKEN; else { d.Diem = DIEM; d.ThietBi = tb(); if (!d.ThietBi) return Promise.reject(new Error("")); }
+                return fetch(API + l, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(d), credentials: "same-origin", cache: "no-store" })
+                    .then(function (r) { return r.json(); }).then(function (r) { if (!r || !r.IsSuccess) throw new Error((r && r.Message) || "Lỗi máy chủ."); return r.Data; });
+            }
+            function chuCai(t) { var p = String(t || "").trim().split(/\s+/); return ((p[p.length - 1] || "?")[0] || "?").toUpperCase(); }
+            function ve(duongDan, xemTruoc) {
+                var src = xemTruoc || (duongDan ? BE + String(duongDan).replace(/\\/g, "/").split("/").map(encodeURIComponent).join("/") : "");
+                hinh.innerHTML = src ? "<img alt='Ảnh đại diện' src='" + src + "' style='width:100%;height:100%;object-fit:cover'>" : chuCai(ten);
+                var im = hinh.querySelector("img"); if (im) im.onerror = function () { hinh.textContent = chuCai(ten); };
+                chu.textContent = src ? "Đổi ảnh đại diện" : "Gắn ảnh đại diện";
+            }
+            function thuNho(f) {
+                return new Promise(function (ok, ko) {
+                    var u = URL.createObjectURL(f), im = new Image();
+                    im.onload = function () {
+                        var w = im.naturalWidth, h = im.naturalHeight, s = Math.min(1, 600 / Math.max(w, h)), c = document.createElement("canvas");
+                        c.width = Math.round(w * s); c.height = Math.round(h * s); c.getContext("2d").drawImage(im, 0, 0, c.width, c.height);
+                        URL.revokeObjectURL(u); ok(c.toDataURL("image/jpeg", 0.82));
+                    };
+                    im.onerror = function () { URL.revokeObjectURL(u); ko(new Error("Không đọc được ảnh này.")); };
+                    im.src = u;
+                });
+            }
+            tep.onchange = function () {
+                var f = tep.files && tep.files[0]; tep.value = ""; if (!f) return;
+                if (!/^image\//.test(f.type || "image/")) return alert("Chọn tệp ảnh.");
+                chu.textContent = "Đang gửi ảnh…";
+                thuNho(f).then(function (url) { ve(null, url); return goi("luu", { Anh: url }); })
+                    .then(function (r) { ve(r.HinhAnh); alert("✓ Đã cập nhật ảnh đại diện." + (r.ConLan != null && r.ConLan <= 2 ? " (Hôm nay còn đổi được " + Math.max(0, r.ConLan) + " lần)" : "")); },
+                          function (x) { alert(x.message || "Không gửi được ảnh."); tai(); });
+            };
+            function tai() { goi("ai").then(function (d) { ten = d.HoTen || ""; k.classList.remove("an"); k.style.display = "flex"; ve(d.HinhAnh); }, function () { /* chưa xác định / chờ duyệt: ẩn */ }); }
+            setTimeout(tai, 1500);
+        })();
+    </script>
+</body>
+</html>

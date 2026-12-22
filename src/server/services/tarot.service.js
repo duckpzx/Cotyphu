@@ -88,7 +88,7 @@ const tarotService = {
 
     return {
       success: true,
-      active_tarot_ids: tarotIds,
+      active_tarot_ids: tarots.map(card => Number(card.id)),
       active_tarots: tarots
     };
   }

@@ -1,8 +1,8 @@
-﻿import { getPlayerData, setPlayerData } from "../server/utils/playerData.js";
+import { getPlayerData, setPlayerData } from "../server/utils/playerData.js";
 import { SERVER_URL } from "../config.js";
 import { setupClickSound, playTabSound, playOutSound, playUseSound } from "../utils/clickSound.js";
 import { createLoadingOverlay } from "../utils/loadingOverlay.js";
-import { loadCharSkills, findCharSkill, renderCharSkillBox, measureCharSkillBox, drawRecessedInfoTray } from "../utils/charSkillCard.js";
+import { loadCharSkills, findCharSkill, renderCharSkillBox, measureCharSkillBox, drawRecessedInfoTray, preloadCharacterSkillIcons } from "../utils/charSkillCard.js";
 import { getItemRarityTier, ensureRarityCardTexture, preloadRarityBadges, createRarityBadgeImage } from "../utils/rarityCard.js";
 import { createCandyPillButton } from "../utils/candyButton.js";
 import { drawCreamBoxPanel, applyFolderTabStyle, drawCandyStripedFrame } from "../utils/creamPanel.js";
@@ -10,6 +10,9 @@ import { createCardSelectionGlow } from "../utils/selectionGlow.js";
 import { createGlassCornerRibbon } from "../utils/glassRibbon.js";
 import { getCharacterDisplayName, getCharacterSkinName } from "../shared/characterCatalog.js";
 import { createJellyBadge } from "../utils/jellyBadge.js";
+import { WING_CATALOG } from "../shared/wingCatalog.js";
+import { preloadWingAnimation } from "../utils/wingAnimation.js";
+import { fetchPlayerWings } from "../utils/playerWings.js";
 
 import { BagPanelsRendererMethods } from "./bag/BagPanelsRenderer.js";
 
@@ -28,6 +31,9 @@ export default class BagScene extends Phaser.Scene {
         this.myCharacters  = [];   // { character_id, name, active_skin_id, active_skin_number, is_active_character, ... }
         this.mySkins       = [];   // { skin_id, skin_number, is_active, ... }
         this.myBackgrounds = [];   // tương lai
+        this.myWings = [];
+        this.activeWingId = 0;
+        this.selectedWingId = 0;
 
         // Character đang preview bên trái
         this.selectedCharId    = null;
@@ -51,11 +57,11 @@ export default class BagScene extends Phaser.Scene {
     }
 
     preload() {
+        preloadCharacterSkillIcons(this);
+        preloadWingAnimation(this);
         this.load.image("bag-bg",    "assets/scenes/bg_common_frame.png");
         this.load.image("out",       "assets/ui/shared/return.png");
         this.load.image("card_item1","assets/ui/shared/item_card2.png");
-        this.load.image("use_badge",  "assets/ui/shared/use.png?v=2");
-        this.load.image("own_badge",  "assets/ui/shared/own.png?v=2");
         this.load.image("default_bg", "assets/ui/backgrounds/bg_00.png");
         preloadRarityBadges(this);
     }
@@ -75,7 +81,7 @@ export default class BagScene extends Phaser.Scene {
         // ── Loading overlay: hiện ngay để che khoảng trống khi fetch data ──
         const loading = createLoadingOverlay(this);
 
-        const [, skills] = await Promise.all([this.loadAllAssets(), loadCharSkills()]);
+        const [, skills] = await Promise.all([this.loadAllAssets(), loadCharSkills(), this.loadOwnedWings()]);
         this._charSkills = skills;
 
         loading.destroy();
@@ -167,6 +173,28 @@ export default class BagScene extends Phaser.Scene {
             this.tweens.add({ targets: g, alpha: { from: g.alpha, to: 0.04 },
                 duration: Phaser.Math.Between(900, 2200), yoyo: true, repeat: -1,
                 delay: Phaser.Math.Between(0, 1800), ease: "Sine.easeInOut" });
+        }
+    }
+
+    async loadOwnedWings() {
+        this.myWings = [];
+        this.activeWingId = Number(this.playerData?.user?.active_wing_id || 0);
+        this.selectedWingId = 0;
+        this._wingLoadError = false;
+        if (!this.playerUserId) return;
+        try {
+            const data = await fetchPlayerWings(this.playerUserId);
+            const owned = new Set(data.owned_ids.map(Number));
+            this.myWings = WING_CATALOG.filter(wing => owned.has(wing.id));
+            this.activeWingId = Number(data.active_wing_id || 0);
+            this.selectedWingId = this.activeWingId || this.myWings[0]?.id || 0;
+            if (this.playerData?.user && this.playerData.user.active_wing_id !== this.activeWingId) {
+                this.playerData.user.active_wing_id = this.activeWingId;
+                setPlayerData(this, this.playerData);
+            }
+        } catch (error) {
+            this._wingLoadError = true;
+            console.warn("Failed to load wings", error);
         }
     }
 

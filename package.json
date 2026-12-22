@@ -5,7 +5,10 @@
   "description": "",
   "main": "index.js",
   "scripts": {
+    "build": "node scripts/build.mjs",
+    "demo": "npm run build && node scripts/launch-demo.mjs",
     "start": "node --use-system-ca server.js",
+    "build:start": "npm run build && npm start",
     "test": "echo \"Error: no test specified\" && exit 1"
   },
   "keywords": [],
@@ -19,7 +22,11 @@
     "jsonwebtoken": "^9.0.3",
     "morgan": "^1.12.1",
     "mysql2": "^3.19.1",
+    "sharp": "^0.35.6",
     "socket.io": "^4.8.3",
     "winston": "^3.19.0"
+  },
+  "devDependencies": {
+    "esbuild": "^0.28.2"
   }
 }

@@ -18,6 +18,8 @@ import {
 } from "../shared/vipTiers.js";
 import { getCreamLinenDataURL } from "./creamPanel.js";
 import { openPayosTopUpFlow } from "./payosModal.js";
+import { buildDomJellyBadgeHtml, getJellyBadgeDataURL, VIP_TIER_JELLY_PALETTE } from "./jellyBadge.js";
+import { buildDomGameIconHtml } from "./gameIcons.js";
 import { SERVER_URL } from "../config.js";
 
 export const VIP_SHEET_KEY = "rarity_badge_sheet";
@@ -35,14 +37,14 @@ function loadHtmlBadgeSheet() {
     img.crossOrigin = "anonymous";
     img.onload = () => { _htmlSheetImg = img; resolve(img); };
     img.onerror = () => resolve(null);
-    img.src = `/${VIP_BADGE_SHEET_PATH}`;
+    img.src = `/${VIP_BADGE_SHEET_PATH}?v=2`;
   });
   return _htmlSheetPromise;
 }
 
 export function preloadVipBadgeSheet(scene) {
   if (!scene?.load || scene.textures?.exists(VIP_SHEET_KEY)) return;
-  scene.load.image(VIP_SHEET_KEY, VIP_BADGE_SHEET_PATH);
+  scene.load.image(VIP_SHEET_KEY, `${VIP_BADGE_SHEET_PATH}?v=2`);
 }
 
 /**
@@ -59,8 +61,8 @@ export function ensureVipBadgeTexture(scene, tier, displayH = 22) {
   const f = cfg.sprite;
   const h = Math.max(14, Math.round(displayH));
   const w = Math.round(h * (f.w / f.h));
-  const pad = 3;
-  const key = `vip_badge_crop_v1_${norm}_${w}x${h}`;
+  const pad = 5;
+  const key = `vip_badge_crop_v2_${norm}_${w}x${h}`;
 
   if (scene.textures.exists(key)) {
     return { key, w: w + pad * 2, h: h + pad * 2, innerW: w, innerH: h, pad };
@@ -142,6 +144,7 @@ export function buildDomVipBadgeHtml(tier, displayH = 22) {
   const cfg = VIP_TIER_MAP[norm];
   if (!cfg?.sprite) return "";
   const f = cfg.sprite;
+  // Atlas đã có padding trong suốt an toàn xung quanh mỗi icon (không cắt lẹm vào viền)
   const scale = displayH / f.h;
   const w = Math.round(f.w * scale);
   const h = Math.round(displayH);
@@ -149,7 +152,7 @@ export function buildDomVipBadgeHtml(tier, displayH = 22) {
   const bgH = (VIP_BADGE_SHEET_H * scale).toFixed(2);
   const posX = (-f.x * scale).toFixed(2);
   const posY = (-f.y * scale).toFixed(2);
-  return `<span class="cpvm-vip-sprite" title="${cfg.title}" style="display:inline-block;vertical-align:middle;width:${w}px;height:${h}px;background-image:url('/${VIP_BADGE_SHEET_PATH}');background-repeat:no-repeat;background-size:${bgW}px ${bgH}px;background-position:${posX}px ${posY}px;filter:drop-shadow(0 1px 2px rgba(0,0,0,0.35));flex-shrink:0;"></span>`;
+  return `<span class="cpvm-vip-sprite-wrap" title="${cfg.title}" style="display:inline-flex;align-items:center;justify-content:center;padding:4px 6px;box-sizing:border-box;flex-shrink:0;vertical-align:middle;"><span class="cpvm-vip-sprite" style="display:block;width:${w}px;height:${h}px;background-image:url('/${VIP_BADGE_SHEET_PATH}?v=2');background-repeat:no-repeat;background-size:${bgW}px ${bgH}px;background-position:${posX}px ${posY}px;filter:drop-shadow(0 1.5px 2px rgba(0,0,0,0.32));"></span></span>`;
 }
 
 /**
@@ -186,8 +189,8 @@ function injectVipModalStyles() {
       display: flex;
       align-items: center;
       justify-content: center;
-      font-family: 'Signika', 'Segoe UI', system-ui, sans-serif;
-      padding: 8px 16px 52px;
+      font-family: "Signika", sans-serif;
+      padding: 6px 16px 22px;
       box-sizing: border-box;
       animation: cpvmVipFadeIn 0.18s ease-out;
     }
@@ -196,10 +199,10 @@ function injectVipModalStyles() {
 
     .cpvm-vip-shell {
       position: relative;
-      width: 820px;
-      max-width: 94%;
-      height: 500px;
-      max-height: 86%;
+      width: 836px;
+      max-width: 95%;
+      height: 540px;
+      max-height: 92%;
       display: flex;
       flex-direction: column;
       animation: cpvmVipPopIn 0.2s cubic-bezier(0.22, 1, 0.36, 1);
@@ -218,7 +221,7 @@ function injectVipModalStyles() {
     }
     .cpvm-vip-folder-btn {
       position: relative;
-      height: 40px;
+      height: 38px;
       min-width: 158px;
       padding: 0 18px;
       border: 1.8px solid rgba(255, 248, 232, 0.72);
@@ -227,9 +230,9 @@ function injectVipModalStyles() {
       background: linear-gradient(180deg, #e5cb9b 0%, #cfb078 58%, #be9c62 100%);
       color: #56300a;
       font-family: inherit;
-      font-size: 14px;
+      font-size: 13.5px;
       font-weight: 800;
-      letter-spacing: 0.3px;
+      letter-spacing: 0.2px;
       text-transform: uppercase;
       cursor: pointer;
       display: inline-flex;
@@ -242,7 +245,7 @@ function injectVipModalStyles() {
     }
     .cpvm-vip-folder-btn:hover { filter: brightness(1.04); }
     .cpvm-vip-folder-btn.active {
-      height: 46px;
+      height: 44px;
       border: 3px solid #ffffff;
       border-bottom: none;
       border-radius: 14px 14px 0 0;
@@ -272,14 +275,14 @@ function injectVipModalStyles() {
       border: 3px solid #ffffff;
       border-radius: 20px;
       box-shadow: 0 16px 40px rgba(0, 0, 0, 0.44), 0 0 0 1.8px rgba(154, 106, 26, 0.42);
-      padding: 20px 24px 22px;
+      padding: 15px 20px 15px;
       box-sizing: border-box;
       color: #4a2400;
     }
     .cpvm-vip-panel::before {
       content: "";
       position: absolute;
-      inset: 8px;
+      inset: 7px;
       border: 1.35px dashed rgba(154, 120, 62, 0.52);
       border-radius: 13px;
       pointer-events: none;
@@ -287,10 +290,10 @@ function injectVipModalStyles() {
 
     .cpvm-vip-close {
       position: absolute;
-      top: -15px;
-      right: -15px;
-      width: 44px;
-      height: 44px;
+      top: -25px;
+      right: -25px;
+      width: 45px;
+      height: 45px;
       padding: 0;
       border: none;
       background: transparent;
@@ -298,21 +301,21 @@ function injectVipModalStyles() {
       display: flex;
       align-items: center;
       justify-content: center;
-      transition: transform 0.14s ease;
+      transition: transform 0.14s ease, opacity 0.14s ease;
       z-index: 6;
     }
-    .cpvm-vip-close img { width: 44px; height: 44px; display: block; pointer-events: none; }
-    .cpvm-vip-close:hover { transform: scale(1.1) rotate(6deg); }
+    .cpvm-vip-close img { width: 45px; height: 45px; display: block; pointer-events: none; }
+    .cpvm-vip-close:hover { transform: scale(1.06); opacity: 0.88; }
 
     .cpvm-vip-body {
       flex: 1;
       min-height: 0;
       position: relative;
       z-index: 2;
-      padding: 2px 4px 0;
+      padding: 2px 2px 0;
       display: flex;
       flex-direction: column;
-      gap: 10px;
+      gap: 8px;
       overflow-y: auto;
     }
 
@@ -321,40 +324,42 @@ function injectVipModalStyles() {
       background: linear-gradient(135deg, #fff8e2 0%, #f5e2b3 55%, #ebd08f 100%);
       border: 1.5px solid rgba(196, 140, 42, 0.58);
       border-radius: 14px;
-      padding: 11px 14px;
+      padding: 9px 13px;
       flex-shrink: 0;
       box-shadow: inset 0 1.5px 0 rgba(255, 255, 255, 0.9), 0 4px 12px rgba(112, 70, 12, 0.14);
       display: flex;
       align-items: center;
-      gap: 14px;
+      gap: 13px;
       flex-wrap: wrap;
     }
     .cpvm-vip-cur-box {
       display: flex;
       align-items: center;
-      gap: 10px;
+      gap: 9px;
       padding-right: 12px;
       border-right: 1.5px dashed rgba(164, 120, 46, 0.38);
     }
     .cpvm-vip-aura {
-      width: 48px;
+      min-width: 58px;
       height: 48px;
+      padding: 4px 6px;
+      box-sizing: border-box;
       border-radius: 13px;
-      background: radial-gradient(circle at 50% 45%, rgba(255, 232, 140, 0.85) 0%, rgba(217, 152, 42, 0.25) 75%);
+      background: radial-gradient(circle at 50% 45%, rgba(255, 236, 156, 0.92) 0%, rgba(217, 152, 42, 0.24) 78%);
       border: 1.5px solid rgba(217, 152, 42, 0.55);
       display: flex;
       align-items: center;
       justify-content: center;
       box-shadow: 0 2px 8px rgba(180, 110, 16, 0.22);
     }
-    .cpvm-vip-progress-wrap { flex: 1; min-width: 220px; }
+    .cpvm-vip-progress-wrap { flex: 1; min-width: 210px; }
     .cpvm-vip-progress-top {
-      display: flex; justify-content: space-between; align-items: center;
+      display: flex; justify-content: space-between; align-items: center; gap: 8px;
       font-size: 13px; font-weight: 800; color: #542d07; margin-bottom: 6px;
     }
     .cpvm-vip-bar-bg {
       position: relative;
-      height: 14px; border-radius: 999px; background: rgba(95, 62, 18, 0.20);
+      height: 13px; border-radius: 999px; background: rgba(95, 62, 18, 0.20);
       overflow: hidden; box-shadow: inset 0 2px 4px rgba(0,0,0,0.22);
       border: 1px solid rgba(145, 104, 42, 0.45);
     }
@@ -374,54 +379,90 @@ function injectVipModalStyles() {
     }
     @keyframes cpvmShimmer { 100% { transform: translateX(100%); } }
 
-    .cpvm-vip-topup-cta {
-      padding: 8px 16px;
-      border-radius: 999px;
-      border: 2px solid #fff9e6;
-      background: linear-gradient(180deg, #fbbf24 0%, #d97706 100%);
-      color: #ffffff;
-      font-family: inherit;
-      font-size: 13px;
-      font-weight: 900;
-      letter-spacing: 0.3px;
-      cursor: pointer;
-      text-shadow: 0 1.5px 2px rgba(90, 40, 0, 0.6);
-      box-shadow: 0 3px 0 #92400e, 0 5px 12px rgba(180, 83, 9, 0.28), inset 0 1.5px 0 rgba(255,255,255,0.7);
-      transition: transform 0.12s ease, filter 0.12s ease;
-      flex-shrink: 0;
-    }
-    .cpvm-vip-topup-cta:hover { filter: brightness(1.07); transform: translateY(-1px); }
-    .cpvm-vip-topup-cta:active { transform: translateY(1px); }
-
     .cpvm-vip-tabs {
       display: grid; grid-template-columns: repeat(6, 1fr); gap: 8px; flex-shrink: 0;
     }
     .cpvm-vip-tab {
-      position: relative; border-radius: 13px; padding: 7px 4px 6px;
+      position: relative; border-radius: 13px; padding: 6px 4px 6px;
       border: 1.5px solid rgba(164, 120, 52, 0.45);
       background: linear-gradient(180deg, #f9f0d8 0%, #ebd8ae 100%);
-      cursor: pointer; display: flex; flex-direction: column; align-items: center; gap: 3px;
-      transition: transform 0.12s ease, border-color 0.12s ease, box-shadow 0.12s ease;
-      box-shadow: 0 2px 0 rgba(164, 120, 52, 0.22);
+      cursor: pointer; display: flex; flex-direction: column; align-items: center; gap: 2px;
+      transition: transform 0.12s ease, border-color 0.12s ease, box-shadow 0.12s ease, filter 0.12s ease;
+      box-shadow: 0 2px 0 rgba(164, 120, 52, 0.22), inset 0 1px 0 rgba(255, 255, 255, 0.78);
+      font-family: inherit;
     }
-    .cpvm-vip-tab.is-high {
-      background: linear-gradient(180deg, #fff9e2 0%, #f8df9c 100%);
+    .cpvm-vip-tab:hover { transform: translateY(-2px); filter: brightness(1.03); }
+    .cpvm-vip-tab.locked { opacity: 0.92; }
+
+    /* Màu nền pastel nhạt đồng bộ từng icon VIP F -> VIP */
+    .cpvm-vip-tab.tier-F, .cpvm-vip-aura.tier-F {
+      background: linear-gradient(180deg, #fff6ea 0%, #fde0bc 100%);
+      border-color: rgba(217, 119, 6, 0.48);
+    }
+    .cpvm-vip-tab.tier-F.active {
+      background: linear-gradient(180deg, #fffbf4 0%, #fccf95 100%);
+      border-color: #ea580c;
+      box-shadow: 0 0 0 2.5px rgba(234, 88, 12, 0.34), 0 5px 12px rgba(180, 83, 9, 0.22);
+    }
+    .cpvm-vip-tab.tier-E, .cpvm-vip-aura.tier-E {
+      background: linear-gradient(180deg, #eefeff 0%, #c6f6fa 100%);
+      border-color: rgba(14, 165, 183, 0.50);
+    }
+    .cpvm-vip-tab.tier-E.active {
+      background: linear-gradient(180deg, #f6ffff 0%, #99eef7 100%);
+      border-color: #0891b2;
+      box-shadow: 0 0 0 2.5px rgba(8, 145, 178, 0.34), 0 5px 12px rgba(8, 115, 145, 0.22);
+    }
+    .cpvm-vip-tab.tier-D, .cpvm-vip-aura.tier-D {
+      background: linear-gradient(180deg, #f0f6ff 0%, #cde2ff 100%);
+      border-color: rgba(37, 99, 235, 0.46);
+    }
+    .cpvm-vip-tab.tier-D.active {
+      background: linear-gradient(180deg, #f7faff 0%, #a9ceff 100%);
+      border-color: #2563eb;
+      box-shadow: 0 0 0 2.5px rgba(37, 99, 235, 0.34), 0 5px 12px rgba(30, 64, 175, 0.22);
+    }
+    .cpvm-vip-tab.tier-C, .cpvm-vip-aura.tier-C {
+      background: linear-gradient(180deg, #f8fafc 0%, #dde6f0 100%);
+      border-color: rgba(100, 116, 139, 0.50);
+    }
+    .cpvm-vip-tab.tier-C.active {
+      background: linear-gradient(180deg, #ffffff 0%, #c7d5e5 100%);
+      border-color: #475569;
+      box-shadow: 0 0 0 2.5px rgba(100, 116, 139, 0.36), 0 5px 12px rgba(51, 65, 85, 0.22);
+    }
+    .cpvm-vip-tab.tier-SS, .cpvm-vip-aura.tier-SS {
+      background: linear-gradient(180deg, #fefce8 0%, #fde68a 100%);
       border-color: rgba(217, 119, 6, 0.55);
     }
-    .cpvm-vip-tab:hover { transform: translateY(-2px); }
-    .cpvm-vip-tab.active {
-      background: linear-gradient(180deg, #ffffff 0%, #fde69d 100%);
+    .cpvm-vip-tab.tier-SS.active {
+      background: linear-gradient(180deg, #fffef4 0%, #fcd34d 100%);
       border-color: #d97706;
-      box-shadow: 0 0 0 2.5px rgba(245, 158, 11, 0.38), 0 5px 12px rgba(146, 64, 14, 0.22);
+      box-shadow: 0 0 0 2.5px rgba(245, 158, 11, 0.42), 0 5px 12px rgba(180, 83, 9, 0.24);
     }
-    .cpvm-vip-tab.locked { opacity: 0.80; }
+    .cpvm-vip-tab.tier-VIP, .cpvm-vip-aura.tier-VIP {
+      background: linear-gradient(135deg, #fce7ff 0%, #e6f3ff 54%, #fef3c7 100%);
+      border-color: rgba(168, 85, 247, 0.52);
+    }
+    .cpvm-vip-tab.tier-VIP.active {
+      background: linear-gradient(135deg, #f8d4ff 0%, #cfeaff 54%, #fde68a 100%);
+      border-color: #a855f7;
+      box-shadow: 0 0 0 2.5px rgba(168, 85, 247, 0.38), 0 5px 12px rgba(126, 34, 206, 0.24);
+    }
+    .cpvm-vip-tab.tier-E .cpvm-vip-tab-vnd { color: #0e5a6d; }
+    .cpvm-vip-tab.tier-D .cpvm-vip-tab-vnd { color: #1e40af; }
+    .cpvm-vip-tab.tier-C .cpvm-vip-tab-vnd { color: #334155; }
+    .cpvm-vip-tab.tier-SS .cpvm-vip-tab-vnd { color: #854d0e; }
+    .cpvm-vip-tab.tier-VIP .cpvm-vip-tab-vnd { color: #6b21a8; }
+    .cpvm-vip-tab.tier-E .cpvm-vip-tab-sub-lock { background: rgba(8, 145, 178, 0.14); color: #0e5a6d; }
+    .cpvm-vip-tab.tier-D .cpvm-vip-tab-sub-lock { background: rgba(37, 99, 235, 0.14); color: #1e40af; }
+    .cpvm-vip-tab.tier-C .cpvm-vip-tab-sub-lock { background: rgba(71, 85, 105, 0.14); color: #334155; }
+    .cpvm-vip-tab.tier-SS .cpvm-vip-tab-sub-lock { background: rgba(180, 83, 9, 0.14); color: #854d0e; }
+    .cpvm-vip-tab.tier-VIP .cpvm-vip-tab-sub-lock { background: rgba(147, 51, 234, 0.14); color: #6b21a8; }
     .cpvm-vip-tab-vnd { font-size: 11px; font-weight: 900; color: #6e410d; }
-    .cpvm-vip-tab-sub {
-      font-size: 9.5px; font-weight: 800; padding: 1px 6px; border-radius: 99px;
-      background: rgba(22, 163, 74, 0.14); color: #15803d;
-    }
-    .cpvm-vip-tab.locked .cpvm-vip-tab-sub {
-      background: rgba(120, 76, 18, 0.12); color: #7c4d15;
+    .cpvm-vip-tab-sub-lock {
+      font-size: 10px; font-weight: 800; padding: 1.5px 8px; border-radius: 99px;
+      background: rgba(120, 76, 18, 0.13); color: #7c4d15;
     }
     .cpvm-vip-dot {
       position: absolute; top: -4px; right: -4px;
@@ -434,36 +475,30 @@ function injectVipModalStyles() {
       flex: 1; min-height: 0;
       background: linear-gradient(180deg, #f8ecd0 0%, #f2e0b6 100%);
       border: 1.5px solid rgba(176, 138, 76, 0.52);
-      border-radius: 14px; padding: 12px 16px;
+      border-radius: 14px; padding: 10px 14px;
       box-shadow: inset 0 2px 6px rgba(132, 96, 44, 0.14), 0 1.5px 0 rgba(255, 252, 240, 0.85);
       display: flex; flex-direction: column; justify-content: space-between;
     }
     .cpvm-vip-detail-hdr {
-      display: flex; align-items: center; justify-content: space-between;
-      padding-bottom: 8px; margin-bottom: 8px;
+      display: flex; align-items: center; justify-content: space-between; gap: 10px;
+      padding-bottom: 7px; margin-bottom: 7px;
       border-bottom: 1px dashed rgba(164, 120, 52, 0.42);
     }
-    .cpvm-vip-status-pill {
-      padding: 4px 11px; border-radius: 999px; font-size: 11.5px; font-weight: 900;
-      letter-spacing: 0.2px;
-    }
-    .cpvm-vip-status-pill.open { background: rgba(22, 163, 74, 0.15); color: #15803d; border: 1px solid rgba(22, 163, 74, 0.35); }
-    .cpvm-vip-status-pill.lock { background: rgba(217, 119, 6, 0.14); color: #9a3412; border: 1px solid rgba(217, 119, 6, 0.32); }
 
     .cpvm-vip-perks-grid {
-      display: grid; grid-template-columns: repeat(2, 1fr); gap: 7px 12px;
+      display: grid; grid-template-columns: repeat(2, 1fr); gap: 6px 10px;
     }
     .cpvm-vip-perk-item {
-      background: rgba(255, 253, 246, 0.92);
+      background: linear-gradient(180deg, #fffefb 0%, #fdf7e7 100%);
       border: 1px solid rgba(182, 140, 74, 0.42);
-      border-radius: 10px; padding: 7px 11px;
+      border-radius: 10px; padding: 3px 11px; min-height: 36px; box-sizing: border-box;
       display: flex; justify-content: space-between; align-items: center; gap: 8px;
-      font-size: 12.5px; font-weight: 700; color: #542d07;
+      font-size: 12.5px; font-weight: 800; color: #542d07;
       box-shadow: 0 1.5px 0 rgba(182, 140, 74, 0.14);
     }
     .cpvm-vip-perk-val { font-weight: 900; color: #b45309; text-align: right; }
     .cpvm-vip-reward-bar {
-      margin-top: 9px; padding-top: 9px;
+      margin-top: 7px; padding-top: 7px;
       border-top: 1px dashed rgba(164, 120, 52, 0.42);
       display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap;
     }
@@ -472,54 +507,127 @@ function injectVipModalStyles() {
     }
     .cpvm-vip-rchip {
       display: inline-flex; align-items: center; gap: 5px;
-      padding: 4px 10px; border-radius: 999px;
-      background: linear-gradient(180deg, #fffdf4 0%, #fef0c7 100%);
-      border: 1.2px solid rgba(217, 119, 6, 0.45);
-      font-size: 12.5px; font-weight: 900; color: #78350f;
-      box-shadow: 0 1.5px 0 rgba(180, 110, 16, 0.16);
+      padding: 2px 11px; min-height: 30px; box-sizing: border-box; border-radius: 999px;
+      background: linear-gradient(180deg, #fffdf4 0%, #fde8b2 100%);
+      border: 1.3px solid rgba(217, 119, 6, 0.52);
+      font-size: 12px; font-weight: 900; color: #78350f;
+      box-shadow: 0 1.5px 0 rgba(180, 110, 16, 0.18), inset 0 1px 0 rgba(255,255,255,0.85);
     }
-    .cpvm-vip-btn {
-      padding: 9px 22px; border-radius: 999px; border: 2px solid #fff8e1;
-      font-family: inherit; font-size: 13.5px; font-weight: 900;
-      color: #fff; cursor: pointer;
-      text-shadow: 0 1.5px 2px rgba(0,0,0,0.45);
-      box-shadow: 0 3px 0 rgba(90, 50, 10, 0.28), inset 0 1.5px 0 rgba(255,255,255,0.65);
-      transition: transform 0.12s ease, filter 0.12s ease;
-    }
-    .cpvm-vip-btn.claim {
-      background: linear-gradient(180deg, #4ade80 0%, #16a34a 100%);
-      box-shadow: 0 3px 0 #14532d, 0 5px 14px rgba(22, 163, 74, 0.34), inset 0 1.5px 0 rgba(255,255,255,0.65);
-    }
-    .cpvm-vip-btn.claim:hover { filter: brightness(1.06); transform: translateY(-1px); }
-    .cpvm-vip-btn.claimed { background: linear-gradient(180deg, #94a3b8 0%, #64748b 100%); cursor: default; }
-    .cpvm-vip-btn.topup {
-      background: linear-gradient(180deg, #fbbf24 0%, #d97706 100%);
-      box-shadow: 0 3px 0 #92400e, 0 5px 12px rgba(217, 119, 6, 0.3), inset 0 1.5px 0 rgba(255,255,255,0.65);
-    }
-    .cpvm-vip-btn.topup:hover { filter: brightness(1.06); transform: translateY(-1px); }
-    .cpvm-vip-msg { font-size: 12px; font-weight: 800; color: #15803d; min-height: 15px; margin-top: 2px; }
+    .cpvm-vip-msg { font-size: 11.5px; font-weight: 800; color: #15803d; min-height: 14px; margin-top: 2px; }
 
-    /* Bảng so sánh 6 cấp (Tab 2) */
+    /* ===== BẢNG QUYỀN LỢI (TAB 2) — GRADIENT BẮT MẮT + ICON CÓ PADDING KHÔNG LEM ===== */
     .cpvm-vip-table-wrap {
       flex: 1; min-height: 0; overflow-y: auto;
-      background: linear-gradient(180deg, #dfca9e 0%, #ead8b2 26%, #f4e8ca 72%, #f9f0d8 100%);
-      border: 1px solid rgba(176, 138, 76, 0.48);
-      border-radius: 13px; padding: 10px 12px;
-      box-shadow: inset 0 2px 4px rgba(132, 96, 44, 0.2), 0 1.5px 0 rgba(255, 252, 240, 0.78);
+      background: linear-gradient(180deg, #f3e2bc 0%, #f8edd1 100%);
+      border: 1.5px solid rgba(176, 132, 58, 0.58);
+      border-radius: 14px; padding: 0;
+      box-shadow: inset 0 2px 6px rgba(132, 96, 44, 0.16), 0 2px 8px rgba(120, 72, 12, 0.12);
     }
     .cpvm-vip-table {
-      width: 100%; border-collapse: collapse; font-size: 12.5px; color: #4a2400;
+      width: 100%; border-collapse: separate; border-spacing: 0;
+      font-size: 12.5px; color: #4a2400;
+    }
+    .cpvm-vip-table thead tr {
+      background: linear-gradient(180deg, #e79e2d 0%, #c0680f 55%, #994c07 100%);
+      box-shadow: inset 0 1.5px 0 rgba(255, 240, 195, 0.65);
     }
     .cpvm-vip-table th {
-      text-align: left; padding: 7px 8px; font-weight: 900; color: #6b3c08;
-      border-bottom: 1.5px solid rgba(154, 106, 26, 0.42);
+      text-align: center; padding: 10px 8px;
+      font-size: 12px; font-weight: 900; letter-spacing: 0.25px;
+      color: #ffffff;
+      text-shadow: 0 1.5px 2px rgba(74, 30, 0, 0.72);
+      border-bottom: 2px solid #78350f;
+    }
+    .cpvm-vip-table th:first-child { border-top-left-radius: 12px; text-align: center; padding-left: 14px; }
+    .cpvm-vip-table th:last-child { border-top-right-radius: 12px; padding-right: 14px; }
+
+    .cpvm-vip-table tbody tr {
+      transition: filter 0.14s ease;
+    }
+    .cpvm-vip-table tbody tr:hover {
+      filter: brightness(1.03);
     }
     .cpvm-vip-table td {
-      padding: 7px 8px; font-weight: 700;
-      border-bottom: 1px dashed rgba(154, 120, 62, 0.35);
+      padding: 8px 8px;
+      font-weight: 800;
+      text-align: center;
+      vertical-align: middle;
+      border-bottom: 1px solid rgba(164, 120, 52, 0.24);
     }
-    .cpvm-vip-table tr.is-cur {
-      background: rgba(255, 250, 232, 0.75);
+    .cpvm-vip-table tbody tr:last-child td { border-bottom: none; }
+    .cpvm-vip-table td.col-tier {
+      padding: 8px 12px 8px 14px;
+      width: 108px;
+    }
+    .cpvm-tbl-badge-box {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      padding: 5px 10px;
+      box-sizing: border-box;
+      border-radius: 10px;
+      background: rgba(255, 255, 255, 0.62);
+      border: 1px solid rgba(180, 134, 62, 0.28);
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.85), 0 1.5px 4px rgba(90, 50, 10, 0.12);
+    }
+
+    /* Gradient nền riêng cho từng bậc VIP trong bảng */
+    .cpvm-vip-table tbody tr.tier-F {
+      background: linear-gradient(90deg, rgba(255, 241, 214, 0.96) 0%, rgba(253, 246, 230, 0.92) 55%, rgba(252, 237, 206, 0.96) 100%);
+    }
+    .cpvm-vip-table tbody tr.tier-E {
+      background: linear-gradient(90deg, rgba(218, 248, 252, 0.88) 0%, rgba(244, 252, 254, 0.90) 55%, rgba(214, 245, 250, 0.88) 100%);
+    }
+    .cpvm-vip-table tbody tr.tier-D {
+      background: linear-gradient(90deg, rgba(219, 236, 255, 0.90) 0%, rgba(244, 249, 255, 0.92) 55%, rgba(214, 233, 255, 0.90) 100%);
+    }
+    .cpvm-vip-table tbody tr.tier-C {
+      background: linear-gradient(90deg, rgba(232, 238, 246, 0.94) 0%, rgba(248, 250, 252, 0.95) 55%, rgba(226, 233, 244, 0.94) 100%);
+    }
+    .cpvm-vip-table tbody tr.tier-SS {
+      background: linear-gradient(90deg, rgba(255, 240, 184, 0.96) 0%, rgba(255, 249, 224, 0.96) 55%, rgba(254, 233, 162, 0.96) 100%);
+    }
+    .cpvm-vip-table tbody tr.tier-VIP {
+      background: linear-gradient(90deg, rgba(245, 222, 255, 0.96) 0%, rgba(255, 245, 226, 0.96) 55%, rgba(247, 216, 255, 0.96) 100%);
+    }
+    .cpvm-vip-table tbody tr.is-cur td:first-child {
+      box-shadow: inset 4px 0 0 #d97706;
+    }
+    .cpvm-vip-table tbody tr.is-cur {
+      outline: 1.5px solid rgba(217, 119, 6, 0.55);
+      outline-offset: -1.5px;
+    }
+
+    .cpvm-tbl-val-hot {
+      display: inline-block;
+      padding: 2px 9px;
+      border-radius: 99px;
+      background: linear-gradient(180deg, #fff5dc 0%, #fde2a4 100%);
+      border: 1px solid rgba(217, 119, 6, 0.36);
+      color: #b45309;
+      font-weight: 900;
+      font-size: 12px;
+    }
+    .cpvm-tbl-val-green {
+      display: inline-block;
+      padding: 2px 9px;
+      border-radius: 99px;
+      background: linear-gradient(180deg, #ebfef0 0%, #c8f7d6 100%);
+      border: 1px solid rgba(22, 163, 74, 0.34);
+      color: #15803d;
+      font-weight: 900;
+      font-size: 12px;
+    }
+    .cpvm-tbl-val-gift {
+      display: inline-block;
+      padding: 2.5px 10px;
+      border-radius: 99px;
+      background: linear-gradient(180deg, #fffaf0 0%, #fce3b0 100%);
+      border: 1px solid rgba(180, 83, 9, 0.34);
+      color: #7c2d12;
+      font-weight: 900;
+      font-size: 11.5px;
+      white-space: nowrap;
     }
   `;
   document.head.appendChild(style);
@@ -531,7 +639,14 @@ function injectVipModalStyles() {
 export async function openVipModal({ scene = null, userId = null, onClaimed = null, readOnly = false, previewTier = null, previewTopup = 0 } = {}) {
   injectVipModalStyles();
   const prev = document.getElementById("cpvm-vip-modal-root");
-  if (prev) prev.remove();
+  if (prev) {
+    if (typeof prev.__closeVipModal === "function") prev.__closeVipModal();
+    else prev.remove();
+  }
+
+  // Khóa input Phaser trong lúc modal mở để thao tác chọn cấp không xuyên xuống màn chơi.
+  const prevInputEnabled = scene?.input ? scene.input.enabled : null;
+  if (scene?.input) scene.input.enabled = false;
 
   let statusData = null;
   if (!readOnly) {
@@ -553,13 +668,46 @@ export async function openVipModal({ scene = null, userId = null, onClaimed = nu
     root.style.position = "fixed";
   }
 
-  const close = () => root.remove();
-  const triggerTopUp = () => {
-    close();
-    const token = localStorage.getItem("token") || "";
-    openPayosTopUpFlow({ scene, token });
+  const close = () => {
+    root.remove();
+    if (scene?.input && prevInputEnabled !== null) {
+      setTimeout(() => {
+        try { if (scene?.input) scene.input.enabled = prevInputEnabled; } catch {}
+      }, 60);
+    }
   };
-  root.addEventListener("click", (e) => { if (e.target === root) close(); });
+  root.__closeVipModal = close;
+  const triggerTopUp = () => {
+    let playerData = null;
+    try {
+      playerData = scene?.registry?.get?.("playerData")
+        || JSON.parse(localStorage.getItem("playerData") || "null");
+    } catch {}
+    const token = scene?.player?.token
+      || playerData?.token
+      || localStorage.getItem("token")
+      || localStorage.getItem("auth_token")
+      || "";
+
+    if (!token) {
+      scene?._showToast?.("❌ Bạn chưa đăng nhập!");
+      return;
+    }
+
+    close();
+    openPayosTopUpFlow({
+      scene,
+      token,
+      onError: (message) => scene?._showToast?.(`❌ ${message}`),
+    });
+  };
+  ["pointerdown", "pointerup", "mousedown", "mouseup", "touchstart", "touchend", "wheel"].forEach((eventName) => {
+    root.addEventListener(eventName, (e) => e.stopPropagation());
+  });
+  root.addEventListener("click", (e) => {
+    if (e.target === root) close();
+    else e.stopPropagation();
+  });
 
   const render = (toastMsg = "", isErr = false) => {
     const nextCfg = getNextVipTier(totalVnd);
@@ -578,24 +726,42 @@ export async function openVipModal({ scene = null, userId = null, onClaimed = nu
     const tierTabHtml = `
       <div class="cpvm-vip-summary">
         <div class="cpvm-vip-cur-box">
-          <div class="cpvm-vip-aura">
-            ${buildDomVipBadgeHtml(curTier, curTier === "VIP" ? 38 : 30)}
+          <div class="cpvm-vip-aura tier-${curTier}">
+            ${buildDomVipBadgeHtml(curTier, curTier === "VIP" ? 34 : 27)}
           </div>
           <div>
-            <div style="font-size:11px;font-weight:800;color:#854d0e;text-transform:uppercase;letter-spacing:0.3px;">Cấp hiện tại</div>
-            <div style="font-size:16px;font-weight:900;color:#4a2404;">${formatVnd(totalVnd)}</div>
+            <div style="font-size:10.5px;font-weight:800;color:#854d0e;text-transform:uppercase;letter-spacing:0.3px;">Cấp hiện tại</div>
+            <div style="font-size:16px;font-weight:900;color:#4a2404;line-height:1.15;">${formatVnd(totalVnd)}</div>
           </div>
         </div>
         <div class="cpvm-vip-progress-wrap">
           <div class="cpvm-vip-progress-top">
-            <span>${getVipTierConfig(curTier)?.title || curTier}</span>
-            <span style="color:#b45309;">${progText}</span>
+            ${buildDomJellyBadgeHtml({
+              text: getVipTierConfig(curTier)?.title || curTier,
+              palette: VIP_TIER_JELLY_PALETTE[curTier] || "amber",
+              height: 24,
+              fontSize: 11.5,
+              radius: 8,
+              padX: 11,
+              minWidth: 74,
+            })}
+            <span style="color:#b45309;font-size:12.5px;font-weight:900;">${progText}</span>
           </div>
           <div class="cpvm-vip-bar-bg">
             <div class="cpvm-vip-bar-fill" style="width:${progPct}%"></div>
           </div>
         </div>
-        ${readOnly ? "" : `<button type="button" id="cpvmVipTopUpNowBtn" class="cpvm-vip-topup-cta">+ NẠP NGAY</button>`}
+        ${readOnly ? "" : buildDomJellyBadgeHtml({
+          text: "+ NẠP NGAY",
+          palette: "amber",
+          height: 32,
+          fontSize: 14,
+          radius: 10,
+          padX: 16,
+          minWidth: 116,
+          asButton: true,
+          id: "cpvmVipTopUpNowBtn",
+        })}
       </div>
 
       <div class="cpvm-vip-tabs">
@@ -606,13 +772,23 @@ export async function openVipModal({ scene = null, userId = null, onClaimed = nu
           const highCls = (t.tier === "SS" || t.tier === "VIP") ? "is-high" : "";
           const hasDot = !readOnly && claimableSet.has(t.tier);
           const vndLabel = t.min_topup_vnd <= 0 ? "Khởi đầu" : `${(t.min_topup_vnd / 1000).toLocaleString("vi-VN")}K`;
-          const subLabel = unlocked ? (t.tier === curTier ? "Hiện tại" : "Đã mở") : "Khóa";
+          const subHtml = unlocked
+            ? buildDomJellyBadgeHtml({
+                text: t.tier === curTier ? "Hiện tại" : "Đã mở",
+                palette: t.tier === curTier ? "green" : (VIP_TIER_JELLY_PALETTE[t.tier] || "amber"),
+                height: 22,
+                fontSize: 10.5,
+                radius: 7.5,
+                padX: 9,
+                minWidth: 56,
+              })
+            : `<span class="cpvm-vip-tab-sub-lock">Khóa</span>`;
           return `
-            <button type="button" class="cpvm-vip-tab ${activeCls} ${lockCls} ${highCls}" data-vip-tab="${t.tier}">
+            <button type="button" class="cpvm-vip-tab tier-${t.tier} ${activeCls} ${lockCls} ${highCls}" data-vip-tab="${t.tier}">
               ${hasDot ? `<span class="cpvm-vip-dot"></span>` : ""}
-              ${buildDomVipBadgeHtml(t.tier, t.tier === "VIP" ? 30 : 25)}
+              ${buildDomVipBadgeHtml(t.tier, t.tier === "VIP" ? 28 : 23)}
               <span class="cpvm-vip-tab-vnd">${vndLabel}</span>
-              <span class="cpvm-vip-tab-sub">${subLabel}</span>
+              ${subHtml}
             </button>
           `;
         }).join("")}
@@ -622,43 +798,87 @@ export async function openVipModal({ scene = null, userId = null, onClaimed = nu
         <div>
           <div class="cpvm-vip-detail-hdr">
             <div style="display:flex;align-items:center;gap:10px;">
-              ${buildDomVipBadgeHtml(selCfg.tier, selCfg.tier === "VIP" ? 38 : 32)}
-              <div>
-                <div style="font-size:16.5px;font-weight:900;color:#4a2404;">${selCfg.title}</div>
-                <div style="font-size:12px;font-weight:700;color:#7c4d15;">
+              ${buildDomVipBadgeHtml(selCfg.tier, selCfg.tier === "VIP" ? 34 : 28)}
+              <div style="display:flex;flex-direction:column;align-items:flex-start;gap:4px;">
+                ${buildDomJellyBadgeHtml({
+                  text: selCfg.title,
+                  palette: VIP_TIER_JELLY_PALETTE[selCfg.tier] || "amber",
+                  height: 30,
+                  fontSize: 14,
+                  radius: 10,
+                  padX: 16,
+                  minWidth: 108,
+                })}
+                <div style="font-size:11.5px;font-weight:800;color:#7c4d15;padding-left:2px;">
                   ${selCfg.min_topup_vnd <= 0 ? "Cấp xuất phát miễn phí (không cần nạp)" : `Mốc tích nạp: ${formatVnd(selCfg.min_topup_vnd)}`}
                 </div>
               </div>
             </div>
-            <span class="cpvm-vip-status-pill ${isUnlocked ? "open" : "lock"}">
-              ${isUnlocked ? "✓ ĐÃ MỞ KHÓA" : `THIẾU ${formatVnd(selCfg.min_topup_vnd - totalVnd)}`}
-            </span>
+            ${buildDomJellyBadgeHtml({
+              text: isUnlocked ? "✓ ĐÃ MỞ KHÓA" : `THIẾU ${formatVnd(selCfg.min_topup_vnd - totalVnd)}`,
+              palette: isUnlocked ? "green" : "amber",
+              height: 28,
+              fontSize: 12.5,
+              radius: 9,
+              padX: 14,
+              minWidth: 112,
+            })}
           </div>
 
           <div class="cpvm-vip-perks-grid">
-            <div class="cpvm-vip-perk-item"><span>🪙 Thưởng Ecoin thắng trận</span><span class="cpvm-vip-perk-val">+${selCfg.ecoin_win_bonus_pct}%</span></div>
-            <div class="cpvm-vip-perk-item"><span>🏆 Thưởng EXP (Cúp)</span><span class="cpvm-vip-perk-val">+${selCfg.exp_bonus_pct}%</span></div>
-            <div class="cpvm-vip-perk-item"><span>🛒 Giảm giá Cửa Hàng</span><span class="cpvm-vip-perk-val">${selCfg.shop_discount_pct > 0 ? `-${selCfg.shop_discount_pct}%` : "0%"}</span></div>
-            <div class="cpvm-vip-perk-item"><span>✨ Nâng cấp Thẻ Bài</span><span class="cpvm-vip-perk-val">+${selCfg.upgrade_rate_bonus_pct}% tỷ lệ${selCfg.upgrade_cost_discount_pct > 0 ? `, -${selCfg.upgrade_cost_discount_pct}% phí` : ""}</span></div>
-            <div class="cpvm-vip-perk-item" style="grid-column:span 2;"><span>🎁 Rương quà cuối trận</span><span class="cpvm-vip-perk-val">${selCfg.chest_desc}</span></div>
+            <div class="cpvm-vip-perk-item"><span style="display:inline-flex;align-items:center;gap:7px;">${buildDomGameIconHtml("ecoin", 24, { pad: 0 })}<span>Thưởng Ecoin thắng trận</span></span><span class="cpvm-vip-perk-val">+${selCfg.ecoin_win_bonus_pct}%</span></div>
+            <div class="cpvm-vip-perk-item"><span style="display:inline-flex;align-items:center;gap:7px;">${buildDomGameIconHtml("trophy", 24, { pad: 0 })}<span>Thưởng EXP (Cúp)</span></span><span class="cpvm-vip-perk-val">+${selCfg.exp_bonus_pct}%</span></div>
+            <div class="cpvm-vip-perk-item"><span style="display:inline-flex;align-items:center;gap:7px;">${buildDomGameIconHtml("cart", 24, { pad: 0 })}<span>Giảm giá Cửa Hàng</span></span><span class="cpvm-vip-perk-val">${selCfg.shop_discount_pct > 0 ? `-${selCfg.shop_discount_pct}%` : "0%"}</span></div>
+            <div class="cpvm-vip-perk-item"><span style="display:inline-flex;align-items:center;gap:7px;">${buildDomGameIconHtml("upgrade_up", 24, { pad: 0 })}<span>Nâng cấp Thẻ Bài</span></span><span class="cpvm-vip-perk-val">+${selCfg.upgrade_rate_bonus_pct}% tỷ lệ${selCfg.upgrade_cost_discount_pct > 0 ? `, -${selCfg.upgrade_cost_discount_pct}% phí` : ""}</span></div>
+            <div class="cpvm-vip-perk-item" style="grid-column:span 2;"><span style="display:inline-flex;align-items:center;gap:7px;">${buildDomGameIconHtml("chest", 24, { pad: 0 })}<span>Rương quà cuối trận</span></span><span class="cpvm-vip-perk-val">${selCfg.chest_desc}</span></div>
           </div>
         </div>
 
         <div class="cpvm-vip-reward-bar">
           <div>
-            <div style="font-size:11.5px;font-weight:800;color:#7a4b14;text-transform:uppercase;">Quà mốc 1 lần (${selCfg.label}):</div>
+            <div style="font-size:11px;font-weight:900;color:#7a4b14;text-transform:uppercase;">Quà mốc 1 lần (${selCfg.label}):</div>
             <div class="cpvm-vip-reward-chips">
-              <span class="cpvm-vip-rchip">🪙 +${selCfg.milestone_reward.ecoin.toLocaleString("vi-VN")} Ecoin</span>
-              <span class="cpvm-vip-rchip">🧪 +${selCfg.milestone_reward.potions} Lọ Nâng Thẻ</span>
+              <span class="cpvm-vip-rchip">${buildDomGameIconHtml("ecoin", 21, { pad: 0 })}<span>+${selCfg.milestone_reward.ecoin.toLocaleString("vi-VN")} Ecoin</span></span>
+              <span class="cpvm-vip-rchip">${buildDomGameIconHtml("potion_gold", 21, { pad: 0 })}<span>+${selCfg.milestone_reward.potions} Lọ Nâng Thẻ</span></span>
             </div>
             ${toastMsg ? `<div class="cpvm-vip-msg" style="color:${isErr ? "#b91c1c" : "#15803d"};">${toastMsg}</div>` : ""}
           </div>
           ${readOnly ? "" : (
             isClaimed
-              ? `<button type="button" class="cpvm-vip-btn claimed" disabled>✓ Đã Nhận Quà</button>`
+              ? buildDomJellyBadgeHtml({
+                  text: "✓ Đã Nhận Quà",
+                  palette: "slate",
+                  height: 32,
+                  fontSize: 13.5,
+                  radius: 10,
+                  padX: 16,
+                  minWidth: 130,
+                  asButton: true,
+                  disabled: true,
+                })
               : (isUnlocked
-                  ? `<button type="button" id="cpvmVipClaimBtn" class="cpvm-vip-btn claim">Nhận Quà Mốc</button>`
-                  : `<button type="button" id="cpvmVipNeedTopUpBtn" class="cpvm-vip-btn topup">Nạp Thêm Để Mở</button>`)
+                  ? buildDomJellyBadgeHtml({
+                      text: "Nhận Quà Mốc",
+                      palette: "green",
+                      height: 32,
+                      fontSize: 13.5,
+                      radius: 10,
+                      padX: 16,
+                      minWidth: 130,
+                      asButton: true,
+                      id: "cpvmVipClaimBtn",
+                    })
+                  : buildDomJellyBadgeHtml({
+                      text: "Nạp Thêm Để Mở",
+                      palette: "amber",
+                      height: 32,
+                      fontSize: 13.5,
+                      radius: 10,
+                      padX: 16,
+                      minWidth: 136,
+                      asButton: true,
+                      id: "cpvmVipNeedTopUpBtn",
+                    }))
           )}
         </div>
       </div>
@@ -669,7 +889,7 @@ export async function openVipModal({ scene = null, userId = null, onClaimed = nu
         <table class="cpvm-vip-table">
           <thead>
             <tr>
-              <th>Cấp</th>
+              <th>Cấp VIP</th>
               <th>Mốc Nạp</th>
               <th>Ecoin Thắng</th>
               <th>EXP Cúp</th>
@@ -679,23 +899,39 @@ export async function openVipModal({ scene = null, userId = null, onClaimed = nu
             </tr>
           </thead>
           <tbody>
-            ${VIP_TIERS.map((t) => `
-              <tr class="${t.tier === curTier ? "is-cur" : ""}">
-                <td>${buildDomVipBadgeHtml(t.tier, t.tier === "VIP" ? 26 : 22)}</td>
-                <td>${(t.min_topup_vnd / 1000).toLocaleString("vi-VN")}K</td>
-                <td style="color:#b45309;">+${t.ecoin_win_bonus_pct}%</td>
-                <td style="color:#b45309;">+${t.exp_bonus_pct}%</td>
-                <td>${t.shop_discount_pct > 0 ? `-${t.shop_discount_pct}%` : "0%"}</td>
-                <td>+${t.upgrade_rate_bonus_pct}%${t.upgrade_cost_discount_pct > 0 ? ` / -${t.upgrade_cost_discount_pct}%` : ""}</td>
-                <td>+${(t.milestone_reward.ecoin / 1000).toLocaleString("vi-VN")}K + ${t.milestone_reward.potions} Lọ</td>
-              </tr>
-            `).join("")}
+            ${VIP_TIERS.map((t) => {
+              const isCur = t.tier === curTier;
+              const topupTxt = t.min_topup_vnd <= 0 ? "Khởi đầu" : `${(t.min_topup_vnd / 1000).toLocaleString("vi-VN")}K`;
+              return `
+                <tr class="tier-${t.tier} ${isCur ? "is-cur" : ""}">
+                  <td class="col-tier">
+                    <div class="cpvm-tbl-badge-box">
+                      ${buildDomVipBadgeHtml(t.tier, t.tier === "VIP" ? 26 : 22)}
+                    </div>
+                  </td>
+                  <td>${buildDomJellyBadgeHtml({
+                    text: topupTxt,
+                    palette: VIP_TIER_JELLY_PALETTE[t.tier] || "amber",
+                    height: 23,
+                    fontSize: 11,
+                    radius: 8,
+                    padX: 10,
+                    minWidth: 58,
+                  })}</td>
+                  <td><span class="cpvm-tbl-val-hot">+${t.ecoin_win_bonus_pct}%</span></td>
+                  <td><span class="cpvm-tbl-val-hot">+${t.exp_bonus_pct}%</span></td>
+                  <td>${t.shop_discount_pct > 0 ? `<span class="cpvm-tbl-val-green">-${t.shop_discount_pct}%</span>` : `<span style="color:#8c6838;">0%</span>`}</td>
+                  <td style="color:#5c2d06;">+${t.upgrade_rate_bonus_pct}%${t.upgrade_cost_discount_pct > 0 ? ` / -${t.upgrade_cost_discount_pct}%` : ""}</td>
+                  <td><span class="cpvm-tbl-val-gift">+${(t.milestone_reward.ecoin / 1000).toLocaleString("vi-VN")}K + ${t.milestone_reward.potions} Lọ</span></td>
+                </tr>
+              `;
+            }).join("")}
           </tbody>
         </table>
       </div>
     `;
 
-    root.innerHTML = `
+    const modalHtml = `
       <div class="cpvm-vip-shell" role="dialog" aria-modal="true" aria-label="Cấp Đánh Giá và Ưu Ái Tích Nạp">
         <div class="cpvm-vip-folder-tabs">
           <button type="button" class="cpvm-vip-folder-btn ${folderTab === "tiers" ? "active" : ""}" data-folder-tab="tiers">
@@ -718,7 +954,23 @@ export async function openVipModal({ scene = null, userId = null, onClaimed = nu
       </div>
     `;
 
-    root.querySelector("#cpvmVipCloseBtn")?.addEventListener("click", close);
+    const currentShell = root.querySelector(".cpvm-vip-shell");
+    if (!currentShell) {
+      root.innerHTML = modalHtml;
+    } else {
+      // Giữ nguyên shell/panel đang hiển thị để không chạy lại animation mở modal.
+      // Chỉ thay tab và nội dung bên trong khi đổi cấp hoặc chuyển bảng quyền lợi.
+      const nextView = document.createElement("div");
+      nextView.innerHTML = modalHtml;
+      const nextTabs = nextView.querySelector(".cpvm-vip-folder-tabs");
+      const nextBody = nextView.querySelector(".cpvm-vip-body");
+      currentShell.querySelector(".cpvm-vip-folder-tabs")?.replaceWith(nextTabs);
+      const currentBody = currentShell.querySelector(".cpvm-vip-body");
+      if (currentBody && nextBody) currentBody.innerHTML = nextBody.innerHTML;
+    }
+
+    const closeBtn = root.querySelector("#cpvmVipCloseBtn");
+    if (closeBtn) closeBtn.onclick = close;
     root.querySelector("#cpvmVipTopUpNowBtn")?.addEventListener("click", triggerTopUp);
     root.querySelector("#cpvmVipNeedTopUpBtn")?.addEventListener("click", triggerTopUp);
     root.querySelectorAll("[data-folder-tab]").forEach((btn) => {
@@ -738,7 +990,21 @@ export async function openVipModal({ scene = null, userId = null, onClaimed = nu
     if (claimBtn && !claimBtn.disabled) {
       claimBtn.addEventListener("click", async () => {
         claimBtn.disabled = true;
-        claimBtn.textContent = "Đang nhận...";
+        const loadingBadge = getJellyBadgeDataURL({
+          text: "Đang nhận...",
+          palette: "slate",
+          height: 32,
+          fontSize: 13.5,
+          radius: 10,
+          padX: 16,
+          minWidth: 130,
+        });
+        const btnImg = claimBtn.querySelector("img");
+        if (btnImg) {
+          btnImg.src = loadingBadge.dataUrl;
+          btnImg.style.width = `${loadingBadge.width}px`;
+          btnImg.style.height = `${loadingBadge.height}px`;
+        }
         try {
           const token = localStorage.getItem("token") || "";
           const res = await fetch(`${SERVER_URL}/api/vip/claim`, {

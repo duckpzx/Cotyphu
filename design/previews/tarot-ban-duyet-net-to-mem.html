@@ -1,0 +1,67 @@
+<!doctype html>
+<html lang="vi">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Bản duyệt Tarot · Nét tô 2D</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Signika:wght@400;600;700&display=swap">
+<style>
+*{box-sizing:border-box}body{margin:0;color:#fff3d7;background:#162e52;font-family:Signika,sans-serif}
+main{max-width:1210px;margin:auto;padding:20px 16px} h1{margin:0 0 6px;font-size:29px}
+p{margin:0 0 12px;color:#d1e4f9} .bar{display:flex;gap:8px;margin-bottom:16px;flex-wrap:wrap}
+button{font:700 15px Signika,sans-serif;padding:6px 14px;border:1px solid #deb76d;border-radius:20px;background:#243f63;color:#fff3d7;cursor:pointer}
+button[aria-pressed="true"]{background:linear-gradient(#fff3ba,#efba61);color:#382211}
+#pairs{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:10px}
+.pair{background:linear-gradient(#fff5d6,#e9cf95);border:2px solid #fff8e5;border-radius:12px;padding:6px 7px}
+.card{position:relative;aspect-ratio:2/3;margin:0 auto 7px;width:min(100%,161px);filter:drop-shadow(1px 2px 1px #57351370)}
+.card:last-child{margin-bottom:0}.face{width:100%;height:100%;display:block}
+.art{position:absolute;pointer-events:none;inset:17.75% 4.97% 15.8%;background:url("tarot-ban-duyet-net-to-mem.webp") no-repeat;background-size:600% 200%;background-position:var(--x) var(--y)}
+[data-view="live"] .art{display:none}.level,.stats{position:absolute;font-weight:700}
+.level{left:10%;bottom:17%;font-style:italic;font-size:19px;color:#ffe04c;text-shadow:-1px -1px #24170d,1px -1px #24170d,2px 2px #24170d}
+.stats{font-size:clamp(10px, 1.2vw, 13px);height:11.9%;bottom:4.1%;left:5%;right:5%;padding:0 5px;display:flex;justify-content:space-between;align-items:center;background:#27190fee;color:#fff6de;border:1px solid #a6793f;border-radius:3px}
+.references{display:flex;gap:12px;align-items:center;flex-wrap:wrap;margin-inline-start:auto;font-size:14px;color:#d1e4f9}.references a{color:#ffdc92}.references a:hover{color:#fff3d7}
+.stats img{width:13px;vertical-align:middle;margin-right:3px}.stars{color:#ffcf68}
+@media(max-width:825px){#pairs{grid-template-columns:repeat(3,minmax(0,1fr))}}
+@media(max-width:420px){#pairs{grid-template-columns:repeat(2,minmax(0,1fr))}}
+</style>
+<main>
+  <h1>Sáu thẻ Tarot · Nét tô 2D</h1>
+  <p>Lv.1 ở trên · Lv.2 ở dưới. Đổi chế độ xem để so với bộ đang dùng.</p>
+  <div class="bar"><button data-view="draft" aria-pressed="true">Mẫu mới</button><button data-view="live" aria-pressed="false">Ảnh đang dùng</button><div class="references"><span>Thẻ tham chiếu</span><a href="../../assets/gameplay/tarot/lv2/card_6.png" target="_blank" rel="noopener">Thần Giữ Của</a><a href="../../assets/gameplay/tarot/lv2/card_10.png" target="_blank" rel="noopener">Bảo Vệ</a></div></div>
+  <div id="pairs"></div>
+</main>
+<script>
+const cards = [
+  {"id":11,"name":"Phiếu Xây Dựng","cooldown_seconds":5,"levelTwo":3},
+  {"id":12,"name":"Khiên Hộ Tống","cooldown_seconds":6,"levelTwo":4},
+  {"id":13,"name":"Thanh Khoản","cooldown_seconds":5,"levelTwo":3},
+  {"id":14,"name":"Xúc Xắc Cân Bằng","cooldown_seconds":5,"levelTwo":3},
+  {"id":15,"name":"Học Bổng","cooldown_seconds":4,"levelTwo":2},
+  {"id":16,"name":"Vé Qua Trạm","cooldown_seconds":5,"levelTwo":3}
+];
+const pairs = document.getElementById("pairs");
+pairs.dataset.view = "draft";
+for (const [column, card] of cards.entries()) {
+  const pair = document.createElement("section");
+  pair.className = "pair";
+  pair.setAttribute("aria-label", card.name);
+  for (const level of [1, 2]) {
+    const node = document.createElement("div");
+    node.className = "card";
+    node.innerHTML = `<img class="face" src="../../assets/gameplay/tarot/lv${level}/card_${card.id}.png" alt="${card.name} Lv.${level}">
+      <div class="art" aria-hidden="true" style="--x:${column * 20}%;--y:${(level - 1) * 100}%"></div>
+      <span class="level">Lv.${level}</span>
+      <span class="stats"><span><img src="../../assets/gameplay/dice/normal/dice_1.png" alt="">${level === 1 ? card.cooldown_seconds : card.levelTwo} lượt</span><span class="stars">${level === 1 ? "★★" : "★★★"}</span></span>`;
+    pair.append(node);
+  }
+  pairs.append(pair);
+}
+document.querySelectorAll(".bar button").forEach(button => button.addEventListener("click", () => {
+  pairs.dataset.view = button.dataset.view;
+  document.querySelectorAll(".bar button").forEach(item => item.setAttribute("aria-pressed", item === button));
+}));
+const art = new Image();
+art.src = "tarot-ban-duyet-net-to-mem.webp";
+Promise.all([...document.images, art].map(image => image.decode()).concat(document.fonts.ready))
+  .then(() => { document.body.dataset.test = "PASS"; });
+</script>
+</html>

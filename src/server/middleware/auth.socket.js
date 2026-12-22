@@ -43,10 +43,12 @@ export function createSocketAuthMiddleware({
 
       const decoded = jwt.verify(token, secret);
       socket.user_id = decoded.id;
+      socket.user_role = decoded.role || null;
 
-      // 3. Chặn socket nếu tài khoản đang bị khóa (Ban)
+      // 3. Chặn socket nếu tài khoản đang bị khóa (Ban) & lấy role thực từ DB nếu cần
       try {
         const mod = await moderationRepo?.getUserModerationStatus?.(decoded.id);
+        if (mod?.role) socket.user_role = mod.role;
         if (mod && Number(mod.is_banned) === 1) {
           const until = mod.banned_until ? new Date(mod.banned_until) : null;
           if (!until || until.getTime() > Date.now()) {

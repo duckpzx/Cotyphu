@@ -15,24 +15,23 @@ export function injectSupportStylesOnce() {
       display: flex;
       align-items: center;
       justify-content: center;
-      font-family: 'Signika', 'Segoe UI', system-ui, sans-serif;
-      padding: 8px 16px 52px;
+      overflow: hidden;
+      font-family: "Signika", sans-serif;
       box-sizing: border-box;
       animation: supFadeIn 0.18s ease-out;
     }
     @keyframes supFadeIn { from { opacity: 0; } to { opacity: 1; } }
-    @keyframes supPopIn { from { transform: scale(0.94) translateY(6px); opacity: 0; } to { transform: scale(1) translateY(0); opacity: 1; } }
 
-    /* Shell bọc Folder Tabs + Khung kem đồng bộ 100% FriendPanel / Tủ Đồ / Cửa Hàng */
+    /* Shell giữ nguyên kích thước chuẩn 820x500 và được scale đồng bộ theo khung game (#root-game)
+       để không bị phóng to / vỡ bố cục trên điện thoại hoặc khi zoom trình duyệt */
     .sup-shell {
       position: relative;
       width: 820px;
-      max-width: 94%;
       height: 500px;
-      max-height: 86%;
+      flex-shrink: 0;
+      transform-origin: center center;
       display: flex;
       flex-direction: column;
-      animation: supPopIn 0.2s cubic-bezier(0.22, 1, 0.36, 1);
     }
 
     /* Thanh 3 Folder Tab gắn phía trên mép panel giống D.S BẠN BÈ / Y.C KẾT BẠN / TÌM KIẾM */
@@ -125,10 +124,10 @@ export function injectSupportStylesOnce() {
 
     .sup-close-btn {
       position: absolute;
-      top: -15px;
-      right: -15px;
-      width: 44px;
-      height: 44px;
+      top: -25px;
+      right: -25px;
+      width: 45px;
+      height: 45px;
       padding: 0;
       border: none;
       background: transparent;
@@ -136,11 +135,11 @@ export function injectSupportStylesOnce() {
       display: flex;
       align-items: center;
       justify-content: center;
-      transition: transform 0.14s ease;
+      transition: transform 0.14s ease, opacity 0.14s ease;
       z-index: 6;
     }
-    .sup-close-btn img { width: 44px; height: 44px; display: block; pointer-events: none; }
-    .sup-close-btn:hover { transform: scale(1.1) rotate(6deg); }
+    .sup-close-btn img { width: 45px; height: 45px; display: block; pointer-events: none; }
+    .sup-close-btn:hover { transform: scale(1.06); opacity: 0.88; }
 
     /* Nội dung đặt trực tiếp trên nền kem (bỏ hộp trắng thừa bên trong giống FriendPanel) */
     .sup-body {

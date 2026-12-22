@@ -7,25 +7,25 @@
 export const RARITY_BADGE_SHEET_KEY = "rarity_badge_sheet";
 export const RARITY_BADGE_SHEET_PATH = "assets/ui/shared/item.png";
 
-// Tọa độ X, Y, W, H đo chính xác từng huy hiệu trong assets/ui/shared/item.png (256x171)
+// Tọa độ X, Y, W, H đo chính xác từng huy hiệu trong assets/ui/shared/item.png (308x188, có padding an toàn)
 export const RARITY_BADGE_FRAMES = {
   // 8 huy hiệu hàng trên dành cho đồ / nhân vật / trang phục / phông nền / avatar
-  "S+": { x: 6,   y: 10,  w: 61, h: 41 },
-  "A":  { x: 68,  y: 10,  w: 60, h: 42 },
-  "B":  { x: 129, y: 10,  w: 60, h: 42 },
-  "S":  { x: 190, y: 10,  w: 60, h: 42 },
-  "C":  { x: 6,   y: 60,  w: 61, h: 42 },
-  "D":  { x: 68,  y: 60,  w: 60, h: 42 },
-  "E":  { x: 130, y: 60,  w: 59, h: 42 },
-  "F":  { x: 191, y: 61,  w: 59, h: 41 },
+  "S+": { x: 6,   y: 6,   w: 66, h: 46 },
+  "A":  { x: 84,  y: 6,   w: 64, h: 46 },
+  "B":  { x: 160, y: 6,   w: 64, h: 46 },
+  "S":  { x: 236, y: 6,   w: 65, h: 46 },
+  "C":  { x: 6,   y: 64,  w: 65, h: 46 },
+  "D":  { x: 83,  y: 64,  w: 64, h: 46 },
+  "E":  { x: 159, y: 64,  w: 64, h: 46 },
+  "F":  { x: 235, y: 64,  w: 65, h: 46 },
   // 2 huy hiệu hàng dưới dành cho tính năng VIP sau này
-  "SS":  { x: 6,  y: 114, w: 68, h: 44 },
-  "VIP": { x: 75, y: 104, w: 72, h: 56 },
+  "SS":  { x: 6,  y: 122, w: 73, h: 48 },
+  "VIP": { x: 91, y: 122, w: 77, h: 60 },
 };
 
 export function preloadRarityBadges(scene) {
   if (!scene?.load || scene.textures?.exists(RARITY_BADGE_SHEET_KEY)) return;
-  scene.load.image(RARITY_BADGE_SHEET_KEY, RARITY_BADGE_SHEET_PATH);
+  scene.load.image(RARITY_BADGE_SHEET_KEY, `${RARITY_BADGE_SHEET_PATH}?v=2`);
 }
 
 export const RARITY_THEMES = {
@@ -236,7 +236,7 @@ export function getItemRarityTier(item) {
     if (price >= 115000) return "A";
     return "B";
   }
-  if (type === "avatar") {
+  if (type === "avatar" || type === "wing") {
     if (price >= 60000) return "S+";
     if (price >= 40000) return "S";
     if (price >= 25000) return "A";
@@ -452,7 +452,7 @@ export function ensureRarityCardTexture(scene, tier, w, h, opts = {}) {
 
       const tcx = px + pillW / 2 - 0.5;
       const tcy = py + pillH / 2 + 0.5;
-      ctx.font = `italic 900 ${safeTier.length > 1 ? 12.5 : 13.5}px "Arial Black", Impact, Signika, sans-serif`;
+      ctx.font = `italic 900 ${safeTier.length > 1 ? 12.5 : 13.5}px "Signika", sans-serif`;
       ctx.textAlign = "center";
       ctx.textBaseline = "middle";
       ctx.lineJoin = "round";
@@ -504,8 +504,8 @@ export function createRarityBadgeImage(scene, tier, cardW, cardH, opts = {}) {
 
   const badgeH = opts.badgeH || 25;
   const badgeW = Math.round(badgeH * (frame.w / frame.h));
-  const shadowPad = 4;
-  const texKey = `rarity_badge_crop_${safeTier}_${badgeW}x${badgeH}`;
+  const shadowPad = 5;
+  const texKey = `rarity_badge_crop_v2_${safeTier}_${badgeW}x${badgeH}`;
 
   if (!scene.textures.exists(texKey)) {
     const DPR = 2;

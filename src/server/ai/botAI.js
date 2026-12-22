@@ -8,14 +8,16 @@
  * 3. Toàn bộ hàm đều là pure/stateless logic -> dễ kiểm thử (unit test) và bảo trì.
  */
 
+import { getOwnedCells, getPropertyActionCost, hasUnlockedLevelTwo } from "../game/propertyMath.js";
+
 const BOT_TAKEOVER_DELAY_MS = Math.max(
   3000,
   Number(process.env.BOT_TAKEOVER_DELAY_MS) || 15000
 );
 const BOT_QUIZ_ACCURACY = 0.72;
 const ALL_BOTS_CLEANUP_MS = 60000;
-const TOTAL_CELLS = 37;
-const SKILL_CELLS = [0, 9, 18, 28];
+import { boardLayout } from "../../shared/boardLayout.js";
+
 
 /**
  * Sinh độ trễ tự nhiên kiểu người thật (phân phối tam giác tập trung ở giữa khoảng).
@@ -83,10 +85,12 @@ function estimateBoardThreat(gs, botPlayer, computeCellRentFn) {
 /**
  * Đếm số ô cùng chủ nằm sát cạnh (±1, ±2) để đánh giá giá trị combo.
  */
-function countNearbyOwnedCells(cellStates, cellIndex, ownerUserId) {
+function countNearbyOwnedCells(gs, cellIndex, ownerUserId) {
+  const { size } = boardLayout(gs?.map_config?.board_path);
+  const cellStates = gs.cellStates;
   let count = 0;
   for (const offset of [-2, -1, 1, 2]) {
-    const ni = (cellIndex + offset + TOTAL_CELLS) % TOTAL_CELLS;
+    const ni = (cellIndex + offset + size) % size;
     const c = cellStates?.[ni];
     if (c && Number(c.owner_user_id) === Number(ownerUserId)) {
       count++;
@@ -99,26 +103,27 @@ function countNearbyOwnedCells(cellStates, cellIndex, ownerUserId) {
  * Đánh giá điểm kỳ vọng của 1 dải bước đi (dùng cho kỹ năng dice_bias: low 2-6 vs high 8-12).
  */
 function scoreDiceRange(gs, botPlayer, minSteps, maxSteps, computeCellRentFn) {
+  const { size, chest, teacher, monster } = boardLayout(gs?.map_config?.board_path);
   const curIdx = Number(botPlayer.index || 0);
   const cash = Number(botPlayer.cash || 0);
   const buildCost = Number(gs.build_cost || 2000);
   let score = 0;
 
   for (let s = minSteps; s <= maxSteps; s++) {
-    const dest = (curIdx + s) % TOTAL_CELLS;
+    const dest = (curIdx + s) % size;
     if (dest === 0) {
       score += 4; // START bonus
       continue;
     }
-    if (dest === 9) {
+    if (dest === chest) {
       score += 1.5; // Cơ hội
       continue;
     }
-    if (dest === 18) {
+    if (dest === teacher) {
       score += 0.5; // Quiz
       continue;
     }
-    if (dest === 28) {
+    if (dest === monster) {
       score -= 3.5; // Quái vật
       continue;
     }
@@ -150,11 +155,12 @@ function scoreDiceRange(gs, botPlayer, minSteps, maxSteps, computeCellRentFn) {
  * - Hoặc tung xúc xắc ngay
  */
 function decidePreRollAction(gs, botPlayer, helpers = {}) {
+  const { size, special } = boardLayout(gs?.map_config?.board_path);
   const computeCellRentFn = helpers.computeCellRent;
   const skill = botPlayer.skill;
   const threat = estimateBoardThreat(gs, botPlayer, computeCellRentFn);
   const cash = Number(botPlayer.cash || 0);
-  const startingCash = Number(gs.bet_ecoin || 5000) * 20;
+  const startingCash = gs.starting_cash ?? Number(gs.bet_ecoin || 5000) * 20;
 
   // 1. Xem xét kích hoạt kỹ năng nội tại (passive) nếu đang sẵn sàng
   if (
@@ -189,13 +195,32 @@ function decidePreRollAction(gs, botPlayer, helpers = {}) {
 
   // 2. Xem xét dùng Chiêu Cuối (Active Skill) nếu đủ năng lượng & chưa dùng lượt này
   const cost = Number(skill?.energy_cost || 100);
-  if (skill?.active_type && !botPlayer.used_skill_this_turn && (botPlayer.energy || 0) >= cost) {
+  if (skill?.active_type && !botPlayer.used_skill_this_turn && (botPlayer.energy || 0) >= cost
+      && gs.turn_number >= (botPlayer.solo_skill_ready_turn || 0)) {
     const enemies = (gs.players || []).filter(
       p => Number(p.user_id) !== Number(botPlayer.user_id) && !isSameTeam(gs, botPlayer.user_id, p.user_id)
     );
     const richestEnemy = [...enemies].sort((a, b) => (b.cash || 0) - (a.cash || 0))[0] || null;
 
     switch (skill.active_type) {
+      case "remote_upgrade": {
+        const cell = getOwnedCells(gs, botPlayer.user_id).find(c => Number(c.level || 1) === 1 && !special.has(c.cell_index));
+        const upgradeCost = getPropertyActionCost(gs, botPlayer, 2);
+        if (cell && hasUnlockedLevelTwo(gs, botPlayer) && cash >= upgradeCost + threat.maxEnemyRent) {
+          return { type: "use_char_skill", payload: { target_cell_index: cell.cell_index } };
+        }
+        break;
+      }
+      case "fate_choice":
+        return { type: "use_char_skill", payload: {} };
+      case "escort_shield": {
+        const allies = [botPlayer, ...gs.players.filter(p => p !== botPlayer && !p.eliminated && isSameTeam(gs, botPlayer.user_id, p.user_id))];
+        const afflicted = allies.find(p => p.cursed_turns > 0 || p.soul_mark_turns > 0);
+        if (afflicted) return { type: "use_char_skill", payload: { target_user_id: afflicted.user_id } };
+        const hostileEffects = enemies.some(p => ["curse_enemy", "soul_mark", "poison_trap"].includes(p.skill?.active_type));
+        if (!botPlayer.escort_shield && hostileEffects) return { type: "use_char_skill", payload: {} };
+        break;
+      }
       case "dice_bias": {
         const lowScore = scoreDiceRange(gs, botPlayer, 2, 6, computeCellRentFn);
         const highScore = scoreDiceRange(gs, botPlayer, 8, 12, computeCellRentFn);
@@ -219,7 +244,7 @@ function decidePreRollAction(gs, botPlayer, helpers = {}) {
           if ((cell.weaken_turns || 0) > 0) continue;
 
           const idx = Number(idxStr);
-          const dist = (idx - curIdx + TOTAL_CELLS) % TOTAL_CELLS;
+          const dist = (idx - curIdx + size) % size;
           const rent = typeof computeCellRentFn === "function"
             ? Number(computeCellRentFn(gs, idx, cell)?.rent || 0)
             : Number(cell.total_invested || cell.build_cost || 0);
@@ -247,7 +272,7 @@ function decidePreRollAction(gs, botPlayer, helpers = {}) {
         const curIdx = Number(botPlayer.index || 0);
         let dangerAhead = 0;
         for (let s = 2; s <= 12; s++) {
-          const dest = (curIdx + s) % TOTAL_CELLS;
+          const dest = (curIdx + s) % size;
           const c = gs.cellStates?.[dest];
           if (c && Number(c.owner_user_id) !== Number(botPlayer.user_id) && !isSameTeam(gs, botPlayer.user_id, c.owner_user_id)) {
             dangerAhead++;
@@ -273,8 +298,8 @@ function decidePreRollAction(gs, botPlayer, helpers = {}) {
         if (richestEnemy) {
           const enemyIdx = Number(richestEnemy.index || 0);
           for (const step of [7, 6, 8, 5, 9, 4]) {
-            const candidate = (enemyIdx + step) % TOTAL_CELLS;
-            if (!SKILL_CELLS.includes(candidate) && !(gs.traps && gs.traps[candidate])) {
+            const candidate = (enemyIdx + step) % size;
+            if (!special.has(candidate) && !(gs.traps && gs.traps[candidate])) {
               return {
                 type: "use_char_skill",
                 payload: { target_cell_index: candidate },
@@ -383,7 +408,7 @@ function decideDebtResolution(gs, botPlayer, requiredRent) {
     const invested = Number(cell.total_invested || cell.build_cost || gs.build_cost || 0);
     const sellPrice = Math.floor(invested * 0.6);
     const level = Number(cell.level || 1);
-    const nearby = countNearbyOwnedCells(gs.cellStates, cellIndex, botPlayer.user_id);
+    const nearby = countNearbyOwnedCells(gs, cellIndex, botPlayer.user_id);
     const hasBoost = (cell.rent_multiplier || 1) > 1 || !!cell.tax_multiplier_active;
 
     // Điểm chiến lược thấp -> bán trước

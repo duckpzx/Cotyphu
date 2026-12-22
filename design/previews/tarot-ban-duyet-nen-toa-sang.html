@@ -1,0 +1,290 @@
+<!doctype html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Bản duyệt nền Tarot</title>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Signika:wght@400..700&display=swap">
+  <style>
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: Signika, sans-serif;
+      color: #fff4dc;
+      background: radial-gradient(ellipse at 50% 0, #245483, #152d51 70%, #102240);
+    }
+    main { max-width: 1188px; margin: auto; padding: 20px 16px 24px; }
+    header { display: flex; justify-content: space-between; align-items: end; gap: 12px; flex-wrap: wrap; margin-bottom: 16px; }
+    h1 { margin: 0 0 5px; line-height: 1.1; font-size: clamp(25px, 3.2vw, 32px); }
+    p { margin: 0; color: #d4e4f7; font-size: 15px; }
+    .views { display: flex; gap: 4px; background: #102640; border: 1px solid #607e9e; border-radius: 11px; padding: 4px; }
+    button { padding: 5px 11px; border: 1px solid transparent; border-radius: 7px; font: inherit; font-weight: 700; color: #e0edfc; background: transparent; cursor: pointer; }
+    button[aria-pressed="true"] { border-color: #ffedb8; background: linear-gradient(#fff6d8, #efc974); color: #4a2b12; }
+    button:focus-visible { outline: 2px solid #96e8ff; outline-offset: 2px; }
+    #cards {
+      display: grid;
+      grid-template-columns: repeat(6, minmax(0, 1fr));
+      gap: 10px;
+      padding: 12px;
+      background: linear-gradient(145deg, #fff4d9, #ecd5a2);
+      border: 1px solid #fff7de;
+      border-radius: 14px;
+      box-shadow: 0 5px 24px #0b142c6c;
+    }
+    .pair { display: grid; gap: 8px; }
+    .card { position: relative; aspect-ratio: 2 / 3; min-width: 0; isolation: isolate; filter: drop-shadow(1px 2px 2px #67482068); }
+    .face {
+      width: 100%;
+      height: 100%;
+      background: url("tarot-ban-duyet-nen-toa-sang-goc.webp") no-repeat;
+      background-size: 600% 200%;
+      background-position: var(--card-x) var(--card-y);
+    }
+    .lights { position: absolute; inset: 0; width: 100%; height: 100%; mix-blend-mode: screen; pointer-events: none; }
+    [data-view="live"] .lights { visibility: hidden; }
+    .level {
+      position: absolute;
+      bottom: 16%;
+      left: 9%;
+      color: #ffe16b;
+      font-size: clamp(15px, 1.7vw, 22px);
+      font-style: italic;
+      font-weight: 700;
+      text-shadow: 1px 2px #3a1e0a, -1px -1px #3a1e0a, 1px -1px #3a1e0a;
+    }
+    .stats {
+      position: absolute;
+      bottom: 3.7%;
+      left: 5%;
+      right: 5%;
+      height: 12.5%;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 0 5px;
+      border-top: 1px solid #b69054;
+      border-radius: 1px 1px 4px 4px;
+      background: #130e0beb;
+      font-size: clamp(11px, 1.18vw, 15px);
+      font-weight: 700;
+    }
+    .stars { color: #ffcf6d; white-space: nowrap; }
+    @media (max-width: 860px) { #cards { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+    @media (max-width: 490px) {
+      main { padding: 15px 9px; }
+      #cards { grid-template-columns: repeat(2, minmax(0, 1fr)); padding: 8px; gap: 8px; }
+    }
+  </style>
+</head>
+<body>
+  <main>
+    <header>
+      <div>
+        <h1>Nền tỏa sáng Tarot</h1>
+        <p>LV1 ở trên · LV2 ở dưới. Bật nền mới để xem tia sáng và bụi sáng sau vật phẩm.</p>
+      </div>
+      <div class="views" aria-label="Phiên bản thẻ">
+        <button type="button" data-view="draft" aria-pressed="true">Nền mới</button>
+        <button type="button" data-view="live" aria-pressed="false">Nền trước</button>
+      </div>
+    </header>
+    <div id="cards" data-view="draft"></div>
+  </main>
+  <script>
+    const cards = [
+      { id: 11, name: "Phiếu Xây Dựng", turns: [5, 3], tint: [145, 244, 255], glints: [[0.82, 0.23], [0.19, 0.57]], vip: [0.58, 0.31] },
+      { id: 12, name: "Khiên Hộ Tống", turns: [6, 4], tint: [148, 198, 255], glints: [[0.17, 0.36], [0.81, 0.59]], vip: [0.50, 0.12] },
+      { id: 13, name: "Thanh Khoản", turns: [5, 3], tint: [255, 197, 128], glints: [[0.78, 0.35], [0.25, 0.67]], vip: [0.77, 0.49] },
+      { id: 14, name: "Xúc Xắc Cân Bằng", turns: [5, 3], tint: [215, 173, 255], glints: [[0.28, 0.21], [0.80, 0.67]], vip: [0.51, 0.14] },
+      { id: 15, name: "Học Bổng", turns: [4, 2], tint: [157, 211, 255], glints: [[0.35, 0.20], [0.79, 0.57]], vip: [0.37, 0.21] },
+      { id: 16, name: "Vé Qua Trạm", turns: [5, 3], tint: [171, 252, 197], glints: [[0.24, 0.22], [0.75, 0.68]], vip: [0.79, 0.42] },
+    ];
+    const width = 204;
+    const height = 306;
+    const rgba = (rgb, alpha) => `rgba(${rgb.join(",")},${alpha})`;
+    const silhouettes = [
+      [
+        "M21 101 Q28 88 48 87 L144 65 Q160 61 164 82 L169 145 L179 164 Q198 164 194 183 L179 201 132 229 115 232 113 222 66 233 Q53 235 43 208 L25 149 Z",
+        "M10 101 Q16 89 36 85 L133 63 Q158 56 166 74 L165 119 Q184 119 186 138 L180 155 192 192 191 212 177 227 166 220 156 184 126 225 112 227 113 219 64 228 Q40 235 31 219 L31 207 15 155 Z",
+      ],
+      [
+        "M35 99 Q72 89 105 65 Q139 83 165 91 L174 133 Q178 198 137 232 Q118 236 91 217 Q43 183 35 121 Z",
+        "M30 96 Q78 88 104 59 L125 78 167 89 177 142 Q185 126 189 149 Q190 193 142 213 L117 226 95 218 Q41 221 17 178 L14 143 25 133 36 149 Z",
+      ],
+      [
+        "M21 105 Q25 87 47 80 L144 62 Q156 57 168 75 L164 108 144 139 184 155 186 211 153 227 78 241 40 228 34 180 19 153 Z",
+        "M14 111 Q16 85 48 69 L138 59 Q155 57 169 68 L175 93 152 134 184 144 187 186 198 194 197 220 173 229 160 224 Q134 243 108 225 L66 234 Q28 226 15 207 Z",
+      ],
+      [
+        "M26 129 Q41 103 72 103 Q105 103 115 131 Q143 132 165 150 Q190 171 179 196 Q170 228 139 231 Q109 225 93 207 Q55 208 35 185 Q19 171 21 146 Z",
+        "M50 86 Q52 69 73 72 L95 69 108 55 121 70 148 73 Q162 70 164 83 L179 115 184 131 174 144 151 145 Q190 155 183 195 Q173 229 142 235 106 229 95 215 Q58 231 30 212 Q17 198 18 173 L24 151 42 136 Q27 131 35 114 Z",
+      ],
+      [
+        "M18 133 Q21 115 46 109 Q69 98 92 110 L111 101 Q122 80 150 78 Q178 68 180 84 L173 112 163 128 192 183 184 200 Q140 224 91 220 L49 228 Q33 225 26 202 Z",
+        "M17 131 Q29 105 66 106 L81 99 73 89 61 86 78 78 86 61 94 77 110 87 97 93 97 104 114 101 Q130 80 160 81 Q186 73 188 90 L177 113 166 134 194 167 195 197 169 208 149 207 137 221 78 221 Q50 234 34 221 L21 185 Z",
+      ],
+      [
+        "M19 128 L165 86 188 97 191 125 Q168 130 188 143 L194 181 49 225 30 218 20 194 Q42 178 21 166 Z",
+        "M13 118 L161 80 188 99 192 130 Q173 136 190 152 L194 181 56 220 30 217 16 191 Q38 170 18 155 Z",
+      ],
+    ];
+
+    function seededRandom(seed) {
+      return () => {
+        seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
+        return seed / 4294967296;
+      };
+    }
+
+    function paintLights(canvas, card, level) {
+      const vip = level === 2;
+      const context = canvas.getContext("2d");
+      const rand = seededRandom(card.id * 137 + level * 61);
+      const core = vip ? [255, 236, 190] : [232, 252, 255];
+      context.scale(2, 2);
+      const artWindow = vip
+        ? "M10 54 H193 V255 L190 259 V279 L188 282 H14 L13 279 V259 L10 255 Z"
+        : "M10 54 H194 V280 H10 Z";
+      context.clip(new Path2D(artWindow));
+
+      function halo(x, y, radius, tint, opacity) {
+        const light = context.createRadialGradient(x, y, 0, x, y, radius);
+        light.addColorStop(0, rgba(tint, opacity));
+        light.addColorStop(0.38, rgba(tint, opacity * 0.38));
+        light.addColorStop(1, rgba(tint, 0));
+        context.fillStyle = light;
+        context.fillRect(x - radius, y - radius, radius * 2, radius * 2);
+      }
+
+      // Keep the face and the metal frame intact. The softened mask keeps the rays behind each prop.
+      const centerX = [97, 102, 112, 105, 99, 111][card.id - 11];
+      const centerY = [150, 155, 166, 157, 156, 152][card.id - 11];
+      halo(centerX, centerY, 125, card.tint, vip ? 0.86 : 0.78);
+      halo(centerX, centerY, 91, core, vip ? 0.42 : 0.35);
+
+      const rays = vip ? 24 : 19;
+      for (let index = 0; index < rays; index++) {
+        const angle = (index + rand() * 0.62) * Math.PI * 2 / rays;
+        const span = 0.018 + rand() * 0.067;
+        const reach = 85 + rand() * 73;
+        const light = context.createRadialGradient(centerX, centerY, 18, centerX, centerY, reach);
+        const strong = index % 5 === 0;
+        const alpha = strong ? (vip ? 0.52 : 0.43) : (vip ? 0.20 : 0.15);
+        light.addColorStop(0, rgba(core, 0));
+        light.addColorStop(0.30, rgba(core, alpha));
+        light.addColorStop(0.70, rgba(card.tint, alpha * 0.55));
+        light.addColorStop(1, rgba(card.tint, 0));
+        context.save();
+        context.filter = strong ? "blur(3px)" : "blur(1.8px)";
+        context.beginPath();
+        context.moveTo(centerX, centerY);
+        context.arc(centerX, centerY, reach, angle - span, angle + span);
+        context.closePath();
+        context.fillStyle = light;
+        context.fill();
+        context.restore();
+      }
+
+      if (card.id === 11 || card.id === 12 || card.id === 16) {
+        const isShield = card.id === 12;
+        const sweep = context.createLinearGradient(17, 215, 188, 217);
+        sweep.addColorStop(0, rgba(card.tint, 0));
+        sweep.addColorStop(0.37, rgba(core, vip ? 0.42 : 0.30));
+        sweep.addColorStop(0.72, rgba(card.tint, vip ? 0.33 : 0.23));
+        sweep.addColorStop(1, rgba(card.tint, 0));
+        context.save();
+        context.strokeStyle = sweep;
+        context.lineWidth = vip ? 2.4 : 1.6;
+        context.filter = "blur(1.3px)";
+        context.beginPath();
+        if (isShield) {
+          context.ellipse(103, 220, 72, 19, -0.09, 0.13, Math.PI * 2);
+        } else {
+          context.moveTo(17, 244);
+          context.bezierCurveTo(47, 256, 145, 222, 188, 202);
+        }
+        context.stroke();
+        context.restore();
+      }
+
+      for (let i = 0; i < (vip ? 110 : 78); i++) {
+        const x = 15 + rand() * 173;
+        const y = 58 + rand() * 176;
+        const size = 0.25 + rand() * 0.7;
+        halo(x, y, size * 3.2, card.tint, 0.19 + rand() * 0.30);
+        context.beginPath();
+        context.arc(x, y, size, 0, Math.PI * 2);
+        context.fillStyle = rgba(i % 3 ? core : card.tint, 0.24 + rand() * 0.35);
+        context.fill();
+      }
+
+      context.save();
+      context.globalCompositeOperation = "destination-out";
+      context.filter = "blur(4px)";
+      context.fillStyle = "#000";
+      context.fill(new Path2D(silhouettes[card.id - 11][level - 1]));
+      context.restore();
+
+      for (let i = 0; i < (vip ? 23 : 15); i++) {
+        const side = i % 2 === 0 ? 1 : -1;
+        const x = 102 + side * (39 + rand() * 45);
+        const y = 64 + rand() * 185;
+        const radius = 0.46 + rand() * (vip ? 1.1 : 0.85);
+        const opacity = 0.18 + rand() * (vip ? 0.48 : 0.37);
+        halo(x, y, radius * 3.6, card.tint, opacity * 0.36);
+        context.beginPath();
+        context.arc(x, y, radius, 0, 2 * Math.PI);
+        context.fillStyle = rgba(i % 3 ? core : card.tint, opacity);
+        context.fill();
+      }
+
+      const glints = vip ? [...card.glints, card.vip] : card.glints;
+      glints.forEach(([u, v], i) => {
+        const x = 10 + u * 183;
+        const y = 54 + v * 228;
+        const isAccent = vip && i === glints.length - 1;
+        const size = isAccent ? 6 : vip ? 4.6 : 3.4;
+        halo(x, y, isAccent ? 24 : 13, isAccent ? core : card.tint, isAccent ? 0.27 : 0.17);
+        context.beginPath();
+        context.moveTo(x, y - size);
+        context.quadraticCurveTo(x + 0.6, y - 0.7, x + size * 0.72, y);
+        context.quadraticCurveTo(x + 0.6, y + 0.7, x, y + size);
+        context.quadraticCurveTo(x - 0.6, y + 0.7, x - size * 0.72, y);
+        context.quadraticCurveTo(x - 0.6, y - 0.7, x, y - size);
+        context.fillStyle = rgba(core, isAccent ? 0.82 : 0.60);
+        context.fill();
+      });
+    }
+
+    const grid = document.getElementById("cards");
+    for (const [column, card] of cards.entries()) {
+      const pair = document.createElement("section");
+      pair.className = "pair";
+      pair.setAttribute("aria-label", card.name);
+      for (const level of [1, 2]) {
+        const node = document.createElement("article");
+        node.className = "card";
+        node.style.setProperty("--card-x", `${column * 20}%`);
+        node.style.setProperty("--card-y", `${(level - 1) * 100}%`);
+        node.innerHTML = `<div class="face" role="img" aria-label="${card.name} LV${level}"></div>
+          <canvas class="lights" width="${width * 2}" height="${height * 2}" aria-hidden="true"></canvas>
+          <span class="level">LV ${level}</span>
+          <div class="stats"><span>${card.turns[level - 1]} lượt</span><span class="stars">${level === 1 ? "★★" : "★★★"}</span></div>`;
+        paintLights(node.querySelector("canvas"), card, level);
+        pair.append(node);
+      }
+      grid.append(pair);
+    }
+
+    const buttons = document.querySelectorAll(".views button");
+    buttons.forEach(button => button.addEventListener("click", () => {
+      grid.dataset.view = button.dataset.view;
+      buttons.forEach(item => item.setAttribute("aria-pressed", item === button));
+    }));
+    const baseline = new Image();
+    baseline.src = "tarot-ban-duyet-nen-toa-sang-goc.webp";
+    Promise.all([baseline.decode(), document.fonts.ready])
+      .then(() => { document.body.dataset.test = "PASS"; });
+  </script>
+</body>
+</html>

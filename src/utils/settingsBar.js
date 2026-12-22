@@ -146,8 +146,6 @@ export function createSettingsButton(scene, {
     .setDepth(depth + 2)
     .setInteractive({ useHandCursor: true, cursor: "pointer" });
 
-  gearIcon.on("pointerover", () => scene.tweens.add({ targets: gearIcon, scaleX: gearIcon.scaleX * 1.06, scaleY: gearIcon.scaleY * 1.06, duration: 100 }));
-  gearIcon.on("pointerout",  () => gearIcon.setDisplaySize(size, size));
   gearIcon.on("pointerdown", () => toggleBar());
 
   scene.events.once("shutdown", closeBar);

@@ -2,18 +2,33 @@
 // src/server/game/botTurnRunner.js — Match Init, AFK Timer, Bot AI & Reconnect
 // =============================================================================
 import { EventEmitter } from "events";
+import { randomUUID } from "node:crypto";
 import db from "../config/db.js";
 import logger from "../utils/logger.js";
 import roomRepo from "../repositories/room.repo.js";
+import tarotRepo from "../repositories/tarot.repo.js";
 import userService from "../services/user.service.js";
 import botAI from "../ai/botAI.js";
 import assetUploadService from "../services/assetUpload.service.js";
 import labService from "../services/lab.service.js";
-import { PLANET_COLORS, TOTAL_CELLS, TURN_AFK_TIMEOUT_MS } from "./constants.js";
+import liveOpsService from "../services/liveOps.service.js";
+import {
+  PLANET_COLORS,
+  TURN_AFK_TIMEOUT_MS,
+  LOADING_BARRIER_TIMEOUT_MS,
+  ROLL_WATCHDOG_TIMEOUT_MS,
+  DEBT_DECISION_TIMEOUT_MS,
+} from "./constants.js";
 import { shuffle, resolveTeamId, computeCellRent } from "./propertyMath.js";
+import { QUICK_DUEL } from "../../shared/quickDuelRules.js";
+import { rollProgress } from "../../shared/roomRules.js";
+import { SOLO_DUEL, soloDuelClock } from "../../shared/soloDuelRules.js";
+import { boardStepDuration } from "../../shared/boardLayout.js";
+import { getSkinTierPerks, applySkinPerksToSkill } from "../../shared/skinPerks.js";
+import { clearFateChoice } from "./fateChoice.js";
 
 export function createBotTurnRunner(ctx) {
-  const { io, players, gameStates } = ctx;
+  const { io, players, gameStates, onlineUserSockets } = ctx;
   const normalizeTarotIds = (...a) => ctx.normalizeTarotIds(...a);
   const getTarotCardsByIds = (...a) => ctx.getTarotCardsByIds(...a);
   const buildTarotRuntime = (...a) => ctx.buildTarotRuntime(...a);
@@ -25,17 +40,39 @@ export function createBotTurnRunner(ctx) {
   const handleGameOver = (...a) => ctx.handleGameOver(...a);
   const getCurrentTurnPlayer = (...a) => ctx.getCurrentTurnPlayer(...a);
 
-async function initGameState(room_id, sockets, bet_ecoin = 5000, match_mode = "solo_4") {
+async function initGameState(room_id, sockets, bet_ecoin = 5000, match_mode = "solo_4", { demoMatch = false, quickDuel = false, rollLimit = 0, demoTarot = null } = {}) {
+  const soloDuel = match_mode === "solo_2" && !quickDuel && sockets.length === 2;
+  const startingCash = bet_ecoin * (soloDuel ? SOLO_DUEL.startingCashFactor : 20);
   const shuffled  = shuffle([...sockets]);
   const colorPool = shuffle([...PLANET_COLORS]);
+  const catalog = new Map((await tarotRepo.getAllTarots()).map(card => [Number(card.id), card]));
 
   const gamePlayers = await Promise.all(
     shuffled.map(async (s, i) => {
-      const user = await userService.getUserById(s.user_id);
+      const user = demoMatch && s.user_id < 0 ? null : await userService.getUserById(s.user_id);
 
       const activeTarotIds = normalizeTarotIds(user?.active_tarot_ids);
-      const tarotCards = await getTarotCardsByIds(activeTarotIds, s.user_id);
-      const charSkill = await getCharacterSkillForPlayer(user?.active_character_id, s.character_name);
+      const tarotCards = demoMatch && demoTarot && user ? [demoTarot] : await getTarotCardsByIds(activeTarotIds, user?.id, catalog);
+      const snapshotIds = tarotCards.map(card => card.id);
+      const rawCharSkill = await getCharacterSkillForPlayer(user?.active_character_id, s.character_name);
+
+      // Xác thực bậc trang phục đang mặc từ DB (tránh client gửi sai skin_id)
+      let resolvedSkin = Number(s.skin_id || 1);
+      try {
+        if (user?.active_character_id && s.user_id) {
+          const [[ucSkin]] = await db.query(
+            `SELECT COALESCE(cs.skin_number, 1) AS skin_number
+             FROM user_characters uc
+             LEFT JOIN character_skins cs ON cs.id = uc.active_skin_id
+             WHERE uc.user_id = ? AND uc.character_id = ? LIMIT 1`,
+            [s.user_id, user.active_character_id]
+          );
+          if (ucSkin?.skin_number) resolvedSkin = Number(ucSkin.skin_number);
+        }
+      } catch (_) {}
+      const skinPerks = getSkinTierPerks(resolvedSkin);
+      const charSkill = applySkinPerksToSkill(rawCharSkill, resolvedSkin);
+      if (soloDuel && charSkill) charSkill.energy_cost = SOLO_DUEL.skillCost;
 
       // slot_index được gán khi join phòng; fallback theo thứ tự shuffle
       const slotIndex = typeof s.slot_index === "number" ? s.slot_index : i;
@@ -47,29 +84,34 @@ async function initGameState(room_id, sockets, bet_ecoin = 5000, match_mode = "s
         activeAvatarId = Number(uAv?.active_avatar_id || 1);
       } catch (_) {}
 
+      const activeWingId = Number(user?.active_wing_id ?? s.active_wing_id ?? 0);
+
       return {
         socket_id: s.id,
         user_id: s.user_id,
         name: s.player_name || "Player",
         active_avatar_id: activeAvatarId,
+        wing_id: activeWingId,
         turn_order: i + 1,
         planet_color: colorPool[i % colorPool.length],
-        cash: bet_ecoin * 20,
+        cash: startingCash,
         index: 0,
         laps: 0,
         slot_index: slotIndex,
         team_id: teamId,
 
         characterName: s.character_name || "Dark_Oracle",
-        skin: s.skin_id || 1,
+        skin: resolvedSkin,
+        skin_perks: skinPerks,
 
-        active_tarot_ids: activeTarotIds,
+        active_tarot_ids: snapshotIds,
         tarot_cards: tarotCards,
-        tarot_runtime: buildTarotRuntime(activeTarotIds),
+        tarot_runtime: buildTarotRuntime(snapshotIds),
         used_tarot_this_turn: false,
 
         skill: charSkill,
-        energy: 25,
+        energy: soloDuel ? SOLO_DUEL.startingEnergy : Math.min(Number(charSkill?.energy_cost || 100), Number(skinPerks.startingEnergy || 25)),
+        solo_duel: soloDuel,
         used_skill_this_turn: false,
         dice_bias: null,
         rent_shield_turns: 0,
@@ -83,23 +125,51 @@ async function initGameState(room_id, sockets, bet_ecoin = 5000, match_mode = "s
         passive_active_turns: 0,
         is_connected: true,
         is_bot_controlled: false,
+        afk_takeover: false,
         disconnected_at: null,
+        ping_ms: null,
       };
     })
   );
 
+  if (!demoMatch && !quickDuel) await labService.activateMatchBuffs(gamePlayers);
+
+  const loadingPlayers = {};
+  for (const gp of gamePlayers) {
+    loadingPlayers[gp.user_id] = { progress: 0, ready: false };
+  }
+
   gameStates[room_id] = {
     room_id,
+    rank_match_key: randomUUID(),
     match_mode,
+    quick_duel: quickDuel,
+    roll_limit: rollLimit,
+    roll_count: 0,
+    solo_duel: soloDuel,
+    demo_match: demoMatch,
+    starting_cash: startingCash,
+    participant_ids: gamePlayers.map(player => Number(player.user_id)),
     players: gamePlayers,
     current_turn_index: 0,
-    phase: "IDLE",
+    phase: "LOADING",
     turn_number: 1,
+    turn_started_at: null,
+    turn_timeout_ms: TURN_AFK_TIMEOUT_MS,
     bet_ecoin,
-    build_cost: bet_ecoin * 5,
+    build_cost: bet_ecoin * (soloDuel ? SOLO_DUEL.buildFactor : 5),
     cellStates: {},
     traps: {},
+    release_version: liveOpsService.getActiveReleaseVersion(),
     map_config: assetUploadService.getActiveMapConfig(),
+    loading: {
+      started_at: Date.now(),
+      max_wait_ms: LOADING_BARRIER_TIMEOUT_MS,
+      players: loadingPlayers,
+    },
+    _loadingBarrierTimer: null,
+    _rollWatchdogTimer: null,
+    _debtTimer: null,
     _buildTimer: null,
     _botActionTimer: null,
     _botTakeoverTimers: {},
@@ -109,6 +179,158 @@ async function initGameState(room_id, sockets, bet_ecoin = 5000, match_mode = "s
   };
 
   return gameStates[room_id];
+}
+
+function clearLoadingBarrier(gs) {
+  if (gs?._loadingBarrierTimer) {
+    clearTimeout(gs._loadingBarrierTimer);
+    gs._loadingBarrierTimer = null;
+  }
+}
+
+function clearRollWatchdog(gs) {
+  if (gs?._rollWatchdogTimer) {
+    clearTimeout(gs._rollWatchdogTimer);
+    gs._rollWatchdogTimer = null;
+  }
+}
+
+function clearDebtTimer(gs) {
+  if (gs?._debtTimer) {
+    clearTimeout(gs._debtTimer);
+    gs._debtTimer = null;
+  }
+}
+
+function buildLoadingStatusPayload(gs) {
+  const playersStatus = (gs.players || []).map((p) => {
+    const st = gs.loading?.players?.[p.user_id] || { progress: 0, ready: false };
+    return {
+      user_id: p.user_id,
+      name: p.name,
+      progress: p.is_bot_controlled ? 100 : Math.max(0, Math.min(100, Number(st.progress || 0))),
+      ready: p.is_bot_controlled ? true : !!st.ready,
+    };
+  });
+  return {
+    room_id: gs.room_id,
+    phase: gs.phase,
+    max_wait_ms: gs.loading?.max_wait_ms || LOADING_BARRIER_TIMEOUT_MS,
+    elapsed_ms: Date.now() - (gs.loading?.started_at || Date.now()),
+    players: playersStatus,
+  };
+}
+
+function finalizeMatchLoading(room_id, { reason = "all_ready" } = {}) {
+  const gs = gameStates[room_id];
+  if (!gs || gs.phase !== "LOADING") return false;
+  clearLoadingBarrier(gs);
+
+  gs.phase = "IDLE";
+  const first = getCurrentTurnPlayer(room_id);
+  if (!first) return false;
+
+  const now = Date.now();
+  const rollLimit = gs.solo_duel ? SOLO_DUEL.rollMs : TURN_AFK_TIMEOUT_MS;
+  const initialDelay = rollLimit + 3500;
+  gs.turn_started_at = now;
+  gs.turn_timeout_ms = initialDelay;
+  if (gs.solo_duel && !gs.roll_limit) {
+    gs.match_deadline_at = now + SOLO_DUEL.matchMs;
+    gs._soloDeadlineTimer = setTimeout(() => {
+      if (gameStates[room_id] === gs) void handleGameOver(room_id, gs, gs.participant_ids, "time_limit");
+    }, SOLO_DUEL.matchMs);
+  }
+
+  logger.ok("MATCH", `Loading barrier cleared (${reason}) -> starting room ${room_id}`, {
+    room: room_id,
+    first: first.name,
+  });
+
+  io.to(`game_${room_id}`).emit("game:init", {
+    players: gs.players,
+    eliminated_players: gs.eliminated_players || [],
+    current_turn: first.socket_id,
+    current_turn_user_id: first.user_id,
+    turn_number: gs.turn_number,
+    room_id,
+    build_cost: gs.build_cost,
+    bet_ecoin: gs.bet_ecoin,
+    cellStates: gs.cellStates,
+    server_now_ms: now,
+    match_mode: gs.match_mode,
+    turn_timeout_ms: rollLimit,
+    turn_remaining_ms: rollLimit,
+    ...rollProgress(gs),
+    solo_duel: soloDuelClock(gs, now),
+    quick_duel: gs.quick_duel ? QUICK_DUEL : null,
+  });
+
+  emitTarotState(room_id);
+  emitCharSkillState(room_id);
+
+  if (first.is_bot_controlled) {
+    scheduleBotTurn(room_id);
+  } else {
+    startTurnAfkTimer(room_id, initialDelay);
+  }
+  return true;
+}
+
+function armRollWatchdog(room_id, expectedTurn, expectedUserId, targetIndex, steps = 0) {
+  const gs = gameStates[room_id];
+  if (!gs) return;
+  clearRollWatchdog(gs);
+  gs._pendingMoveTarget = Number(targetIndex);
+  const timeout = Math.max(ROLL_WATCHDOG_TIMEOUT_MS, steps * boardStepDuration(steps) + 4500);
+  gs._rollWatchdogTimer = setTimeout(() => {
+    const liveGs = gameStates[room_id];
+    if (!liveGs || liveGs !== gs) return;
+    liveGs._rollWatchdogTimer = null;
+    if (liveGs.turn_number !== expectedTurn) return;
+    if (liveGs.phase !== "ROLLING" && liveGs.phase !== "MOVING") return;
+
+    const cur = getCurrentTurnPlayer(room_id);
+    if (!cur || Number(cur.user_id) !== Number(expectedUserId)) return;
+
+    const dest = Number(liveGs._pendingMoveTarget ?? cur.index ?? 0);
+    logger.warn("WATCHDOG", `Roll/Move timeout (${timeout}ms) -> auto-completing move to cell ${dest}`, {
+      room: room_id,
+      uid: cur.user_id,
+      name: cur.name,
+    });
+    const botSock = getOrCreateBotSocket(room_id, cur);
+    botSock._dispatch("game:move_done", {
+      room_id,
+      cell_index: dest,
+      turn_number: liveGs.turn_number,
+    });
+  }, timeout);
+}
+
+function armDebtTimeout(room_id, expectedTurn, payer, debtPayload) {
+  const gs = gameStates[room_id];
+  if (!gs || !payer) return;
+  clearDebtTimer(gs);
+  const payerUid = Number(payer.user_id);
+  const delay = gs.solo_duel ? SOLO_DUEL.debtMs : DEBT_DECISION_TIMEOUT_MS;
+  gs._debtTimer = setTimeout(() => {
+    const liveGs = gameStates[room_id];
+    if (!liveGs || liveGs !== gs) return;
+    liveGs._debtTimer = null;
+    if (liveGs.turn_number !== expectedTurn) return;
+    if (liveGs._pendingPrompt?.type !== "debt" || Number(liveGs._pendingPrompt.user_id) !== payerUid) return;
+
+    const livePayer = liveGs.players.find(p => Number(p.user_id) === payerUid);
+    if (!livePayer) return;
+
+    logger.warn("WATCHDOG", `Debt decision timeout (${delay}ms) -> Bot AI resolving debt`, {
+      room: room_id,
+      uid: livePayer.user_id,
+      name: livePayer.name,
+    });
+    scheduleBotDebtDecision(room_id, livePayer, debtPayload, { automatic: !!liveGs.solo_duel });
+  }, delay);
 }
 
 // ===== BOT AI TAKEOVER CONTROLLER =====
@@ -124,6 +346,7 @@ function clearTurnAfkTimer(gs) {
 function startTurnAfkTimer(room_id, delayMs = TURN_AFK_TIMEOUT_MS) {
   const gs = gameStates[room_id];
   if (!gs) return;
+  if (gs.solo_duel && delayMs === TURN_AFK_TIMEOUT_MS) delayMs = SOLO_DUEL.rollMs;
   clearTurnAfkTimer(gs);
   if (gs.phase !== "IDLE") return;
   const cur = getCurrentTurnPlayer(room_id);
@@ -131,6 +354,8 @@ function startTurnAfkTimer(room_id, delayMs = TURN_AFK_TIMEOUT_MS) {
 
   const expectedTurn = gs.turn_number;
   const expectedUid = Number(cur.user_id);
+  gs.turn_started_at = Date.now();
+  gs.turn_timeout_ms = delayMs;
 
   gs._turnAfkTimer = setTimeout(() => {
     const liveGs = gameStates[room_id];
@@ -141,10 +366,15 @@ function startTurnAfkTimer(room_id, delayMs = TURN_AFK_TIMEOUT_MS) {
     const liveCur = getCurrentTurnPlayer(room_id);
     if (!liveCur || Number(liveCur.user_id) !== expectedUid || liveCur.eliminated || liveCur.is_bot_controlled) return;
 
+    if (liveGs.solo_duel && io.sockets?.sockets?.has(liveCur.socket_id)) {
+      getOrCreateBotSocket(room_id, liveCur, { rollOnly: true })._dispatch("game:roll", { room_id });
+      return;
+    }
+
     // Hết 15s không tung xúc xắc -> Bot AI tự động tiếp quản để trận đấu không bị kẹt
     liveCur.is_bot_controlled = true;
     liveCur.afk_takeover = true;
-    logger.warn("AFK", `Turn timeout (${TURN_AFK_TIMEOUT_MS}ms) — Bot AI takeover`, {
+    logger.warn("AFK", `Turn timeout (${delayMs}ms) — Bot AI takeover`, {
       room: room_id,
       uid: liveCur.user_id,
       name: liveCur.name,
@@ -158,7 +388,8 @@ function startTurnAfkTimer(room_id, delayMs = TURN_AFK_TIMEOUT_MS) {
       reason: "afk_timeout",
     });
     emitGameStateSync(room_id);
-    scheduleBotTurn(room_id);
+    if (liveGs.solo_duel) getOrCreateBotSocket(room_id, liveCur)._dispatch("game:roll", { room_id });
+    else scheduleBotTurn(room_id);
   }, delayMs);
 }
 
@@ -205,6 +436,12 @@ function clearBotActionTimer(gs) {
 
 function clearRoomBotTimers(gs) {
   if (!gs) return;
+  clearTimeout(gs._soloDeadlineTimer);
+  gs._soloDeadlineTimer = null;
+  clearLoadingBarrier(gs);
+  clearRollWatchdog(gs);
+  clearFateChoice(gs);
+  clearDebtTimer(gs);
   clearTurnAfkTimer(gs);
   clearBotActionTimer(gs);
   if (gs._buildTimer) { clearTimeout(gs._buildTimer); gs._buildTimer = null; }
@@ -236,7 +473,7 @@ function scheduleBotAction(room_id, delayMs, fn) {
   }, delayMs);
 }
 
-function getOrCreateBotSocket(room_id, player) {
+function getOrCreateBotSocket(room_id, player, { rollOnly = false } = {}) {
   const emitter = new EventEmitter();
   const botSocket = {
     id: player.socket_id || `bot_${room_id}_${player.user_id}`,
@@ -244,6 +481,7 @@ function getOrCreateBotSocket(room_id, player) {
     game_room_id: room_id,
     current_room_id: room_id,
     is_bot: true,
+    roll_only: rollOnly,
     on(event, handler) {
       emitter.on(event, handler);
       return botSocket;
@@ -307,13 +545,13 @@ function scheduleBotTurn(room_id) {
   });
 }
 
-function scheduleBotWalkAndMoveDone(room_id, player, destIndex, steps = 4) {
+function scheduleBotWalkAndMoveDone(room_id, player, destIndex, steps = 4, { animateFromSkillEvent = false } = {}) {
   const gs = gameStates[room_id];
   if (!gs || !player?.is_bot_controlled) return;
   gs._pendingMoveTarget = destIndex;
 
   // Phát sự kiện di chuyển để các client đang kết nối thấy nhân vật bot đi bộ mượt
-  setTimeout(() => {
+  if (!animateFromSkillEvent) setTimeout(() => {
     const liveGs = gameStates[room_id];
     if (!liveGs || !player.is_bot_controlled) return;
     io.to(`room_${room_id}`).to(`game_${room_id}`).emit("playerMoved", {
@@ -326,7 +564,9 @@ function scheduleBotWalkAndMoveDone(room_id, player, destIndex, steps = 4) {
     });
   }, 650);
 
-  const walkMs = Math.min(5200, Math.max(1300, Number(steps || 4) * 320 + 950));
+  const walkMs = animateFromSkillEvent
+    ? steps * boardStepDuration(steps) + 350
+    : Math.min(5200, Math.max(1300, Number(steps || 4) * 320 + 950));
   scheduleBotAction(room_id, walkMs, (liveGs) => {
     const liveCur = getCurrentTurnPlayer(room_id);
     if (!liveCur || Number(liveCur.user_id) !== Number(player.user_id) || !liveCur.is_bot_controlled) return;
@@ -377,14 +617,15 @@ function scheduleBotQuizDecision(room_id, player) {
   });
 }
 
-function scheduleBotDebtDecision(room_id, player, debtData) {
+function scheduleBotDebtDecision(room_id, player, debtData, { automatic = false } = {}) {
   const gs = gameStates[room_id];
-  if (!gs || !player?.is_bot_controlled) return;
+  if (!gs || !player || (!automatic && !player.is_bot_controlled)) return;
 
-  const delay = botAI.pickHumanDelay(1800, 3200);
+  const delay = automatic ? 0 : botAI.pickHumanDelay(1800, 3200);
   scheduleBotAction(room_id, delay, (liveGs) => {
     const livePlayer = liveGs.players.find(p => Number(p.user_id) === Number(player.user_id));
-    if (!livePlayer || !livePlayer.is_bot_controlled) return;
+    if (!livePlayer || (!automatic && !livePlayer.is_bot_controlled)) return;
+    if (liveGs.solo_duel && (liveGs._pendingPrompt?.type !== "debt" || liveGs._pendingPrompt.data !== debtData)) return;
 
     const decision = botAI.decideDebtResolution(liveGs, livePlayer, debtData.required_rent);
     const botSock = getOrCreateBotSocket(room_id, livePlayer);
@@ -440,12 +681,13 @@ function handlePlayerDisconnectInActiveGame(socket) {
   for (const [roomIdKey, gs] of Object.entries(gameStates)) {
     if (!gs || !Array.isArray(gs.players)) continue;
     const room_id = Number(roomIdKey);
-    const p = gs.players.find(
-      pl => pl.socket_id === socket.id || (uid && Number(pl.user_id) === uid)
+    if (Boolean(socket.data?.boardDemo) !== Boolean(gs.demo_match)) continue;
+    const p = gs.players.find(player =>
+      player.socket_id === socket.id || (!gs.demo_match && uid && Number(player.user_id) === uid)
     );
     if (!p) continue;
     // Nếu user vẫn còn tab/socket khác đang online thì bỏ qua
-    if (onlineUserSockets.has(uid) && onlineUserSockets.get(uid).size > 0) continue;
+    if (!gs.demo_match && onlineUserSockets.get(uid)?.size > 0) continue;
 
     p.is_connected = false;
     p.disconnected_at = Date.now();
@@ -457,7 +699,9 @@ function handlePlayerDisconnectInActiveGame(socket) {
       user_id: p.user_id,
       name: p.name,
       grace_seconds: graceSec,
+      disconnected_at: p.disconnected_at,
     });
+    emitGameStateSync(room_id);
 
     gs._botTakeoverTimers = gs._botTakeoverTimers || {};
     if (gs._botTakeoverTimers[p.user_id]) {
@@ -491,8 +735,11 @@ function handlePlayerDisconnectInActiveGame(socket) {
           if (checkGs.players.every(pl => pl.is_connected === false)) {
             console.log(`🧹 [BOT][room ${room_id}] Toàn bộ người chơi đều rời trận — đóng gameState`);
             clearRoomBotTimers(checkGs);
-            try { await roomRepo.updateRoomStatus(room_id, "finished"); } catch (_) {}
+            if (!checkGs.quick_duel && !checkGs.demo_match) {
+              try { await roomRepo.updateRoomStatus(room_id, "finished"); } catch (_) {}
+            }
             delete gameStates[room_id];
+            liveOpsService.onMatchEnded(room_id);
           }
         }, botAI.ALL_BOTS_CLEANUP_MS);
       }
@@ -537,6 +784,13 @@ function handlePlayerReconnectInActiveGame(room_id, player, newSocketId) {
 
   return {
     initGameState,
+    clearLoadingBarrier,
+    clearRollWatchdog,
+    clearDebtTimer,
+    buildLoadingStatusPayload,
+    finalizeMatchLoading,
+    armRollWatchdog,
+    armDebtTimeout,
     clearTurnAfkTimer,
     startTurnAfkTimer,
     reclaimControlFromAfkBot,

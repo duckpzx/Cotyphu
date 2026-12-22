@@ -171,7 +171,7 @@ export function openTarotShowcaseModal({
           : `<span class="ts-bare-lv"><span class="p">LV</span><span class="n">${lv}</span></span>`;
         return `
           <button class="ts-bare-card ${isSel ? "active" : ""}" data-idx="${i}" type="button" title="${c.name || `Thẻ ${c.id}`}">
-            <img src="${tarotImagePath(c.id, lv)}" alt="${c.name || ""}" />
+            <img src="${tarotImagePath(c.id, lv, false, c)}" alt="${c.name || ""}" />
             ${lvHtml}
             <span class="ts-bare-foot">
               <span>${cd > 0 ? `${cd} lượt` : "Sẵn sàng"}</span>

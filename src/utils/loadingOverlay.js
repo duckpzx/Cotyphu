@@ -126,7 +126,7 @@ function ensureLoadingStyles() {
     }
 
     .ctp-load-text {
-      font-family: "Signika", "Segoe UI", sans-serif;
+      font-family: "Signika", sans-serif;
       font-size: 16.5px;
       font-weight: 700;
       letter-spacing: 0.2px;

@@ -11,7 +11,26 @@ export const CHARACTER_DISPLAY_NAMES = {
   Necromancer_of_the_Shadow: "Pháp Sư Hắc Ám",
   Reaper_Man: "Thần Chết",
   Zombie_Villager: "Xác Sống Làng Cổ",
+  Bloody_Alchemist: "Luyện Kim Sư",
+  Seer: "Tiên Kiến Sa Mạc",
+  Valkyrie: "Nữ Vệ Binh",
 };
+
+export const STARTER_CHARACTER_NAMES = [
+  "Dark_Oracle",
+  "Forest_Ranger",
+  "Golem",
+  "Minotaur",
+];
+
+export const SHOP_ONLY_CHARACTER_NAMES = [
+  "Necromancer_of_the_Shadow",
+  "Reaper_Man",
+  "Zombie_Villager",
+  "Bloody_Alchemist",
+  "Seer",
+  "Valkyrie",
+];
 
 export const CHARACTER_SKIN_NAMES = {
   Dark_Oracle: {
@@ -48,6 +67,21 @@ export const CHARACTER_SKIN_NAMES = {
     1: "Dân Làng U Ám",
     2: "Độc Dược Đột Biến",
     3: "Vua Xác Sống",
+  },
+  Bloody_Alchemist: {
+    1: "Kính Hồng Ngọc",
+    2: "Áo Choàng Huyết Sắc",
+    3: "Bóng Tím",
+  },
+  Seer: {
+    1: "Vàng Sa Mạc",
+    2: "Mắt Lam Lữ Hành",
+    3: "Mặt Nạ Hoàng Hôn",
+  },
+  Valkyrie: {
+    1: "Giáp Ngân Vũ",
+    2: "Cánh Bạc",
+    3: "Giáp Đồng Cổ",
   },
 };
 

@@ -6,6 +6,7 @@ import EcoinManager from "../../server/utils/ecoinManager.js";
 import ChatWidget from "../components/ChatWidget.js";
 import FriendPanel from "../components/FriendPanel.js";
 import { SERVER_URL } from "../../config.js";
+import { attachLiveOpsSocket } from "../../utils/liveOpsClient.js";
 import { tarotLevelKey, tarotImagePath } from "../../utils/tarotLevel.js";
 import { setupClickSound, playTabSound, playOutSound, isMusicEnabled, getAudioTrackUrl, getAudioTrackVolume, isAudioTrackEnabled } from "../../utils/clickSound.js";
 import { openPayosTopUpFlow } from "../../utils/payosModal.js";
@@ -18,6 +19,7 @@ import { drawRecessedInfoTray } from "../../utils/charSkillCard.js";
 import { getGlassCornerRibbonDataURL } from "../../utils/glassRibbon.js";
 import { renderProfileCardView } from "../../utils/profileCardView.js";
 import { getItemRarityTier } from "../../utils/rarityCard.js";
+import { registerPhaserGameIconFrames, ANNOUNCEMENT_ICONS_PATH } from "../../utils/gameIcons.js";
 
 // ── Helper: tính trạng thái khí quyển 24h mượt mà (Bình minh → Sáng → Trưa → Hoàng hôn → Đêm) ──
 function computeLobbyAtmosphere(hourFloat) {
@@ -270,20 +272,22 @@ export const LobbyChatControllerMethods = {
           this._currentChatWidget = currentChat;
         });
       } else {
-        const friend = this._pmFriend;
-        if (!friend) {
-          currentChat = this._buildPMList(CHAT_X, CHAT_Y, CHAT_W, CHAT_H, D + 1, (f) => {
-            this._pmFriend = f;
-            rebuildChatArea();
-          });
-          this._currentChatWidget = currentChat;
-        } else {
-          currentChat = this._buildPMWidget(CHAT_X, CHAT_Y, CHAT_W, CHAT_H, D + 1, friend, () => {
-            this._pmFriend = null;
-            rebuildChatArea();
-          });
-          this._currentChatWidget = currentChat;
-        }
+        this._initWorldSocket(() => {
+          const friend = this._pmFriend;
+          if (!friend) {
+            currentChat = this._buildPMList(CHAT_X, CHAT_Y, CHAT_W, CHAT_H, D + 1, (f) => {
+              this._pmFriend = f;
+              rebuildChatArea();
+            });
+            this._currentChatWidget = currentChat;
+          } else {
+            currentChat = this._buildPMWidget(CHAT_X, CHAT_Y, CHAT_W, CHAT_H, D + 1, friend, () => {
+              this._pmFriend = null;
+              rebuildChatArea();
+            });
+            this._currentChatWidget = currentChat;
+          }
+        });
       }
     };
 
@@ -374,12 +378,18 @@ export const LobbyChatControllerMethods = {
 
       const ROW_H = 54;
       const conversations = this._pmConversations;
+      const ICON_SHEET = "world_announcement_badges";
+      const hasChatIcon = this.textures.exists(ICON_SHEET) && registerPhaserGameIconFrames(this, ICON_SHEET);
+      if (!this.textures.exists(ICON_SHEET)) {
+        this.load.image(ICON_SHEET, ANNOUNCEMENT_ICONS_PATH);
+        if (!this.load.isLoading()) this.load.start();
+      }
       let rowY = y + 8;
 
       sorted.forEach((friend) => {
-        const fid = friend.friend_uid ?? friend.id;
+        const fid = Number(friend.friend_uid ?? friend.id);
         const isOnline = !!(friend.online || friend.in_room || friend.in_game);
-        const rowAlpha = isOnline ? 1 : 0.48;
+        const rowAlpha = isOnline ? 1 : 0.62;
         const capturedRowY = rowY;
 
         const rowBg = pushRow(this.add.graphics().setDepth(D + 1).setMask(listMask).setAlpha(rowAlpha));
@@ -387,7 +397,7 @@ export const LobbyChatControllerMethods = {
           rowBg.clear();
           rowBg.fillStyle(hover ? 0x163b6b : (isOnline ? 0x0a2244 : 0x07162b), hover ? 0.92 : 0.82);
           rowBg.fillRoundedRect(x + 6, capturedRowY, w - 12, ROW_H - 5, 8);
-          rowBg.lineStyle(1, isOnline ? (hover ? 0x58b8ff : 0x2a66a8) : 0x1e334d, isOnline ? 0.7 : 0.4);
+          rowBg.lineStyle(1, isOnline ? (hover ? 0x58b8ff : 0x2a66a8) : (hover ? 0x3b6ea5 : 0x1e334d), isOnline ? 0.7 : 0.48);
           rowBg.strokeRoundedRect(x + 6, capturedRowY, w - 12, ROW_H - 5, 8);
         };
         drawRowBg(false);
@@ -403,7 +413,7 @@ export const LobbyChatControllerMethods = {
           depth: D + 2,
           push: (o) => {
             o.setMask(listMask);
-            if (!isOnline) o.setAlpha(0.55);
+            if (!isOnline) o.setAlpha(0.65);
             return pushRow(o);
           },
           glow: isOnline,
@@ -423,7 +433,7 @@ export const LobbyChatControllerMethods = {
         // Tên bạn bè
         pushRow(this.add.text(x + 54, capturedRowY + 9, friend.name || `User ${fid}`, {
           fontFamily: "Signika", fontSize: "14px",
-          color: isOnline ? "#d8ecff" : "#7c91a8", fontStyle: "bold"
+          color: isOnline ? "#d8ecff" : "#93a8bf", fontStyle: "bold"
         }).setDepth(D + 3).setMask(listMask));
 
         // Dòng phụ: trạng thái hoặc tin nhắn gần nhất
@@ -431,38 +441,53 @@ export const LobbyChatControllerMethods = {
         let subText = friend.in_game ? "Trong trận"
                     : friend.in_room ? "Trong phòng"
                     : friend.online  ? "Online • Nhấn để chat"
-                    : "Offline";
-        if (msgs && msgs.length > 0 && isOnline) {
+                    : "Offline • Nhấn để xem tin nhắn";
+        if (msgs && msgs.length > 0) {
           const last = msgs[msgs.length - 1].text.replace(/^\[.+?\] /, "");
-          subText = last.slice(0, 24) + (last.length > 24 ? "…" : "");
+          subText = last.slice(0, 28) + (last.length > 28 ? "…" : "");
         }
         const subColor = friend.in_game ? "#f87171"
                        : friend.in_room ? "#fbbf24"
                        : friend.online  ? "#4ade80"
-                       : "#64748b";
+                       : "#7c94ad";
         pushRow(this.add.text(x + 54, capturedRowY + 28, subText, {
           fontFamily: "Signika", fontSize: "11.5px", color: subColor
         }).setDepth(D + 3).setMask(listMask));
 
-        // Chỉ cho phép bấm chat khi bạn đang Online
-        if (isOnline) {
-          pushRow(this.add.text(x + w - 18, avY, "💬", {
-            fontSize: "15px"
-          }).setOrigin(0.5).setDepth(D + 3).setMask(listMask));
-
-          const zone = pushRow(this.add.zone(x + w / 2, avY, w - 12, ROW_H - 5)
-            .setInteractive({ cursor: "pointer" }).setDepth(D + 6));
-          zone.on("pointerover", () => drawRowBg(true));
-          zone.on("pointerout",  () => drawRowBg(false));
-          zone.on("pointerdown", () => {
-            onSelect({
-              friend_uid: fid,
-              id: fid,
-              name: friend.name || `User ${fid}`,
-              active_avatar_id: friend.active_avatar_id || 1,
-            });
-          });
+        // Icon chat 3D sắc nét từ assets/ui/shared/icons_1.png (frame "chat")
+        let chatIconImg = null;
+        if (hasChatIcon && this.textures.get(ICON_SHEET).has("chat")) {
+          chatIconImg = pushRow(
+            this.add.image(x + w - 24, avY, ICON_SHEET, "chat")
+              .setOrigin(0.5)
+              .setDepth(D + 3)
+              .setMask(listMask)
+              .setAlpha(isOnline ? 0.96 : 0.55)
+          );
+          const sc = 24 / Math.max(chatIconImg.width, chatIconImg.height);
+          chatIconImg.setScale(sc);
         }
+
+        // Cho phép bấm xem & nhắn tin cả khi bạn đang offline để đọc tin đã nhắn trước đó
+        const zone = pushRow(this.add.zone(x + w / 2, avY, w - 12, ROW_H - 5)
+          .setInteractive({ cursor: "pointer" }).setDepth(D + 6));
+        const baseIconScale = chatIconImg ? chatIconImg.scaleX : 1;
+        zone.on("pointerover", () => {
+          drawRowBg(true);
+          if (chatIconImg?.active) chatIconImg.setScale(baseIconScale * 1.12).setAlpha(1);
+        });
+        zone.on("pointerout", () => {
+          drawRowBg(false);
+          if (chatIconImg?.active) chatIconImg.setScale(baseIconScale).setAlpha(isOnline ? 0.96 : 0.55);
+        });
+        zone.on("pointerdown", () => {
+          onSelect({
+            friend_uid: fid,
+            id: fid,
+            name: friend.name || `User ${fid}`,
+            active_avatar_id: friend.active_avatar_id || 1,
+          });
+        });
 
         rowY += ROW_H;
       });
@@ -504,14 +529,47 @@ export const LobbyChatControllerMethods = {
     };
   },
 
+  _storePmInCache(data) {
+    if (!data) return null;
+    if (!this._pmConversations) this._pmConversations = new Map();
+    const myId = Number(this.player?.user?.id || getPlayerData(this)?.user?.id || 0);
+    const fromId = Number(data.from_id);
+    const toId = Number(data.to_id);
+    const isMe = fromId === myId;
+    const otherId = isMe ? toId : fromId;
+    if (!otherId) return null;
+
+    if (!this._pmConversations.has(otherId)) {
+      this._pmConversations.set(otherId, []);
+    }
+    const cache = this._pmConversations.get(otherId);
+    const entry = {
+      id: data.id != null ? Number(data.id) : null,
+      from_id: fromId,
+      text: isMe ? `[Bạn] ${data.message}` : `[${data.name || `User ${fromId}`}] ${data.message}`,
+      color: isMe ? "#aaddff" : "#ffffff",
+      time: Number(data.time) || Date.now(),
+    };
+    const isDup = cache.some((m) =>
+      (entry.id && m.id && m.id === entry.id) ||
+      (m.from_id === entry.from_id && m.text === entry.text && Math.abs((m.time || 0) - entry.time) < 2500)
+    );
+    if (!isDup) {
+      cache.push(entry);
+      cache.sort((a, b) => (a.time || 0) - (b.time || 0));
+      if (cache.length > 100) cache.splice(0, cache.length - 100);
+    }
+    return { otherId, entry, added: !isDup };
+  },
+
   _buildPMWidget(x, y, w, h, depth, friend, onBack = null) {
     const objs = [];
     const push = o => { objs.push(o); return o; };
     const socket = this._worldSocket;
-    const toId   = friend.friend_uid ?? friend.id;
+    const toId   = Number(friend.friend_uid ?? friend.id);
     const D      = depth;
 
-    // Cache conversation — lưu tin nhắn trong memory
+    // Cache conversation — lưu tin nhắn theo Number(toId)
     if (!this._pmConversations) this._pmConversations = new Map();
     if (!this._pmConversations.has(toId)) {
       this._pmConversations.set(toId, []);
@@ -659,49 +717,52 @@ export const LobbyChatControllerMethods = {
     sendZone.on("pointerdown",  () => sendMsg());
 
     // ── Socket listeners ─────────────────────────────────────────
-    const myId = this.player?.user?.id;
+    const myId = Number(this.player?.user?.id || getPlayerData(this)?.user?.id || 0);
 
     // Xóa unread của conversation này khi mở
-    if (this._pmUnreadPerFriend?.has(Number(toId))) {
-      const cleared = this._pmUnreadPerFriend.get(Number(toId)) || 0;
-      this._pmUnreadPerFriend.delete(Number(toId));
+    if (this._pmUnreadPerFriend?.has(toId)) {
+      const cleared = this._pmUnreadPerFriend.get(toId) || 0;
+      this._pmUnreadPerFriend.delete(toId);
       this._pmUnreadTotal = Math.max(0, (this._pmUnreadTotal || 0) - cleared);
       this._updateChatBadge?.();
       this._chatPanelBuildTabs?.();
     }
 
+    const redrawFromCache = () => {
+      lines.forEach((l) => {
+        try { l?.ts?.destroy(); l?.msg?.destroy(); } catch {}
+      });
+      lines.length = 0;
+      const list = this._pmConversations.get(toId) || [];
+      list.forEach((m) => appendLine(m.text, m.color, m.time, false));
+    };
+
     const onPmMessage = (data) => {
-      const isMe = Number(data.from_id) === Number(myId);
+      const isMe = Number(data.from_id) === myId;
       const isRelevant = isMe
-        ? Number(data.to_id) === Number(toId)
-        : Number(data.from_id) === Number(toId);
+        ? Number(data.to_id) === toId
+        : Number(data.from_id) === toId;
       if (!isRelevant) return;
-      const label = isMe ? `[Bạn] ${data.message}` : `[${data.name}] ${data.message}`;
-      appendLine(label, isMe ? "#aaddff" : "#ffffff", data.time);
+      this._storePmInCache(data);
+      redrawFromCache();
     };
     socket?.on("chat:pm:message", onPmMessage);
 
-    // Nhận PM từ bất kỳ ai khi widget đang mở (lưu vào cache dù không đang xem)
-    const onPmAny = (data) => {
-      const isMe = Number(data.from_id) === Number(myId);
-      const otherId = isMe ? Number(data.to_id) : Number(data.from_id);
-      if (otherId === Number(toId)) return; // đã xử lý bởi onPmMessage
-      // Lưu vào cache của conversation khác
-      if (!this._pmConversations.has(otherId)) {
-        this._pmConversations.set(otherId, []);
-      }
-      const label = isMe ? `[Bạn] ${data.message}` : `[${data.name}] ${data.message}`;
-      const cache = this._pmConversations.get(otherId);
-      cache.push({ text: label, color: isMe ? "#aaddff" : "#ffffff", time: data.time });
-      if (cache.length > 100) cache.shift();
+    // Tải lịch sử tin nhắn đã gửi trước khi mở khung chat từ server (DB)
+    const onPmHistory = (payload) => {
+      if (Number(payload?.friend_id) !== toId) return;
+      const msgs = Array.isArray(payload?.messages) ? payload.messages : [];
+      msgs.forEach((m) => this._storePmInCache(m));
+      redrawFromCache();
     };
-    socket?.on("chat:pm:message", onPmAny);
+    socket?.on("chat:pm:history", onPmHistory);
+    socket?.emit("chat:pm:history", { friend_id: toId });
 
     return {
       destroy: () => {
         window.removeEventListener("keydown", keyListener);
         socket?.off("chat:pm:message", onPmMessage);
-        socket?.off("chat:pm:message", onPmAny);
+        socket?.off("chat:pm:history", onPmHistory);
         objs.forEach(o => { try { o?.destroy(); } catch(e){} });
       }
     };
@@ -719,6 +780,7 @@ export const LobbyChatControllerMethods = {
       transports: ["websocket", "polling"],
       auth: { token }
     });
+    attachLiveOpsSocket(this._worldSocket);
     this._worldSocket.on("connect", () => cb());
 
     // ── Mời vào phòng / Duyệt xin vào phòng ───────────────────────
@@ -752,10 +814,12 @@ export const LobbyChatControllerMethods = {
       this._showToast?.(`⭐ Phiếu ${data?.ticket_code || ""} đã giải quyết — hãy chấm điểm hài lòng!`);
     });
 
-    // ── Lắng nghe PM đến để track unread ────────────────────────
+    // ── Lắng nghe PM đến (luôn lưu vào cache dù khung chat chưa mở + track unread) ──
     this._worldSocket.on("chat:pm:message", (data) => {
-      const myId = this.player?.user?.id;
-      const isMe = Number(data.from_id) === Number(myId);
+      this._storePmInCache(data);
+
+      const myId = Number(this.player?.user?.id || getPlayerData(this)?.user?.id || 0);
+      const isMe = Number(data.from_id) === myId;
       if (isMe) return; // tin mình gửi không tính unread
 
       // Chỉ tăng unread nếu tab Bạn Bè không đang active với đúng người này
@@ -773,6 +837,10 @@ export const LobbyChatControllerMethods = {
         this._updateChatBadge?.();
         if (this._chatPanelOpen && this._chatPanelBuildTabs) {
           this._chatPanelBuildTabs();
+        }
+        // Nếu đang mở danh sách Bạn Bè (chưa bấm vào ai), cập nhật luôn dòng tin nhắn mới nhất
+        if (this._chatPanelOpen && this._activeTab === 1 && !this._pmFriend) {
+          this._worldSocket?.emit("friend:list");
         }
       }
     });

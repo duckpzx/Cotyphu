@@ -22,9 +22,9 @@ export const TarotCardTexturesMethods = {
 
         if (!this.textures.exists(key)) {
             const tmp = document.createElement("canvas").getContext("2d");
-            tmp.font = `italic 800 ${prefixSize}px 'Baloo 2', 'Signika', sans-serif`;
+            tmp.font = `italic 800 ${prefixSize}px Signika, sans-serif`;
             const wPref = Math.ceil(tmp.measureText("LV").width);
-            tmp.font = `italic 800 ${numSize}px 'Baloo 2', 'Signika', sans-serif`;
+            tmp.font = `italic 800 ${numSize}px Signika, sans-serif`;
             const wNum  = Math.ceil(tmp.measureText(String(lv)).width);
 
             const gap = 3;
@@ -45,7 +45,7 @@ export const TarotCardTexturesMethods = {
                 ctx.translate(px, py);
                 ctx.transform(1, 0, -0.14, 1, 0, 0);
 
-                ctx.font = `800 ${fs}px 'Baloo 2', 'Signika', sans-serif`;
+                ctx.font = `800 ${fs}px Signika, sans-serif`;
                 ctx.textAlign = "left";
                 ctx.textBaseline = "alphabetic";
                 ctx.lineJoin = "round";
@@ -87,6 +87,52 @@ export const TarotCardTexturesMethods = {
 
         const sz = this._lvTexSizes?.[key] || { w: 68, h: 36 };
         return { key, w: sz.w, h: sz.h };
+    },
+
+    _getCrispCardTexture(srcKey, maxW, maxH) {
+        if (!this.textures?.exists(srcKey)) return null;
+        const tex = this.textures.get(srcKey);
+        const srcImg = tex?.getSourceImage?.();
+        if (!srcImg || !srcImg.width || !srcImg.height) return null;
+
+        const lv = tex.customData?.tarotLevel || 1;
+        const scale = Math.min(maxW / srcImg.width, maxH / srcImg.height);
+        const fitW = Math.max(1, Math.round(srcImg.width * scale));
+        const fitH = Math.max(1, Math.round(srcImg.height * scale));
+        const outKey = `tarot_crisp_v1_${srcKey}_lv${lv}_${fitW}x${fitH}`;
+
+        if (!this.textures.exists(outKey)) {
+            // 1) Thu nhỏ chất lượng cao bằng Canvas2D (bicubic/Lanczos) về đúng tỷ lệ 1:1 WebGL
+            const cvs = this._downsampleCanvas(srcImg, fitW, fitH);
+
+            // 2) Tăng nét nhẹ (3x3 unsharp kernel) giúp chữ tiêu đề nhỏ trên thẻ sắc rõ
+            const ctx = cvs.getContext("2d", { willReadFrequently: true });
+            const imgData = ctx.getImageData(0, 0, fitW, fitH);
+            const src = new Uint8ClampedArray(imgData.data);
+            const dst = imgData.data;
+            const amt = 0.36;
+            const center = 1 + 4 * amt;
+            for (let y = 1; y < fitH - 1; y++) {
+                const row = y * fitW;
+                for (let x = 1; x < fitW - 1; x++) {
+                    const i = (row + x) * 4;
+                    if (src[i + 3] < 20) continue;
+                    const up    = ((y - 1) * fitW + x) * 4;
+                    const down  = ((y + 1) * fitW + x) * 4;
+                    const left  = (row + x - 1) * 4;
+                    const right = (row + x + 1) * 4;
+                    for (let c = 0; c < 3; c++) {
+                        const v = src[i + c] * center
+                            - (src[up + c] + src[down + c] + src[left + c] + src[right + c]) * amt;
+                        dst[i + c] = v < 0 ? 0 : (v > 255 ? 255 : v);
+                    }
+                }
+            }
+            ctx.putImageData(imgData, 0, 0);
+            this.textures.addCanvas(outKey, cvs);
+        }
+
+        return { key: outKey, w: fitW, h: fitH };
     },
 
     _downsampleCanvas(src, targetW, targetH) {
@@ -399,10 +445,15 @@ export const TarotCardTexturesMethods = {
         shadowG.fillRoundedRect(2, 4, cardW, cardH, 10);
         container.add(shadowG);
 
-        // Ảnh gốc thẻ bài fit gọn trong cardW × cardH
-        const img = this.add.image(cardW / 2, cardH / 2, key);
-        const scale = Math.min(cardW / img.width, cardH / img.height);
-        img.setScale(scale);
+        // Ảnh gốc thẻ bài đã downsample 1:1 + tăng nét nhẹ để chữ tiêu đề sắc rõ trên WebGL
+        const crisp = this._getCrispCardTexture(key, cardW, cardH);
+        const img = crisp
+            ? this.add.image(Math.round(cardW / 2), Math.round(cardH / 2), crisp.key).setDisplaySize(crisp.w, crisp.h)
+            : this.add.image(cardW / 2, cardH / 2, key);
+        if (!crisp) {
+            const scale = Math.min(cardW / img.width, cardH / img.height);
+            img.setScale(scale);
+        }
         container.add(img);
 
         // Các lớp đè (LV X + thanh thông số đáy + ruy-băng "Đã dùng")

@@ -1,14 +1,17 @@
 import characterRepo from "../repositories/character.repo.js";
+import { SHOP_ONLY_CHARACTER_NAMES } from "../../shared/characterCatalog.js";
 
 const characterService = {
 
-  async getCharacters(){
+  async getCharacters({ starterOnly = false } = {}){
 
     const characters = await characterRepo.getAllCharacters();
 
     return {
       success: true,
-      characters
+      characters: starterOnly
+        ? characters.filter(char => !Number(char.shop_only) && !SHOP_ONLY_CHARACTER_NAMES.includes(char.name))
+        : characters
     };
 
   },
@@ -20,6 +23,11 @@ const characterService = {
         success:false,
         message:"Thiếu dữ liệu"
       };
+    }
+
+    const { characters } = await this.getCharacters({ starterOnly: true });
+    if (!characters.some(character => Number(character.id) === Number(character_id))) {
+      return { success: false, message: "Nhân vật này không nằm trong bộ nhân vật khởi đầu." };
     }
 
     await characterRepo.updateUserName(user_id, name);

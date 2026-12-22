@@ -2,6 +2,8 @@
 // src/scenes/components/dice/diceCanvasRenderer.js — 3D Marble Dice & Arcade Gauge Renderer
 // =============================================================================
 import {
+  DICE_SKINS,
+  DEFAULT_DICE_CONFIG,
   CORE_VERTS,
   CUBE_FACES,
   rotPoint,
@@ -165,7 +167,7 @@ export const diceCanvasRendererMethods = {
       ctx.restore();
 
       // Số tổng điểm xám than đậm sắc nét
-      ctx.font = `700 ${Math.round(42 * S)}px 'Signika', 'Segoe UI', Arial, sans-serif`;
+      ctx.font = `700 ${Math.round(42 * S)}px Signika, 'Segoe UI', Arial, sans-serif`;
       ctx.textAlign = "center";
       ctx.textBaseline = "middle";
       ctx.fillStyle = "#262b33";
@@ -180,7 +182,7 @@ export const diceCanvasRendererMethods = {
         ctx.scale(popScale, popScale);
         ctx.transform(1, 0, -0.10, 1, 0, 0);
 
-        ctx.font = `700 ${Math.round(40 * S)}px 'Signika', 'Segoe UI', Arial, sans-serif`;
+        ctx.font = `700 ${Math.round(40 * S)}px Signika, 'Segoe UI', Arial, sans-serif`;
         ctx.textAlign = "center";
         ctx.textBaseline = "middle";
         ctx.lineJoin = "round";
@@ -382,8 +384,31 @@ export const diceCanvasRendererMethods = {
     ctx.stroke();
 
     const tc = this.themeConfig || DEFAULT_DICE_CONFIG;
+    const nowMs = performance.now();
+    const fillEnd = startA + (endA - startA) * this.chargeLevel;
+    const drawFourPointStar = (sx, sy, outerR, innerR, rot, alpha, glowCol) => {
+      if (alpha <= 0.02 || outerR <= 0.5) return;
+      ctx.save();
+      ctx.translate(sx, sy);
+      ctx.rotate(rot);
+      ctx.globalAlpha = Math.max(0, Math.min(1, alpha));
+      ctx.shadowColor = glowCol || "#ffffff";
+      ctx.shadowBlur = outerR * 1.4;
+      ctx.beginPath();
+      for (let k = 0; k < 8; k++) {
+        const ang = (k * Math.PI) / 4;
+        const rad = k % 2 === 0 ? outerR : innerR;
+        const px = Math.cos(ang) * rad;
+        const py = Math.sin(ang) * rad;
+        if (k === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+      }
+      ctx.closePath();
+      ctx.fillStyle = "#ffffff";
+      ctx.fill();
+      ctx.restore();
+    };
+
     if (this.chargeLevel > 0.01) {
-      const fillEnd = startA + (endA - startA) * this.chargeLevel;
       const fillGrad = ctx.createLinearGradient(bx - arcR, arcCy - arcR, bx + arcR, arcCy - arcR);
       fillGrad.addColorStop(0,    tc.arc_color_start || "#34d399");
       fillGrad.addColorStop(0.50, tc.arc_color_mid   || "#facc15");
@@ -396,15 +421,40 @@ export const diceCanvasRendererMethods = {
       ctx.strokeStyle = fillGrad;
       ctx.lineWidth = (halfT * 2) - 1.4 * S;
       ctx.shadowColor = this.chargeLevel > 0.72 ? (tc.arc_color_end || "#f43f5e") : (tc.arc_color_start || "#34d399");
-      ctx.shadowBlur = 8 * S;
+      ctx.shadowBlur = 10 * S;
       ctx.stroke();
 
+      // Vệt bóng kính mịn phía mép trên thanh
       ctx.shadowBlur = 0;
       ctx.beginPath();
       ctx.arc(bx, arcCy, arcR + 3.6 * S, startA, fillEnd);
-      ctx.strokeStyle = "rgba(255, 255, 255, 0.34)";
+      ctx.strokeStyle = "rgba(255, 255, 255, 0.38)";
       ctx.lineWidth = 3.2 * S;
       ctx.stroke();
+
+      // Luồng ánh sáng chạy dọc bên trong thanh tụ lực (2 dải shimmer trượt liên tục)
+      const span = Math.max(0.01, fillEnd - startA);
+      ctx.globalCompositeOperation = "lighter";
+      for (let w = 0; w < 2; w++) {
+        const phase = ((nowMs * 0.00145 + w * 0.5) % 1);
+        const waveA = startA + span * phase;
+        const halfArc = Math.min(0.11, span * 0.24);
+        const a0 = Math.max(startA, waveA - halfArc);
+        const a1 = Math.min(fillEnd, waveA + halfArc);
+        if (a1 - a0 > 0.005) {
+          const wx = bx + Math.cos(waveA) * arcR;
+          const wy = arcCy + Math.sin(waveA) * arcR;
+          const wg = ctx.createRadialGradient(wx, wy, 1 * S, wx, wy, 28 * S);
+          wg.addColorStop(0, "rgba(255, 255, 255, 0.68)");
+          wg.addColorStop(0.5, "rgba(186, 238, 255, 0.28)");
+          wg.addColorStop(1, "rgba(255, 255, 255, 0)");
+          ctx.beginPath();
+          ctx.arc(bx, arcCy, arcR, a0, a1);
+          ctx.strokeStyle = wg;
+          ctx.lineWidth = halfT * 1.75;
+          ctx.stroke();
+        }
+      }
       ctx.restore();
     }
 
@@ -422,9 +472,95 @@ export const diceCanvasRendererMethods = {
     traceCurvedCapsule(bx, arcCy, arcR, halfT, startA, endA);
     ctx.shadowColor = "rgba(175, 240, 255, 0.28)";
     ctx.shadowBlur = 4 * S;
-    ctx.strokeStyle = "rgba(255, 255, 255, 0.25)";
+    ctx.strokeStyle = "rgba(255, 255, 255, 0.28)";
     ctx.lineWidth = 1.2 * S;
     ctx.stroke();
+
+    // ── HIỆU ỨNG ÁNH SÁNG TỎA BÊN NGOÀI + NGÔI SAO LẤP LÁNH KHI THANH CHẠY ──
+    if (this.chargeLevel > 0.01) {
+      const pulse = 0.78 + 0.22 * Math.sin(nowMs * 0.008);
+      const glowCol = this.chargeLevel > 0.72
+        ? (tc.arc_color_end || "#a855f7")
+        : (this.chargeLevel > 0.35 ? (tc.arc_color_mid || "#3b82f6") : (tc.arc_color_start || "#38bdf8"));
+
+      ctx.save();
+      ctx.globalCompositeOperation = "lighter";
+      ctx.lineCap = "round";
+
+      // 1) Hào quang sáng lan tỏa mềm bên ngoài viền thanh đang chạy
+      const outerGrad = ctx.createLinearGradient(bx - arcR, arcCy - arcR, bx + arcR, arcCy - arcR);
+      outerGrad.addColorStop(0,    tc.arc_color_start || "#38bdf8");
+      outerGrad.addColorStop(0.50, tc.arc_color_mid   || "#3b82f6");
+      outerGrad.addColorStop(1,    tc.arc_color_end   || "#a855f7");
+      ctx.globalAlpha = (0.28 + this.chargeLevel * 0.28) * pulse;
+      ctx.shadowColor = glowCol;
+      ctx.shadowBlur = (14 + this.chargeLevel * 10) * S;
+      ctx.beginPath();
+      ctx.arc(bx, arcCy, arcR, startA, fillEnd);
+      ctx.strokeStyle = outerGrad;
+      ctx.lineWidth = (halfT * 2 + 5 * S);
+      ctx.stroke();
+
+      // 2) Đầu tia sáng năng lượng (flare orb) tại đúng mũi đang chạy của thanh
+      const tipX = bx + Math.cos(fillEnd) * arcR;
+      const tipY = arcCy + Math.sin(fillEnd) * arcR;
+      const flareR = (14 + this.chargeLevel * 7) * S * pulse;
+      const tipGlow = ctx.createRadialGradient(tipX, tipY, 1 * S, tipX, tipY, flareR);
+      tipGlow.addColorStop(0, "rgba(255, 255, 255, 0.95)");
+      tipGlow.addColorStop(0.38, "rgba(186, 238, 255, 0.55)");
+      tipGlow.addColorStop(1, "rgba(120, 180, 255, 0)");
+      ctx.globalAlpha = 1;
+      ctx.shadowBlur = 0;
+      ctx.fillStyle = tipGlow;
+      ctx.beginPath();
+      ctx.arc(tipX, tipY, flareR, 0, Math.PI * 2);
+      ctx.fill();
+
+      // 3) Ngôi sao 4 cánh nổi bật ngay đầu mũi đang chạy
+      drawFourPointStar(
+        tipX,
+        tipY,
+        (7.5 + this.chargeLevel * 2.5) * S * (0.9 + 0.15 * Math.sin(nowMs * 0.012)),
+        (2.1 + this.chargeLevel * 0.6) * S,
+        nowMs * 0.0022,
+        0.95,
+        glowCol
+      );
+
+      // 4) Các ngôi sao nhỏ tô điểm dọc mép ngoài thanh (chỉ hiện trên phần đã tụ lực)
+      const starSpecs = [
+        { frac: 0.14, rOff:  12.5, sz: 5.2, phase: 0.3 },
+        { frac: 0.36, rOff: -12.0, sz: 4.5, phase: 1.9 },
+        { frac: 0.58, rOff:  13.5, sz: 5.8, phase: 3.4 },
+        { frac: 0.80, rOff: -11.5, sz: 4.8, phase: 4.8 },
+        { frac: 0.94, rOff:  12.0, sz: 5.4, phase: 5.9 },
+      ];
+      for (const sp of starSpecs) {
+        if (this.chargeLevel < sp.frac) continue;
+        const a = startA + (endA - startA) * sp.frac;
+        const drift = Math.sin(nowMs * 0.0045 + sp.phase) * 2.2 * S;
+        const sx = bx + Math.cos(a) * (arcR + sp.rOff * S + drift);
+        const sy = arcCy + Math.sin(a) * (arcR + sp.rOff * S + drift);
+        const tw = 0.45 + 0.55 * (0.5 + 0.5 * Math.sin(nowMs * 0.0075 + sp.phase));
+        const starR = sp.sz * S * (0.78 + 0.30 * tw);
+        drawFourPointStar(sx, sy, starR, starR * 0.28, sp.phase * 0.4 + nowMs * 0.001, 0.88 * tw, glowCol);
+      }
+
+      // 5) 2 chấm sáng li ti bay nhẹ theo sau mũi thanh
+      for (let p = 0; p < 2; p++) {
+        const backA = Math.max(startA, fillEnd - (0.08 + p * 0.07));
+        const offR = (p === 0 ? 11 : -10) * S + Math.sin(nowMs * 0.01 + p * 2.5) * 2.5 * S;
+        const px = bx + Math.cos(backA) * (arcR + offR);
+        const py = arcCy + Math.sin(backA) * (arcR + offR);
+        ctx.globalAlpha = 0.72 * pulse;
+        ctx.fillStyle = "#e0f2fe";
+        ctx.beginPath();
+        ctx.arc(px, py, (2.0 - p * 0.4) * S, 0, Math.PI * 2);
+        ctx.fill();
+      }
+
+      ctx.restore();
+    }
     ctx.restore();
 
     // ── 2) CỤM NÚT XÚC XẮC 3D — CHẤT LIỆU KIM LOẠI + BÓNG KÍNH MỀM + AO ──

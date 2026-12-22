@@ -3,6 +3,8 @@
 // =============================================================================
 import fs from "fs";
 import path from "path";
+import { randomUUID } from "node:crypto";
+import { validateBoardPath, validateChestWeights } from "../../../shared/boardLayout.js";
 import {
   PROJECT_ROOT,
   CUSTOM_MAP_DIR,
@@ -20,7 +22,7 @@ import {
 export const assetWorldsMethods = {
 
   // ═══════════════════════════════════════════════════════════════
-  //  6. BẢN ĐỒ GAME THEO MÙA (SEASONAL MAPS + 37 CELL COORDINATES)
+  //  6. BẢN ĐỒ GAME THEO MÙA
   // ═══════════════════════════════════════════════════════════════
   _readMapConfig() {
     try {
@@ -43,25 +45,14 @@ export const assetWorldsMethods = {
   },
 
   _normalizeBoardPath(rawPath) {
-    if (!Array.isArray(rawPath) || rawPath.length !== DEFAULT_BOARD_PATH.length) {
-      return DEFAULT_BOARD_PATH.map(c => ({ ...c }));
-    }
-    return DEFAULT_BOARD_PATH.map((def, idx) => {
-      const inp = rawPath[idx] || {};
-      const x = Math.min(0.98, Math.max(0.02, Number(inp.x)));
-      const y = Math.min(0.98, Math.max(0.02, Number(inp.y)));
-      return {
-        ...def,
-        x: Number.isFinite(x) ? Number(x.toFixed(4)) : def.x,
-        y: Number.isFinite(y) ? Number(y.toFixed(4)) : def.y,
-      };
-    });
+    try { return validateBoardPath(rawPath); }
+    catch { return validateBoardPath(DEFAULT_BOARD_PATH); }
   },
 
-  getActiveMapConfig() {
+  getMapConfigById(mapId = "default") {
     const cfg = this._readMapConfig();
-    if (cfg.active_map_id && cfg.active_map_id !== "default") {
-      const found = cfg.maps.find(m => m.id === cfg.active_map_id);
+    if (mapId && mapId !== "default") {
+      const found = cfg.maps.find(m => m.id === String(mapId));
       if (found) {
         return {
           id: found.id,
@@ -70,6 +61,7 @@ export const assetWorldsMethods = {
           image_url: found.image_url,
           version: found.version || 0,
           board_path: this._normalizeBoardPath(found.board_path),
+          chest_weights: validateChestWeights(found.chest_weights),
         };
       }
     }
@@ -79,8 +71,14 @@ export const assetWorldsMethods = {
       is_custom: false,
       image_url: "/assets/scenes/bg_board_default.jpg",
       version: 0,
-      board_path: DEFAULT_BOARD_PATH.map(c => ({ ...c })),
+      board_path: this._normalizeBoardPath(DEFAULT_BOARD_PATH),
+      chest_weights: validateChestWeights(),
     };
+  },
+
+  getActiveMapConfig() {
+    const cfg = this._readMapConfig();
+    return this.getMapConfigById(cfg.active_map_id || "default");
   },
 
   listMaps() {
@@ -91,16 +89,17 @@ export const assetWorldsMethods = {
       is_custom: false,
       image_url: "/assets/scenes/bg_board_default.jpg",
       version: 0,
-      board_path: DEFAULT_BOARD_PATH.map(c => ({ ...c })),
+      board_path: this._normalizeBoardPath(DEFAULT_BOARD_PATH),
+      chest_weights: validateChestWeights(),
     };
     return {
       active_map_id: cfg.active_map_id || "default",
-      default_board_path: DEFAULT_BOARD_PATH,
+      default_board_path: defaultEntry.board_path,
       maps: [defaultEntry, ...cfg.maps],
     };
   },
 
-  saveCustomMap({ id = null, name, image_data_url = null, board_path = null, activate = true }) {
+  saveCustomMap({ id = null, name, image_data_url = null, source_map_id = null, board_path = null, chest_weights, activate = true }) {
     const cleanName = String(name || "").trim().slice(0, 80);
     if (!cleanName) {
       return { success: false, message: "Vui lòng nhập tên bản đồ (vd: Giáng Sinh 2026, Tết...)" };
@@ -108,17 +107,45 @@ export const assetWorldsMethods = {
 
     const cfg = this._readMapConfig();
     const existingIdx = id && id !== "default" ? cfg.maps.findIndex(m => m.id === String(id)) : -1;
-    const mapId = existingIdx >= 0 ? cfg.maps[existingIdx].id : `map_${Date.now()}`;
+    if (id && existingIdx < 0) return { success: false, message: "Không tìm thấy bản đồ cần cập nhật." };
+    let normalizedPath;
+    let chestWeights;
+    try {
+      normalizedPath = validateBoardPath(board_path ?? cfg.maps[existingIdx]?.board_path ?? DEFAULT_BOARD_PATH);
+      chestWeights = validateChestWeights(chest_weights ?? cfg.maps[existingIdx]?.chest_weights);
+    } catch (error) {
+      return { success: false, message: error.message };
+    }
+    const mapId = existingIdx >= 0 ? cfg.maps[existingIdx].id : `map_${randomUUID()}`;
+    const version = Date.now();
     let imageUrl = existingIdx >= 0 ? cfg.maps[existingIdx].image_url : null;
 
-    if (image_data_url && String(image_data_url).startsWith("data:image/")) {
+    let createdFile = null;
+    if (image_data_url) {
       const decoded = decodeDataUrlImage(image_data_url);
       if (!decoded) {
         return { success: false, message: "Ảnh bản đồ không hợp lệ (PNG/WebP/JPG ≤ 6MB)" };
       }
       ensureDir(CUSTOM_MAP_DIR);
-      const filename = `${mapId}.${decoded.ext}`;
-      fs.writeFileSync(path.join(CUSTOM_MAP_DIR, filename), decoded.buffer);
+      const filename = `${mapId}_${version}.${decoded.ext}`;
+      createdFile = path.join(CUSTOM_MAP_DIR, filename);
+      fs.writeFileSync(createdFile, decoded.buffer, { flag: "wx" });
+      imageUrl = `/assets/custom/maps/${filename}`;
+    }
+
+    if (!imageUrl && source_map_id) {
+      const originalUrl = source_map_id === "default"
+        ? "/assets/scenes/bg_board_default.jpg"
+        : cfg.maps.find(map => map.id === source_map_id)?.image_url;
+      if (!originalUrl || (source_map_id !== "default" && !/^\/assets\/custom\/maps\/[\w.-]+$/.test(originalUrl))) {
+        return { success: false, message: "Không tìm thấy ảnh nguồn để sao chép." };
+      }
+      const source = path.join(PROJECT_ROOT, originalUrl.slice(1));
+      if (!fs.existsSync(source)) return { success: false, message: "Ảnh nguồn đã bị xóa. Hãy chọn ảnh mới." };
+      const filename = `${mapId}_${version}${path.extname(source)}`;
+      ensureDir(CUSTOM_MAP_DIR);
+      createdFile = path.join(CUSTOM_MAP_DIR, filename);
+      fs.copyFileSync(source, createdFile, fs.constants.COPYFILE_EXCL);
       imageUrl = `/assets/custom/maps/${filename}`;
     }
 
@@ -126,8 +153,6 @@ export const assetWorldsMethods = {
       return { success: false, message: "Vui lòng chọn ảnh bản đồ trước khi lưu!" };
     }
 
-    const normalizedPath = this._normalizeBoardPath(board_path);
-    const version = Date.now();
     const entry = {
       id: mapId,
       name: cleanName,
@@ -135,6 +160,7 @@ export const assetWorldsMethods = {
       image_url: imageUrl,
       version,
       board_path: normalizedPath,
+      chest_weights: chestWeights,
       updated_at: new Date().toISOString(),
     };
 
@@ -142,7 +168,12 @@ export const assetWorldsMethods = {
     else cfg.maps.unshift(entry);
 
     if (activate) cfg.active_map_id = mapId;
-    this._writeMapConfig(cfg);
+    try {
+      this._writeMapConfig(cfg);
+    } catch (error) {
+      if (createdFile) fs.rmSync(createdFile, { force: true });
+      throw error;
+    }
 
     return {
       success: true,
@@ -245,10 +276,12 @@ export const assetWorldsMethods = {
     fs.writeFileSync(LOBBY_CONFIG_PATH, JSON.stringify(cfg, null, 2), "utf-8");
   },
 
-  getActiveLobbyConfig() {
+  getLobbyConfigById(lobbyId = "default", overrides = {}) {
     const cfg = this._readLobbyConfig();
-    if (cfg.active_lobby_id && cfg.active_lobby_id !== "default") {
-      const found = cfg.presets.find(p => p.id === cfg.active_lobby_id);
+    const timeMode = overrides.time_mode || cfg.time_mode;
+    const fixedHour = overrides.fixed_hour !== undefined ? Number(overrides.fixed_hour) : cfg.fixed_hour;
+    if (lobbyId && lobbyId !== "default") {
+      const found = cfg.presets.find(p => p.id === String(lobbyId));
       if (found) {
         return {
           id: found.id,
@@ -257,8 +290,8 @@ export const assetWorldsMethods = {
           day_url: found.day_url,
           night_url: found.night_url,
           version: found.version || 0,
-          time_mode: cfg.time_mode,
-          fixed_hour: cfg.fixed_hour,
+          time_mode: timeMode,
+          fixed_hour: fixedHour,
           islands: this._normalizeLobbyIslands(found.islands),
         };
       }
@@ -273,10 +306,15 @@ export const assetWorldsMethods = {
       day_url: ov?.day_url || "/assets/ui/lobby/background_light.png",
       night_url: ov?.night_url || "/assets/ui/lobby/background_dark.png",
       version: ov?.version || 0,
-      time_mode: cfg.time_mode,
-      fixed_hour: cfg.fixed_hour,
+      time_mode: timeMode,
+      fixed_hour: fixedHour,
       islands: this._normalizeLobbyIslands(cfg.default_islands),
     };
+  },
+
+  getActiveLobbyConfig() {
+    const cfg = this._readLobbyConfig();
+    return this.getLobbyConfigById(cfg.active_lobby_id || "default");
   },
 
   listLobbyPresets() {
@@ -550,13 +588,13 @@ export const assetWorldsMethods = {
     });
   },
 
-  getActiveSceneConfig(sceneType) {
+  getSceneConfigById(sceneType, presetId = "default") {
     const def = SCENE_DEFAULTS[sceneType];
     if (!def) return null;
     const all = this._readSceneConfig();
     const bucket = all[sceneType] || { active_id: "default", presets: [] };
-    if (bucket.active_id && bucket.active_id !== "default") {
-      const found = (bucket.presets || []).find(p => p.id === bucket.active_id);
+    if (presetId && presetId !== "default") {
+      const found = (bucket.presets || []).find(p => p.id === String(presetId));
       if (found) {
         return {
           id: found.id,
@@ -576,6 +614,14 @@ export const assetWorldsMethods = {
       version: 0,
       spots: def.default_spots.map(s => ({ ...s })),
     };
+  },
+
+  getActiveSceneConfig(sceneType) {
+    const def = SCENE_DEFAULTS[sceneType];
+    if (!def) return null;
+    const all = this._readSceneConfig();
+    const bucket = all[sceneType] || { active_id: "default", presets: [] };
+    return this.getSceneConfigById(sceneType, bucket.active_id || "default");
   },
 
   listScenePresets(sceneType) {

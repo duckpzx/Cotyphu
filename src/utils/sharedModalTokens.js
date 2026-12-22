@@ -15,7 +15,7 @@ export const MODAL_THEME = Object.freeze({
   textBrownDark: "#4a2a07",
   textBrownMuted: "#6c481c",
   closeIconUrl: "assets/ui/shared/close.png",
-  fontStack: "'Signika', 'Nunito', 'Fredoka', sans-serif",
+  fontStack: "'Signika', 'Segoe UI', sans-serif",
 });
 
 /**

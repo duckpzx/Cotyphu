@@ -10,6 +10,8 @@ import { createAdminGameConfigRouter } from "./admin/gameConfig.admin.routes.js"
 import { createAdminSecurityRouter } from "./admin/security.admin.routes.js";
 import { createAdminAssetsRouter } from "./admin/assets.admin.routes.js";
 import { createAdminEconomySupportRouter } from "./admin/economySupport.admin.routes.js";
+import { createAdminLiveOpsRouter } from "./admin/liveOps.admin.routes.js";
+import { createAdminRankSeasonRouter } from "./admin/rankSeason.admin.routes.js";
 
 export function createAdminRouter(deps) {
   const router = express.Router();
@@ -115,6 +117,8 @@ export function createAdminRouter(deps) {
   router.use(createAdminSecurityRouter({ adminService, deps }));
   router.use(createAdminAssetsRouter({ deps }));
   router.use(createAdminEconomySupportRouter({ deps }));
+  router.use(createAdminLiveOpsRouter());
+  router.use(createAdminRankSeasonRouter());
 
   return router;
 }

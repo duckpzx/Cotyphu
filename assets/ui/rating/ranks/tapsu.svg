@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="96" height="96" viewBox="0 0 96 96">
+  <defs>
+    <linearGradient id="rim" x2="0" y2="1"><stop stop-color="#ffe5ab"/><stop offset=".45" stop-color="#b78046"/><stop offset="1" stop-color="#673218"/></linearGradient>
+    <linearGradient id="metal" x2="1" y2="1"><stop stop-color="#a8b8cc"/><stop offset=".48" stop-color="#55677f"/><stop offset="1" stop-color="#263750"/></linearGradient>
+  </defs>
+  <path fill="#161f2f" d="M11 24 48 9l37 15v24c0 21-15 34-37 41C26 82 11 69 11 48Z"/>
+  <path fill="url(#rim)" stroke="#5d351d" stroke-width="2" d="M13 21 48 7l35 14v26c0 19-14 32-35 40-21-8-35-21-35-40Z"/>
+  <path fill="url(#metal)" stroke="#f5c784" stroke-width="1.25" d="M20 26 48 15l28 11v20c0 16-11 27-28 34-17-7-28-18-28-34Z"/>
+  <path fill="#182842" stroke="#dae9ff" stroke-opacity=".55" d="m48 22 21 8v15c0 12-8 22-21 28-13-6-21-16-21-28V30Z"/>
+  <path fill="#e5f1ff" stroke="#89a6ca" stroke-width="2" stroke-linejoin="round" d="M48 29l5 14 14 5-14 5-5 14-5-14-14-5 14-5Z"/>
+  <path fill="#6f90b8" d="m48 35 4 13h11l-11 4-4 11 1-12-12-3h11Z"/>
+  <circle fill="#fff4cc" cx="48" cy="48" r="3.3"/>
+</svg>

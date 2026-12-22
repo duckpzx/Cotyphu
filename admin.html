@@ -8,7 +8,8 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="/src/admin/admin.css" />
+  <link rel="stylesheet" href="/src/admin/admin.css?v=7" />
+  <link rel="stylesheet" href="/src/admin/playerOperations.css?v=2" />
 </head>
 <body>
   <!-- LOGIN OVERLAY -->
@@ -61,7 +62,7 @@
         <button id="loginLockoutToggleBtn" class="btn btn-ghost btn-sm" title="Bật/tắt cơ chế khóa đăng nhập sai 15 phút" style="cursor:pointer">KHÓA ĐN SAI: TẮT</button>
         <a href="/" class="btn btn-ghost btn-sm">MỞ GAME</a>
         <button id="logoutBtn" class="btn btn-danger btn-sm">ĐĂNG XUẤT</button>
-        <button id="liveToggleBtn" class="live-pill live-pill-red" title="Bấm để tạm dừng/bật tự động cập nhật" style="cursor:pointer"><span class="pulse-dot pulse-dot-red"></span><span id="liveToggleLabel">LIVE 3s</span></button>
+        <button id="liveToggleBtn" type="button" class="live-pill" title="Bấm để tạm dừng/bật tự động cập nhật" aria-pressed="true" style="cursor:pointer"><span class="pulse-dot"></span><span id="liveToggleLabel">LIVE</span></button>
       </div>
     </header>
 
@@ -74,60 +75,31 @@
 
     <div class="app-layout">
       <aside class="sidebar hud-box">
-        <div class="sidebar-section-label">[ MODULES ]</div>
-        <nav class="nav-menu">
-          <button class="nav-item active" data-tab="overview">
-            <span class="nav-code">01</span>
-            <span>Tổng quan</span>
-          </button>
-          <button class="nav-item" data-tab="users">
-            <span class="nav-code">02</span>
-            <span>Người chơi &amp; Ban/Mute</span>
-          </button>
-          <button class="nav-item" data-tab="rooms">
-            <span class="nav-code">03</span>
-            <span>Phòng đấu</span>
-          </button>
-          <button class="nav-item" data-tab="questions">
-            <span class="nav-code">04</span>
-            <span>Câu hỏi Quiz</span>
-          </button>
-          <button class="nav-item" data-tab="tarots">
-            <span class="nav-code">05</span>
-            <span>Thẻ Tarot</span>
-          </button>
-          <button class="nav-item" data-tab="characters">
-            <span class="nav-code">06</span>
-            <span>Nhân vật &amp; Kỹ năng</span>
-          </button>
-          <button class="nav-item" data-tab="audit">
-            <span class="nav-code">07</span>
-            <span>Nhật ký quản trị</span>
-          </button>
-          <button class="nav-item" data-tab="security">
-            <span class="nav-code">08</span>
-            <span>Giám sát An ninh (SOC)</span>
-          </button>
-          <button class="nav-item" data-tab="blacklist">
-            <span class="nav-code">09</span>
-            <span>IP Blacklist &amp; Phiên IP</span>
-          </button>
-          <button class="nav-item" data-tab="sprites">
-            <span class="nav-code">10</span>
-            <span>Asset &amp; Sprite Studio</span>
-          </button>
-          <button class="nav-item" data-tab="console">
-            <span class="nav-code">11</span>
-            <span>System Console</span>
-          </button>
-          <button class="nav-item" data-tab="payments">
-            <span class="nav-code">12</span>
-            <span>Nạp Tiền &amp; Doanh Thu</span>
-          </button>
-          <button class="nav-item" data-tab="support">
-            <span class="nav-code">13</span>
-            <span>Trung Tâm Hỗ Trợ (CSKH)</span>
-          </button>
+        <nav class="nav-menu" aria-label="Điều hướng quản trị">
+          <div class="nav-group">
+            <div class="nav-group-title">Vận hành</div>
+            <button class="nav-item active" data-tab="overview">Tổng quan</button>
+            <button class="nav-item" data-tab="rooms">Phòng đấu</button>
+            <button class="nav-item" data-tab="users">Người chơi</button>
+            <button class="nav-item" data-tab="liveops">Phát hành &amp; bảo trì</button>
+            <button class="nav-item" data-tab="payments">Nạp tiền &amp; doanh thu</button>
+            <button class="nav-item" data-tab="support">Hỗ trợ người chơi</button>
+          </div>
+          <div class="nav-group">
+            <div class="nav-group-title">Nội dung game</div>
+            <button class="nav-item" data-tab="questions">Câu hỏi Quiz</button>
+            <button class="nav-item" data-tab="tarots">Thẻ Tarot</button>
+            <button class="nav-item" data-tab="characters">Nhân vật &amp; kỹ năng</button>
+            <button class="nav-item" data-tab="sprites">Kho tài nguyên</button>
+            <button class="nav-item" data-tab="rankSeasons">Mùa giải &amp; linh vật</button>
+          </div>
+          <div class="nav-group">
+            <div class="nav-group-title">An ninh &amp; hệ thống</div>
+            <button class="nav-item" data-tab="security">Giám sát an ninh</button>
+            <button class="nav-item" data-tab="blacklist">Chặn IP &amp; phiên đăng nhập</button>
+            <button class="nav-item" data-tab="audit">Nhật ký quản trị</button>
+            <button class="nav-item" data-tab="console">Nhật ký hệ thống</button>
+          </div>
         </nav>
 
         <div class="sidebar-meta">
@@ -138,7 +110,7 @@
 
       <main class="main-content">
         <div class="view-header">
-          <h2 id="pageTitle" class="section-bracket">[ TỔNG QUAN HỆ THỐNG ]</h2>
+          <h2 id="pageTitle" class="section-bracket">[ TỔNG QUAN VẬN HÀNH ]</h2>
           <span id="syncStatusText" class="muted">auto-sync: 3s • synced --:--:--</span>
         </div>
 
@@ -163,6 +135,6 @@
   <!-- TOAST -->
   <div id="toastContainer" class="toast-container"></div>
 
-  <script type="module" src="/src/admin/admin.js"></script>
+  <script type="module" src="/dist/admin.bundle.js?v=1797931059"></script>
 </body>
 </html>

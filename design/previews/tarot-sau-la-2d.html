@@ -1,0 +1,230 @@
+<!doctype html>
+<html lang="vi">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Sáu thẻ Tarot · Minh họa gốc</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Signika:wght@400;600;700&display=swap">
+<style>
+  * { box-sizing: border-box; }
+  body { margin: 0; background: #152e53; color: #fff4d7; font-family: "Signika", sans-serif; }
+  main { max-width: 1240px; margin: auto; padding: 22px 18px; }
+  h1 { margin: 0; font-size: 28px; }
+  p { margin: 5px 0 16px; color: #cce4ff; }
+  #cards { display: grid; grid-template-columns: repeat(6, 1fr); gap: 10px; }
+  .pair { background: #f4e3ba; border: 2px solid #fffae8; border-radius: 10px; padding: 10px 6px; color: #573b18; }
+  .slot { width: min(100%, 158px); margin: 0 auto 10px; position: relative; aspect-ratio: 2/3; }
+  .slot img { width: 100%; display: block; height: 100%; filter: drop-shadow(1px 2px 1px #5d381e77); }
+  .rank { position: absolute; bottom: 18%; left: 12%; font-size: 20px; font-weight: 700; color: #ffe34e; text-shadow: 1px 2px 1px #231215, -1px -1px 1px #231215; }
+  .stats { position: absolute; bottom: 5%; left: 6%; right: 6%; display: flex; justify-content: space-between; align-items: center; padding: 3px 5px; background: #29170eee; border: 1px solid #b5822e; border-radius: 3px; color: #fff3df; font-weight: 700; }
+  .stats b { color: #ffda62; letter-spacing: 1px; }
+  .thumbs { display: flex; justify-content: center; gap: 9px; }
+  .thumbs img { width: 34%; height: auto; object-fit: contain; align-self: center; }
+  .classic main { max-width: 1450px; }
+  .classic #cards { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+  .classic .pair { display: flex; gap: 7px; }
+  .classic .slot { width: calc((100% - 7px) / 2); margin-bottom: 0; }
+  .classic .rank { font-size: clamp(11px, 1.55vw, 18px); }
+  .classic .stats { font-size: 12px; padding: 2px 3px; }
+  .classic .stats b { letter-spacing: 0; }
+  @media (max-width: 900px) { #cards { grid-template-columns: repeat(3, 1fr); } }
+  @media (max-width: 500px) { #cards { grid-template-columns: repeat(2, 1fr); } }
+  @media (max-width: 960px) { .classic #cards { grid-template-columns: repeat(3, 1fr); } }
+  @media (max-width: 560px) { .classic #cards { grid-template-columns: repeat(2, 1fr); } }
+</style>
+<main><h1>Sáu thẻ Tarot · Một nét vẽ cho hai cấp</h1><p>Lv.1 dùng vật liệu và trang trí đơn giản · Lv.2 giữ chi tiết vàng và đá sáng · Chữ Signika</p><div id="cards"></div></main>
+<script>
+  const classic = new URLSearchParams(location.search).get("bo") === "cu";
+  const cards = classic ? [
+    [1, "CÔNG AN", 6, 3], [2, "XÚC XẮC MA THUẬT", 5, 2],
+    [3, "NHẬN TRỢ GIÚP", 5, 3], [4, "NHANH CHÂN", 4, 2],
+    [5, "TÀI PHIỆT", 5, 2], [6, "THẦN GIỮ CỦA", 6, 3],
+    [7, "GIẢI TỎA", 7, 4], [8, "HOÁN ĐỔI", 6, 3],
+    [9, "TÀI PHÚ", 5, 2], [10, "BẢO VỆ", 6, 3],
+  ] : [
+    [11, "PHIẾU XÂY DỰNG", 5, 3], [12, "KHIÊN HỘ TỐNG", 6, 4],
+    [13, "THANH KHOẢN", 5, 3], [14, "XÚC XẮC CÂN BẰNG", 5, 3],
+    [15, "HỌC BỔNG", 4, 2], [16, "VÉ QUA TRẠM", 5, 3],
+  ];
+  if (classic) {
+    document.body.classList.add("classic");
+    document.title = "Mười thẻ Tarot · Khung và chữ mới";
+    document.querySelector("h1").textContent = document.title;
+    document.querySelector("main > p").textContent = "Mỗi cặp gồm Lv.1 bên trái và Lv.2 bên phải. Tranh giữ nguyên, tên dùng Signika.";
+  }
+  const gold = ["#fff6b8", "#efc052", "#915119", "#ffda79"];
+  // Deep background, midtone, highlight, title ink. Each item keeps its own color family.
+  const palettes = [
+    [["#133f41", "#32796f", "#9edcc6", "#103433"], ["#092f37", "#098d8b", "#affff2", "#0a363f"]], // Blueprint
+    [["#163654", "#32769f", "#a0daf0", "#142d48"], ["#0b2855", "#2169bf", "#acebff", "#10295b"]], // Shield
+    [["#512a20", "#a7683b", "#f7bc7f", "#49271b"], ["#501b21", "#be612e", "#ffda85", "#5a2522"]], // Chest
+    [["#34234c", "#72629a", "#d0b6ec", "#302448"], ["#321753", "#8146bd", "#e5b8ff", "#351d58"]], // Dice
+    [["#293451", "#57699a", "#cbd7fb", "#28354f"], ["#191e59", "#555ed2", "#eee1bf", "#222956"]], // Book
+    [["#28463b", "#52855b", "#b6df91", "#294435"], ["#143b2c", "#35a572", "#e3fb91", "#174535"]], // Ticket
+  ];
+
+  function paint(ctx, atlas, index, name, level, original) {
+    const theme = original ? null : palettes[index][level - 1];
+    const premium = theme && level === 2;
+    const accents = theme ? [theme[2], theme[1], theme[0]] : level === 1
+      ? ["#90cd8e", "#398969", "#173d35"] : ["#df9f6c", "#a74e37", "#512927"];
+    const ramp = (x, y, x2, y2, colors) => {
+      const gradient = ctx.createLinearGradient(x, y, x2, y2);
+      colors.forEach((c, i) => gradient.addColorStop(i / (colors.length - 1), c));
+      return gradient;
+    };
+    const rounded = (x, y, width, height, radius, fill, outline, lineWidth = 1) => {
+      ctx.beginPath(); ctx.roundRect(x, y, width, height, radius);
+      if (fill) { ctx.fillStyle = fill; ctx.fill(); }
+      if (outline) { ctx.lineWidth = lineWidth; ctx.strokeStyle = outline; ctx.stroke(); }
+    };
+    const corner = (x, y, sx, sy) => {
+      ctx.save(); ctx.translate(x, y); ctx.scale(sx, sy);
+      ctx.beginPath();
+      ctx.moveTo(0, 28); ctx.lineTo(0, 9); ctx.quadraticCurveTo(0, 0, 9, 0);
+      ctx.lineTo(31, 0); ctx.lineTo(27, 7); ctx.lineTo(17, 7);
+      ctx.quadraticCurveTo(15, 18, 0, 28); ctx.closePath();
+      ctx.fillStyle = ramp(1, 1, 19, 19, [gold[0], gold[1], "#be782c"]);
+      ctx.fill(); ctx.strokeStyle = "#935921"; ctx.lineWidth = 0.9; ctx.stroke();
+      ctx.translate(8, 8);
+      if (level === 2) ctx.rotate(Math.PI / 4);
+      const gemSize = premium ? 9.8 : 7;
+      rounded(-gemSize / 2, -gemSize / 2, gemSize, gemSize, level === 1 ? 4 : 1,
+        ramp(0,-3,0,3,accents), premium ? "#fff2ae" : "#7d4c20");
+      ctx.restore();
+    };
+    const metal = premium
+      ? ["#96511a", "#fff6c9", "#e6a32e", "#fff0a4", "#9c5722"]
+      : [gold[2], gold[0], gold[1], gold[0], gold[2]];
+    rounded(1, 1, 202, 304, 11, ramp(2, 0, 202, 0, metal), "#784314", 1.3);
+    rounded(5, 6, 194, 292, 8, ramp(0, 20, 204, 260, [...accents, accents[1]]), gold[3], 1.7);
+    ctx.save();
+    ctx.beginPath(); ctx.roundRect(10, 24, 184, 266, 3); ctx.clip();
+    if (original) {
+      const w = original.naturalWidth, h = original.naturalHeight;
+      // Preserve the illustration from the old face. Crop only its heading and rails.
+      ctx.drawImage(original, w * 12 / 204, h * 46 / 306, w * 180 / 204, h * 242 / 306,
+        10, 50, 184, 240);
+    } else {
+      const field = [theme[0], theme[1], theme[0]];
+      ctx.fillStyle = ramp(18, 48, 174, 280, field);
+      ctx.fillRect(10, 24, 184, 266);
+      const spotlight = ctx.createRadialGradient(101, 148, 14, 101, 153, 115);
+      spotlight.addColorStop(0, theme[2] + (premium ? "cc" : "64"));
+      spotlight.addColorStop(0.55, theme[2] + (premium ? "68" : "26"));
+      spotlight.addColorStop(1, "#ffffff00");
+      ctx.fillStyle = spotlight; ctx.fillRect(10, 24, 184, 266);
+      for (let i = 0; i < (premium ? 15 : 3); i++) {
+        const x = 13 + ((i * 43 + index * 23) % 176), y = 52 + ((i * 83 + 34) % 228);
+        const radius = i % 4 ? 0.75 : premium ? 2.5 : 1.8;
+        ctx.fillStyle = premium ? "#fff6c9d0" : "#fff4c58c";
+        ctx.beginPath(); ctx.moveTo(x - radius, y); ctx.lineTo(x - 0.5, y - 0.5);
+        ctx.lineTo(x, y - radius); ctx.lineTo(x + 0.5, y - 0.5);
+        ctx.lineTo(x + radius, y); ctx.lineTo(x + 0.5, y + 0.5);
+        ctx.lineTo(x, y + radius); ctx.lineTo(x - 0.5, y + 0.5); ctx.closePath(); ctx.fill();
+      }
+      const sprite = atlas[index];
+      const artSize = premium ? 180 : 173;
+      const fit = Math.min(artSize / sprite.width, artSize / sprite.height);
+      const dw = sprite.width * fit, dh = sprite.height * fit;
+      ctx.shadowColor = level === 1 ? "#273d18aa" : "#411817bb";
+      ctx.shadowBlur = premium ? 8 : 2; ctx.shadowOffsetY = 5;
+      ctx.drawImage(sprite.image, sprite.x, sprite.y, sprite.width, sprite.height,
+        102 - dw / 2, 153 - dh / 2, dw, dh);
+    }
+    ctx.restore();
+    rounded(9, 22, 186, 269, 4, null, gold[1], 1.1);
+    if (premium) rounded(6, 6, 192, 294, 8, null, "#ffe7a4", 1.6);
+    const titleBar = theme ? [theme[3], theme[0], theme[3]]
+      : level === 1 ? ["#316849", "#21565a", "#163c3f"] : ["#824631", "#673638", "#4c292c"];
+    rounded(9, 23, 186, 30, 4, ramp(12, 22, 190, 51, titleBar), premium ? "#ffe7a4" : "#f0ce80", premium ? 1.7 : 1.3);
+    let fontSize = 17;
+    do { ctx.font = `700 ${fontSize--}px "Signika", sans-serif`; } while (ctx.measureText(name).width > 169);
+    ctx.textAlign = "center"; ctx.textBaseline = "middle"; ctx.lineJoin = "round";
+    ctx.lineWidth = 2.3; ctx.strokeStyle = level === 1 ? "#102c28" : "#391c21"; ctx.strokeText(name, 102, 38);
+    const lettering = theme ? ["#fffde8", premium ? "#ffe9b9" : "#eeefdf"]
+      : level === 1 ? ["#fffde8", "#c5f6d8"] : ["#fffde8", "#ffdab0"];
+    ctx.fillStyle = ramp(0, 29, 0, 47, lettering);
+    ctx.fillText(name, 102, 38);
+    corner(2, 2, 1, 1); corner(202, 2, -1, 1);
+    corner(2, 304, 1, -1); corner(202, 304, -1, -1);
+  }
+
+  async function makeCards() {
+    const atlas = new Image();
+    const originals = new Map();
+    if (classic) await Promise.all(cards.flatMap(([id]) => [1, 2].map(async level => {
+      const image = new Image();
+      image.src = `../../assets/gameplay/tarot/previous-illustrations/lv${level}/card_${id}.png`;
+      await image.decode();
+      originals.set(`${level}/${id}`, image);
+    })));
+    let sprites, upgradedSprites;
+    if (!classic) {
+      atlas.src = "tarot-sau-la-minh-hoa-goc.png";
+      const starterAtlas = new Image();
+      starterAtlas.src = "tarot-sau-la-lv1-dong-bo.png";
+      await Promise.all([atlas.decode(), starterAtlas.decode()]);
+      const cropIllustration = (source, index) => {
+        const tw = Math.floor(source.naturalWidth / 3), th = Math.floor(source.naturalHeight / 2);
+        const x = (index % 3) * tw, y = Math.floor(index / 3) * th;
+        const image = document.createElement("canvas");
+        image.width = tw; image.height = th;
+        const mask = image.getContext("2d");
+        mask.drawImage(source, x + 3, y + 3, tw - 6, th - 6, 0, 0, tw, th);
+        // Feather the illustrated backdrop so the full green or red card face reads through.
+        mask.globalCompositeOperation = "destination-in";
+        const vignette = mask.createRadialGradient(tw / 2, th / 2, tw * 0.33,
+          tw / 2, th / 2, tw * 0.66);
+        vignette.addColorStop(0, "#fff");
+        vignette.addColorStop(1, "#fff0");
+        mask.fillStyle = vignette; mask.fillRect(0, 0, tw, th);
+        for (const [dx, dy] of [[tw, 0], [0, th]]) {
+          const edge = mask.createLinearGradient(0, 0, dx, dy);
+          edge.addColorStop(0, "#fff0"); edge.addColorStop(.13, "#fff");
+          edge.addColorStop(.87, "#fff"); edge.addColorStop(1, "#fff0");
+          mask.fillStyle = edge; mask.fillRect(0, 0, tw, th);
+        }
+        return { image, x: 0, y: 0, width: tw, height: th };
+      };
+      sprites = cards.map((_, index) => cropIllustration(starterAtlas, index));
+      upgradedSprites = cards.map((_, index) => cropIllustration(atlas, index));
+    }
+    const font = await document.fonts.load('700 16px Signika', cards.map(([,name]) => name).join(" "));
+    if (!font.length || font.some(face => face.status !== "loaded")) throw new Error("Thiếu font Signika");
+    const assets = {};
+    const exportPng = (canvas, width, height) => {
+      const output = document.createElement("canvas");
+      output.width = width; output.height = height;
+      const ctx = output.getContext("2d");
+      ctx.imageSmoothingQuality = "high";
+      ctx.drawImage(canvas, 0, 0, width, height);
+      return output.toDataURL("image/png");
+    };
+    for (let index = 0; index < cards.length; index++) {
+      const [id, name] = cards[index];
+      for (const level of [1, 2]) {
+        const canvas = document.createElement("canvas");
+        canvas.width = 612; canvas.height = 918;
+        const ctx = canvas.getContext("2d");
+        const original = originals.get(`${level}/${id}`);
+        ctx.scale(3, 3);
+        paint(ctx, level === 2 ? upgradedSprites : sprites, index, name, level, original);
+        assets[`lv${level}/card_${id}.png`] = exportPng(canvas,
+          original?.naturalWidth ?? 204, original?.naturalHeight ?? (level === 1 ? 299 : 306));
+        assets[`lv${level}/resize/card_${id}.png`] = exportPng(canvas,
+          level === 1 ? (classic && id !== 9 ? 220 : 225) : 102, level === 1 ? 330 : 153);
+      }
+    }
+    document.querySelector("#cards").innerHTML = cards.map(([id, name, first, second]) => {
+      const item = (level, turns) => `<div class="slot">
+        <img src="${assets[`lv${level}/card_${id}.png`]}" alt="${name} Lv.${level}">
+        <span class="rank">LV.${level}</span><div class="stats"><span>${turns} lượt</span><b>${level === 1 ? "★★" : "★★★"}</b></div></div>`;
+      return `<section class="pair">${item(1, first)}${item(2, second)}</section>`;
+    }).join("");
+    await Promise.all([...document.images].map(image => image.decode()));
+    window.tarotAssets = assets;
+    document.body.dataset.test = "PASS";
+  }
+  makeCards().catch(error => { document.body.dataset.test = "FAIL " + error.message; });
+</script>
+</html>

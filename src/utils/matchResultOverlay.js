@@ -1,6 +1,8 @@
 import { SERVER_URL } from "../config.js";
 import { getCandyButtonDataURL } from "./candyButton.js";
 import { getCreamLinenDataURL } from "./creamPanel.js";
+import { LUCK_BOOK_URL } from "./tarotCardVisuals.js";
+import { seasonRankIcon, seasonRankProgress } from "../shared/seasonRanks.js";
 
 /**
  * Màn hình kết quả trận đấu chuẩn mẫu CPVM + chọn 1 trong 3 rương quà (Lọ Nâng Thẻ / Ecoin / Chúc may mắn).
@@ -30,7 +32,7 @@ export function showMatchResultOverlay(scene, {
         position: fixed;
         z-index: 9800;
         overflow: hidden;
-        font-family: 'Signika', 'Segoe UI', sans-serif;
+        font-family: "Signika", sans-serif;
         user-select: none;
         display: flex;
         flex-direction: column;
@@ -597,6 +599,7 @@ export function showMatchResultOverlay(scene, {
 
   // Chuẩn hóa danh sách 4 hàng người chơi (ưu tiên players_summary từ server, fallback gamePlayers)
   const winnerIds = (Array.isArray(data.winner_ids) ? data.winner_ids : [data.winner_user_id]).map(Number);
+  const seasonExp = Number(data.season_exp?.[myUserId] || 0);
   const bet = Number(data.bet_ecoin) || 5000;
   const winAmount = Number(data.win_amount) || bet;
 
@@ -618,7 +621,7 @@ export function showMatchResultOverlay(scene, {
 
   // Sắp xếp người THẮNG lên đầu
   rowsData = [...rowsData].sort((a, b) => Number(b.is_winner) - Number(a.is_winner));
-  while (rowsData.length < 4) rowsData.push(null);
+  while (!data.solo_duel && !data.roll_limit && rowsData.length < 4) rowsData.push(null);
   rowsData = rowsData.slice(0, 4);
 
   const root = document.createElement("div");
@@ -694,7 +697,7 @@ export function showMatchResultOverlay(scene, {
   const heroWrap = document.createElement("div");
   heroWrap.className = "cpvm-res-hero";
 
-  const titleLabel = isWinner ? "THẮNG" : "THUA";
+  const titleLabel = data.draw ? "HÒA" : isWinner ? "THẮNG" : "THUA";
   const gradStops = isWinner
     ? `<stop offset="0%" stop-color="#fff799"/>
        <stop offset="48%" stop-color="#ffe047"/>
@@ -736,7 +739,7 @@ export function showMatchResultOverlay(scene, {
           <feDropShadow dx="0" dy="5" stdDeviation="3" flood-color="#000000" flood-opacity="0.52"/>
         </filter>
       </defs>
-      <g filter="url(#cpvmTitleShadow)" font-family="Signika, 'Segoe UI', sans-serif" font-weight="800" font-size="66" letter-spacing="2" text-anchor="middle">
+      <g filter="url(#cpvmTitleShadow)" font-family="Signika, sans-serif" font-weight="800" font-size="66" letter-spacing="2" text-anchor="middle">
         <text x="170" y="68" fill="none" stroke="${outerStroke}" stroke-width="12" stroke-linejoin="round" stroke-linecap="round">${titleLabel}</text>
         <text x="170" y="68" fill="none" stroke="${innerStroke}" stroke-width="4.8" stroke-linejoin="round" stroke-linecap="round">${titleLabel}</text>
         <text x="170" y="68" fill="url(#cpvmTitleGrad)">${titleLabel}</text>
@@ -750,6 +753,49 @@ export function showMatchResultOverlay(scene, {
   board.className = "cpvm-res-board";
   const dashed = document.createElement("div");
   dashed.className = "cpvm-res-dashed";
+  if (data.reason === "roll_limit" && Array.isArray(data.scores)) {
+    const summary = document.createElement("div");
+    summary.style.cssText = "text-align:center;color:#62400c;font-weight:700;padding:4px 8px 8px";
+    summary.textContent = "Đủ " + data.roll_limit + " lần tung · Tiền mặt + vốn Tinh Cầu" +
+      (data.draw ? " · Hòa, không trừ cược" : "");
+    const totals = document.createElement("div");
+    totals.style.cssText = "display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:3px;font-size:.88em";
+    const money = value => Number(value).toLocaleString("vi-VN");
+    for (const score of data.scores) {
+      const row = document.createElement("div");
+      const name = data.is_team ? score.members.map(id => rowsData.find(p => Number(p.user_id) === id)?.name).join(" & ") : score.name;
+      row.textContent = name + " · " + money(score.cash) + " + " + money(score.invested) + " = " + money(score.score);
+      totals.appendChild(row);
+    }
+    summary.appendChild(totals);
+    dashed.appendChild(summary);
+  } else if (data.solo_duel && Array.isArray(data.scores)) {
+    const summary = document.createElement("div");
+    summary.style.cssText = "text-align:center;color:#62400c;font-weight:700;padding:4px 8px 8px";
+    const reason = data.reason === "time_limit" ? "Hết giờ" : "Hết lượt";
+    summary.textContent = `${reason} · Điểm thế trận${data.demo_match ? " · Ván thử" : ""}`;
+    const totals = document.createElement("div");
+    totals.style.cssText = "font-size:.9em;line-height:1.4";
+    const money = value => Number(value).toLocaleString("vi-VN");
+    for (const score of data.scores) {
+      const row = document.createElement("div");
+      const debt = score.rent_owed - score.rent_due;
+      const control = score.control == null ? "" : ` + ${money(score.control)} kiểm soát`;
+      row.textContent = `${score.name} · ${money(score.cash)} tiền mặt + ${money(score.invested)} vốn Tinh Cầu${control}${debt ? ` ${debt > 0 ? "+" : "−"} ${money(Math.abs(debt))} tiền thuê` : ""} = ${money(score.score)}`;
+      totals.appendChild(row);
+    }
+    if (data.scores.length === 2 && data.draw_margin != null) {
+      const rule = document.createElement("div");
+      rule.textContent = "Điểm kiểm soát bằng 25% tổng tiền thuê Tinh Cầu theo cấp và chuỗi.";
+      totals.appendChild(rule);
+      const gap = document.createElement("div");
+      const difference = Math.abs(data.scores[0].score - data.scores[1].score);
+      gap.textContent = `Chênh ${money(difference)} điểm · Ngưỡng hòa ${money(data.draw_margin)}${data.draw && !data.demo_match ? " · Không trừ cược" : ""}`;
+      totals.appendChild(gap);
+    }
+    summary.appendChild(totals);
+    dashed.appendChild(summary);
+  }
 
   // 4 hàng kết quả với hiệu ứng trượt xuất hiện tuần tự & chạy số mượt mà
   const countUpTargets = [];
@@ -782,7 +828,7 @@ export function showMatchResultOverlay(scene, {
 
     rEl.className = `cpvm-res-row ${isWinRow ? "win" : "lose"}`;
     rEl.innerHTML = `
-      <div class="cpvm-res-tag ${isWinRow ? "win" : "lose"}">${isWinRow ? "THẮNG" : "THUA"}</div>
+      <div class="cpvm-res-tag ${isWinRow ? "win" : "lose"}">${data.draw ? "HÒA" : isWinRow ? "THẮNG" : "THUA"}</div>
       <div class="cpvm-res-ava">
         <img src="${avFile}" onerror="this.style.display='none';" alt="" />
       </div>
@@ -887,7 +933,7 @@ export function showMatchResultOverlay(scene, {
         qtyText = `+${Number(rw.amount || 0).toLocaleString("vi-VN")}`;
       } else if (rw.type === "potion") {
         title = "Sách Cổ May Mắn";
-        iconHtml = `<img src="assets/gameplay/books/15.png" style="width:72px;height:72px;object-fit:contain;filter:drop-shadow(0 4px 10px rgba(80,20,120,0.55));" alt="Sách Cổ" />`;
+        iconHtml = `<img src="${LUCK_BOOK_URL}" style="width:72px;height:72px;object-fit:contain;filter:drop-shadow(0 4px 10px rgba(80,20,120,0.55));" alt="Sách Cổ" />`;
         qtyText = `${Number(rw.amount || 1)}`;
       } else {
         title = "May Mắn";
@@ -1074,7 +1120,32 @@ export function showMatchResultOverlay(scene, {
 
   giftArea.appendChild(giftLeft);
   giftArea.appendChild(chestsWrap);
-  dashed.appendChild(giftArea);
+  if (!data.demo_match) dashed.appendChild(giftArea);
+  if (seasonExp > 0) {
+    const label = document.createElement("div");
+    const earned = data.season_rank?.[myUserId];
+    label.className = "cpvm-season-result";
+    label.style.cssText = "display:flex;align-items:center;justify-content:center;gap:7px;text-align:center;color:#176a45;font-weight:900;font-size:15px;";
+    const text = document.createElement("span");
+    text.textContent = `+${seasonExp} EXP mùa`;
+    if (earned) {
+      const { tier, next, remaining } = seasonRankProgress(earned.exp);
+      const promotion = earned.previousTier !== tier.id;
+      const badge = document.createElement("img");
+      badge.src = seasonRankIcon(tier.id);
+      badge.alt = "";
+      badge.width = badge.height = 34;
+      text.textContent += promotion ? ` · Lên bậc ${tier.name}`
+        : next ? ` · Còn ${remaining.toLocaleString("vi-VN")} EXP lên ${next.name}` : ` · ${tier.name}`;
+      label.append(badge);
+      if (promotion && !globalThis.matchMedia?.("(prefers-reduced-motion: reduce)").matches) {
+        badge.animate?.([{ transform: "scale(.7)", opacity: .25 }, { transform: "scale(1.08)", opacity: 1 }, { transform: "scale(1)" }],
+          { duration: 450, easing: "ease-out" });
+      }
+    }
+    label.append(text);
+    dashed.prepend(label);
+  }
   board.appendChild(dashed);
   root.appendChild(board);
 
@@ -1090,7 +1161,7 @@ export function showMatchResultOverlay(scene, {
   } else {
     continueBtn.textContent = "TIẾP TỤC";
   }
-  continueBtn.style.display = "none";
+  if (!data.demo_match) continueBtn.style.display = "none";
   continueBtn.onclick = () => {
     closeMatchResultOverlay();
     if (typeof onClose === "function") onClose();

@@ -6,17 +6,18 @@ const questionsRepo = {
    * @returns {Promise<Object|null>} Câu hỏi nếu có, null nếu không tìm thấy.
    */
   async getRandomQuestion() {
-    const [rows] = await db.query(`
+    const [question] = await this.getRandomQuestions(1);
+    return question ?? null;
+  },
+
+  async getRandomQuestions(limit, reader = db) {
+    const [rows] = await reader.query(`
       SELECT id, question, option_a, option_b, option_c, option_d, correct_answer
       FROM questions
       ORDER BY RAND()
-      LIMIT 1
-    `);
-
-    if (rows.length === 0) return null;
-
-    const q = rows[0];
-    return {
+      LIMIT ?
+    `, [limit]);
+    return rows.map(q => ({
       id: q.id,
       question: q.question,
       A: q.option_a,
@@ -24,7 +25,7 @@ const questionsRepo = {
       C: q.option_c,
       D: q.option_d,
       correct: q.correct_answer
-    };
+    }));
   }
 };
 

@@ -2,6 +2,8 @@
  * ChatWidget — Widget chat với scrollable message area + nút Micro đồng bộ (tùy chọn)
  */
 import voiceChat from "../../utils/voiceChatManager.js";
+import { ANNOUNCEMENT_BADGE_FRAMES } from "../../utils/gameIcons.js";
+import { DEFAULT_WORLD_ANNOUNCEMENT, decodeWorldAnnouncement, normalizeAnnouncementBadge } from "../../shared/worldAnnouncement.js";
 
 export function drawMicVectorIcon(g, cx, cy, scale = 1, active = false) {
   const col = active ? 0xffffff : 0xcbd5e1;
@@ -25,6 +27,330 @@ export function drawMicVectorIcon(g, cx, cy, scale = 1, active = false) {
   g.moveTo(cx - 4.8 * scale, cy + 10.5 * scale);
   g.lineTo(cx + 4.8 * scale, cy + 10.5 * scale);
   g.strokePath();
+}
+
+/**
+ * Dựng texture khung chat kính xanh hoàng gia 3D (HiDPI 2x) đồng bộ phong cách game.
+ */
+function buildChatPanelTexture(scene, w, h, footerH) {
+  const rw = Math.max(120, Math.round(w));
+  const rh = Math.max(80, Math.round(h));
+  const fh = Math.round(footerH);
+  const key = `chat_panel_glass_v2_${rw}x${rh}_${fh}`;
+  if (scene.textures.exists(key)) return key;
+
+  const DPR = 2;
+  const tex = scene.textures.createCanvas(key, rw * DPR, rh * DPR);
+  const ctx = tex.getContext();
+  ctx.scale(DPR, DPR);
+  ctx.imageSmoothingEnabled = true;
+  ctx.imageSmoothingQuality = "high";
+
+  const rTR = 16;
+  const tracePanel = (inset = 0) => {
+    const x0 = inset;
+    const y0 = inset;
+    const x1 = rw - inset;
+    const y1 = rh;
+    const rr = Math.max(4, rTR - inset);
+    ctx.beginPath();
+    ctx.moveTo(x0, y0);
+    ctx.lineTo(x1 - rr, y0);
+    ctx.arcTo(x1, y0, x1, y0 + rr, rr);
+    ctx.lineTo(x1, y1);
+    ctx.lineTo(x0, y1);
+    ctx.closePath();
+  };
+
+  // 1) Nền kính xanh sapphire sâu chuyển sắc mềm
+  ctx.save();
+  tracePanel(0);
+  ctx.clip();
+
+  const bgGrad = ctx.createLinearGradient(0, 0, 0, rh);
+  bgGrad.addColorStop(0.00, "rgba(10, 42, 88, 0.78)");
+  bgGrad.addColorStop(0.58, "rgba(6, 28, 64, 0.83)");
+  bgGrad.addColorStop(1.00, "rgba(4, 19, 46, 0.89)");
+  ctx.fillStyle = bgGrad;
+  ctx.fillRect(0, 0, rw, rh);
+
+  // Ánh sáng kính dịu ở mép trên & góc trên trái
+  const topGlow = ctx.createLinearGradient(0, 0, 0, 36);
+  topGlow.addColorStop(0.0, "rgba(130, 218, 255, 0.16)");
+  topGlow.addColorStop(0.6, "rgba(72, 168, 248, 0.04)");
+  topGlow.addColorStop(1.0, "rgba(72, 168, 248, 0)");
+  ctx.fillStyle = topGlow;
+  ctx.fillRect(0, 0, rw, 36);
+
+  // Vùng thanh nhập liệu đáy đậm hơn nhẹ tạo phân tầng rõ ràng
+  const footY = rh - fh;
+  const footGrad = ctx.createLinearGradient(0, footY, 0, rh);
+  footGrad.addColorStop(0.0, "rgba(3, 16, 38, 0.32)");
+  footGrad.addColorStop(1.0, "rgba(2, 12, 30, 0.52)");
+  ctx.fillStyle = footGrad;
+  ctx.fillRect(0, footY, rw, fh);
+
+  // Đường phân tách sáng mảnh mờ dần 2 đầu giữa vùng tin nhắn và thanh nhập
+  const sepGrad = ctx.createLinearGradient(10, 0, rw - 10, 0);
+  sepGrad.addColorStop(0.00, "rgba(120, 210, 255, 0)");
+  sepGrad.addColorStop(0.15, "rgba(120, 210, 255, 0.24)");
+  sepGrad.addColorStop(0.85, "rgba(120, 210, 255, 0.24)");
+  sepGrad.addColorStop(1.00, "rgba(120, 210, 255, 0)");
+  ctx.fillStyle = sepGrad;
+  ctx.fillRect(10, footY, rw - 20, 1);
+  ctx.restore();
+
+  // 2) Viền sáng kính xanh lam trên & phải (chừa cạnh trái và đáy sát mép màn hình)
+  ctx.save();
+  const borderGrad = ctx.createLinearGradient(0, 0, rw, rh);
+  borderGrad.addColorStop(0.00, "rgba(155, 228, 255, 0.72)");
+  borderGrad.addColorStop(0.45, "rgba(74, 174, 248, 0.56)");
+  borderGrad.addColorStop(1.00, "rgba(42, 118, 206, 0.42)");
+  ctx.beginPath();
+  ctx.moveTo(0, 0.75);
+  ctx.lineTo(rw - rTR, 0.75);
+  ctx.arcTo(rw - 0.75, 0.75, rw - 0.75, rTR, rTR - 0.75);
+  ctx.lineTo(rw - 0.75, rh);
+  ctx.strokeStyle = borderGrad;
+  ctx.lineWidth = 1.5;
+  ctx.stroke();
+
+  // Vệt highlight kính trắng mảnh phía trong mép trên
+  ctx.beginPath();
+  ctx.moveTo(0, 2.2);
+  ctx.lineTo(rw - rTR - 2, 2.2);
+  ctx.strokeStyle = "rgba(224, 247, 255, 0.24)";
+  ctx.lineWidth = 1;
+  ctx.stroke();
+  ctx.restore();
+
+  tex.refresh();
+  return key;
+}
+
+/**
+ * Dựng texture nút tròn thủy tinh 3D xanh dương đồng bộ 100% giữa Emoji / Gửi / Micro (HiDPI 2x).
+ * Cùng đường kính, cùng độ bóng kính, cùng ánh sáng và viền như nút tròn chuẩn của game (microphone/return).
+ */
+function buildChatOrbTexture(scene, kind, diameter, { hover = false, active = true, speaking = false } = {}) {
+  const d = Math.round(diameter);
+  const pad = 5;
+  const cw = d + pad * 2;
+  const ch = d + pad * 2;
+  const key = `chat_orb_v2_${kind}_${d}_${hover ? 1 : 0}_${active ? 1 : 0}_${speaking ? 1 : 0}`;
+  if (scene.textures.exists(key)) return { key, cw, ch };
+
+  const DPR = 2;
+  const tex = scene.textures.createCanvas(key, cw * DPR, ch * DPR);
+  const ctx = tex.getContext();
+  ctx.scale(DPR, DPR);
+  ctx.imageSmoothingEnabled = true;
+  ctx.imageSmoothingQuality = "high";
+
+  const cx = cw / 2;
+  const cy = ch / 2;
+  const r = d / 2;
+
+  const isMuted = kind === "mic" && !active;
+
+  // 1) Hào quang ngoài khi đang nói hoặc hover + bóng đổ 3D mềm
+  ctx.save();
+  if (speaking) {
+    ctx.shadowColor = "rgba(44, 245, 178, 0.85)";
+    ctx.shadowBlur = 7;
+    ctx.shadowOffsetY = 0;
+  } else {
+    ctx.shadowColor = hover ? "rgba(64, 200, 255, 0.52)" : "rgba(2, 16, 44, 0.48)";
+    ctx.shadowBlur = hover ? 6 : 4;
+    ctx.shadowOffsetY = hover ? 1.5 : 2;
+  }
+  ctx.beginPath();
+  ctx.arc(cx, cy, r - 0.5, 0, Math.PI * 2);
+  ctx.fillStyle = isMuted ? "#0c2548" : "#0035a8";
+  ctx.fill();
+  ctx.restore();
+
+  // 2) Viền ngoài vát kính sáng (từ xanh băng trên xuống xanh hoàng gia dưới)
+  const rimGrad = ctx.createLinearGradient(cx, cy - r, cx, cy + r);
+  if (speaking) {
+    rimGrad.addColorStop(0.0, "#d6fff2");
+    rimGrad.addColorStop(0.5, "#2de5a8");
+    rimGrad.addColorStop(1.0, "#057a62");
+  } else if (isMuted) {
+    rimGrad.addColorStop(0.0, hover ? "#a9d5f5" : "#89b7db");
+    rimGrad.addColorStop(0.5, hover ? "#4682b8" : "#376796");
+    rimGrad.addColorStop(1.0, "#173458");
+  } else {
+    rimGrad.addColorStop(0.0, hover ? "#d9fbff" : "#9cf0ff");
+    rimGrad.addColorStop(0.45, hover ? "#38c6ff" : "#18a8ff");
+    rimGrad.addColorStop(1.0, "#0046c7");
+  }
+  ctx.beginPath();
+  ctx.arc(cx, cy, r, 0, Math.PI * 2);
+  ctx.fillStyle = rimGrad;
+  ctx.fill();
+
+  // 3) Khối cầu thủy tinh 3D bên trong (radial gradient có chiều sâu)
+  const innerR = r - 1.7;
+  ctx.save();
+  ctx.beginPath();
+  ctx.arc(cx, cy, innerR, 0, Math.PI * 2);
+  ctx.clip();
+
+  const orbGrad = ctx.createRadialGradient(
+    cx - innerR * 0.25, cy - innerR * 0.38, innerR * 0.1,
+    cx, cy + innerR * 0.12, innerR * 1.18
+  );
+  if (speaking) {
+    orbGrad.addColorStop(0.00, "#75ffd2");
+    orbGrad.addColorStop(0.42, "#15c798");
+    orbGrad.addColorStop(0.82, "#067d70");
+    orbGrad.addColorStop(1.00, "#034b4d");
+  } else if (isMuted) {
+    orbGrad.addColorStop(0.00, hover ? "#4c89c2" : "#3a6e9e");
+    orbGrad.addColorStop(0.48, hover ? "#26598f" : "#1f4b7a");
+    orbGrad.addColorStop(0.86, "#123259");
+    orbGrad.addColorStop(1.00, "#0b2240");
+  } else {
+    orbGrad.addColorStop(0.00, hover ? "#6be4ff" : "#3fd2ff");
+    orbGrad.addColorStop(0.40, hover ? "#1aa2ff" : "#0b82f5");
+    orbGrad.addColorStop(0.82, "#0249cb");
+    orbGrad.addColorStop(1.00, "#002e96");
+  }
+  ctx.fillStyle = orbGrad;
+  ctx.fillRect(cx - innerR, cy - innerR, innerR * 2, innerR * 2);
+
+  // Vòng phản xạ sáng đáy cầu (bounce light tạo khối tròn 3D mọng)
+  const botBounce = ctx.createRadialGradient(cx, cy + innerR * 0.92, 1, cx, cy + innerR * 0.92, innerR * 0.85);
+  botBounce.addColorStop(0.0, isMuted ? "rgba(145, 202, 245, 0.26)" : "rgba(115, 238, 255, 0.45)");
+  botBounce.addColorStop(1.0, "rgba(115, 238, 255, 0)");
+  ctx.fillStyle = botBounce;
+  ctx.fillRect(cx - innerR, cy - innerR, innerR * 2, innerR * 2);
+
+  // Bóng kính cong nửa trên (gloss dome)
+  const dome = ctx.createLinearGradient(cx, cy - innerR, cx, cy);
+  dome.addColorStop(0.0, isMuted ? "rgba(255, 255, 255, 0.28)" : "rgba(255, 255, 255, 0.42)");
+  dome.addColorStop(1.0, "rgba(255, 255, 255, 0.0)");
+  ctx.beginPath();
+  ctx.ellipse(cx, cy - innerR * 0.42, innerR * 0.78, innerR * 0.46, 0, 0, Math.PI * 2);
+  ctx.fillStyle = dome;
+  ctx.fill();
+
+  // Điểm lóe kính nghiêng góc trên trái (y hệt microphone.png & return.png)
+  ctx.save();
+  ctx.translate(cx - innerR * 0.44, cy - innerR * 0.46);
+  ctx.rotate(-0.66);
+  ctx.fillStyle = isMuted ? "rgba(255, 255, 255, 0.50)" : "rgba(255, 255, 255, 0.84)";
+  ctx.beginPath();
+  ctx.ellipse(0, 0, innerR * 0.26, innerR * 0.13, 0, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.restore();
+
+  // Vòng viền mảnh phía trong tạo độ dày pha lê
+  ctx.beginPath();
+  ctx.arc(cx, cy, innerR - 0.5, 0, Math.PI * 2);
+  ctx.strokeStyle = isMuted ? "rgba(186, 224, 255, 0.24)" : "rgba(180, 246, 255, 0.36)";
+  ctx.lineWidth = 0.9;
+  ctx.stroke();
+  ctx.restore();
+
+  // 4) Biểu tượng 3D trắng ánh băng bên trong — đồng bộ tỷ lệ & bóng đổ cho cả 3 nút
+  const iconFill = ctx.createLinearGradient(cx, cy - 8, cx, cy + 8);
+  if (isMuted) {
+    iconFill.addColorStop(0.0, "#eef6ff");
+    iconFill.addColorStop(1.0, "#9dc0df");
+  } else {
+    iconFill.addColorStop(0.0, "#ffffff");
+    iconFill.addColorStop(1.0, "#bcefff");
+  }
+
+  ctx.save();
+  ctx.shadowColor = isMuted ? "rgba(7, 24, 48, 0.55)" : "rgba(0, 38, 128, 0.62)";
+  ctx.shadowBlur = 2.5;
+  ctx.shadowOffsetY = 1.1;
+
+  if (kind === "emoji") {
+    // Mặt cười sắc nét cân đối
+    const fr = r * 0.52;
+    ctx.beginPath();
+    ctx.arc(cx, cy, fr, 0, Math.PI * 2);
+    ctx.fillStyle = iconFill;
+    ctx.fill();
+
+    // Tắt bóng khi vẽ mắt & miệng bên trong mặt cười
+    ctx.shadowColor = "transparent";
+    ctx.fillStyle = "#0353b8";
+    ctx.beginPath();
+    ctx.arc(cx - fr * 0.36, cy - fr * 0.18, 1.35, 0, Math.PI * 2);
+    ctx.arc(cx + fr * 0.36, cy - fr * 0.18, 1.35, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.strokeStyle = "#0353b8";
+    ctx.lineWidth = 1.6;
+    ctx.lineCap = "round";
+    ctx.beginPath();
+    ctx.arc(cx, cy - fr * 0.04, fr * 0.50, 0.18 * Math.PI, 0.82 * Math.PI, false);
+    ctx.stroke();
+  } else if (kind === "send") {
+    // Bong bóng thoại bo tròn có đuôi + 3 chấm ngang cân giữa
+    ctx.fillStyle = iconFill;
+    ctx.beginPath();
+    ctx.ellipse(cx, cy - 0.8, 8.6, 6.4, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.beginPath();
+    ctx.moveTo(cx - 5.2, cy + 3.2);
+    ctx.lineTo(cx - 1.2, cy + 4.4);
+    ctx.lineTo(cx - 6.6, cy + 7.6);
+    ctx.closePath();
+    ctx.fill();
+
+    ctx.shadowColor = "transparent";
+    ctx.fillStyle = "#0353b8";
+    [-3.6, 0, 3.6].forEach((dx) => {
+      ctx.beginPath();
+      ctx.arc(cx + dx, cy - 0.8, 1.35, 0, Math.PI * 2);
+      ctx.fill();
+    });
+  } else if (kind === "mic") {
+    // Biểu tượng Micro đồng bộ hoàn toàn với microphone.png
+    const sc = d / 32;
+    const mw = 5.6 * sc;
+    const mh = 9.4 * sc;
+    ctx.fillStyle = iconFill;
+    ctx.beginPath();
+    ctx.roundRect(cx - mw / 2, cy - mh / 2 - 2.3 * sc, mw, mh, mw / 2);
+    ctx.fill();
+
+    ctx.strokeStyle = iconFill;
+    ctx.lineWidth = 1.85 * sc;
+    ctx.lineCap = "round";
+    ctx.beginPath();
+    ctx.arc(cx, cy - 1.1 * sc, 5.4 * sc, 0.10 * Math.PI, 0.90 * Math.PI, false);
+    ctx.stroke();
+
+    ctx.beginPath();
+    ctx.moveTo(cx, cy + 4.3 * sc);
+    ctx.lineTo(cx, cy + 7.3 * sc);
+    ctx.moveTo(cx - 3.6 * sc, cy + 7.3 * sc);
+    ctx.lineTo(cx + 3.6 * sc, cy + 7.3 * sc);
+    ctx.stroke();
+
+    // Đường gạch chéo gọn tinh tế khi đang tắt mic
+    if (isMuted) {
+      ctx.shadowColor = "rgba(8, 22, 46, 0.72)";
+      ctx.shadowBlur = 2;
+      ctx.strokeStyle = "#fca5a5";
+      ctx.lineWidth = 1.9 * sc;
+      ctx.beginPath();
+      ctx.moveTo(cx - 6.6 * sc, cy - 6.6 * sc);
+      ctx.lineTo(cx + 6.6 * sc, cy + 6.6 * sc);
+      ctx.stroke();
+    }
+  }
+  ctx.restore();
+
+  tex.refresh();
+  return { key, cw, ch };
 }
 
 export default class ChatWidget {
@@ -78,24 +404,25 @@ export default class ChatWidget {
     this._MSG_H   = MSG_H;
     this._SCROLL_W = SCROLL_W;
 
-    // ── Khung liền khối bo góc trên-phải (giống giao diện chuẩn) ────
-    const panelBg = this.scene.add.graphics().setDepth(D);
-    panelBg.fillStyle(0x041a34, 0.64);
-    panelBg.fillRoundedRect(x, y, w, h, { tl: 0, tr: 16, bl: 0, br: 0 });
-    panelBg.lineStyle(1.4, 0x3b7ec2, 0.48);
-    panelBg.strokeRoundedRect(x, y, w, h, { tl: 0, tr: 16, bl: 0, br: 0 });
-    // Mũi tên nhỏ góc trên-phải trang trí đồng bộ
-    const chX = x + w - 14, chY = y + 10;
-    panelBg.fillStyle(0x4fc3f7, 0.85);
-    panelBg.fillTriangle(chX - 4, chY - 2, chX + 4, chY - 2, chX, chY + 3);
-    this._push(panelBg);
+    // ── Khung chat kính xanh hoàng gia 3D đồng bộ phong cách game ───
+    const panelKey = buildChatPanelTexture(this.scene, w, h, INPUT_H);
+    const panelImg = this.scene.add.image(x, y, panelKey)
+      .setOrigin(0, 0)
+      .setDisplaySize(w, h)
+      .setDepth(D);
+    this._push(panelImg);
 
     // ── Thanh Thông Báo Chạy Chữ Gradient Nổi (chỉ hiện ở Chat Thế Giới) ──
     if (BANNER_H > 0) {
       const bx = x + 6;
-      const by = y + 5;
-      const bw = w - 26;
+      const by = y + 8;
+      const bw = w - 12;
       const bh = BANNER_H - 4;
+      const badgeSlotW = 32;
+      const textClipLeft = bx + badgeSlotW + 5;
+      const textClipRight = bx + bw - 12;
+      const textClipWidth = textClipRight - textClipLeft;
+      const textStartX = textClipRight + 8;
       const bannerBg = this.scene.add.graphics().setDepth(D + 1);
       bannerBg.fillStyle(0x2e0814, 0.82);
       bannerBg.fillRoundedRect(bx, by, bw, bh, 8);
@@ -105,12 +432,12 @@ export default class ChatWidget {
 
       const bMaskG = this.scene.make.graphics({ add: false });
       bMaskG.fillStyle(0xffffff);
-      bMaskG.fillRect(bx + 6, by, bw - 12, bh);
+      bMaskG.fillRect(textClipLeft, by, textClipWidth, bh);
       this._bannerMaskGfx = bMaskG;
       const bMask = bMaskG.createGeometryMask();
 
-      const defaultBanner = "🔥 [HỆ THỐNG] CHÀO MỪNG ĐẾN VỚI CHAT THẾ GIỚI — CỜ TỶ PHÚ ONLINE • GIAO LƯU VĂN MINH & CHÚC BẠN CHƠI VUI! 🔥";
-      const bText = this.scene.add.text(bx + bw / 2, by + bh / 2, defaultBanner, {
+      const defaultBanner = DEFAULT_WORLD_ANNOUNCEMENT;
+      const bText = this.scene.add.text(textStartX, by + bh / 2, defaultBanner, {
         fontFamily: "Signika",
         fontSize: "13.5px",
         fontStyle: "bold",
@@ -122,10 +449,29 @@ export default class ChatWidget {
       this._bannerTextObj = bText;
       this._push(bText);
 
-      const applyGradientAndMarquee = (msg) => {
+      const badgeTextureKey = "world_announcement_badges";
+      let badgeImage;
+      if (this.scene.textures.exists(badgeTextureKey)) {
+        const texture = this.scene.textures.get(badgeTextureKey);
+        for (const [name, frame] of Object.entries(ANNOUNCEMENT_BADGE_FRAMES)) {
+          if (!texture.has(name)) texture.add(name, 0, frame.x, frame.y, frame.w, frame.h);
+        }
+        badgeImage = this.scene.add.image(bx + badgeSlotW / 2 + 2, by + bh / 2, badgeTextureKey, "HOT")
+          .setDepth(D + 2);
+        this._push(badgeImage);
+      }
+
+      const applyGradientAndMarquee = (msg, badge = null) => {
         if (!this._bannerTextObj?.active) return;
-        const clean = String(msg || defaultBanner).trim() || defaultBanner;
+        const decoded = decodeWorldAnnouncement(msg || defaultBanner);
+        const clean = decoded.message || defaultBanner;
         this._bannerTextObj.setText(clean);
+        if (badgeImage) {
+          const name = normalizeAnnouncementBadge(badge || decoded.icon);
+          const { w, h } = ANNOUNCEMENT_BADGE_FRAMES[name];
+          const scale = Math.min(26 / w, (bh - 4) / h);
+          badgeImage.setFrame(name).setDisplaySize(w * scale, h * scale);
+        }
         // Tạo chữ Gradient nổi Đỏ → Cam → Vàng Kim → Đỏ Hồng
         try {
           const tw = Math.max(180, this._bannerTextObj.width || 300);
@@ -139,20 +485,24 @@ export default class ChatWidget {
         } catch {}
 
         // Đặt vị trí khởi đầu & chạy chữ mượt qua lại / marquee
-        this._bannerTextObj.x = bx + bw - 10;
+        this._bannerTextObj.x = textClipLeft;
       };
 
       applyGradientAndMarquee(defaultBanner);
-      this._setWorldBanner = applyGradientAndMarquee;
+      let receivedLiveAnnouncement = false;
+      this._setWorldBanner = (message, icon) => {
+        receivedLiveAnnouncement = true;
+        applyGradientAndMarquee(message, icon);
+      };
 
       this._bannerTimer = this.scene.time.addEvent({
         delay: 25,
         loop: true,
         callback: () => {
-          if (!this._bannerTextObj?.active) return;
+          if (!this._bannerTextObj?.active || this._bannerTextObj.width <= textClipWidth) return;
           this._bannerTextObj.x -= 1.25;
-          if (this._bannerTextObj.x + this._bannerTextObj.width < bx + 6) {
-            this._bannerTextObj.x = bx + bw - 6;
+          if (this._bannerTextObj.x + this._bannerTextObj.width < textClipLeft) {
+            this._bannerTextObj.x = textStartX;
           }
         },
       });
@@ -160,7 +510,7 @@ export default class ChatWidget {
       // Tải thông báo mới nhất từ Admin (nếu có)
       fetch("/api/world-announcement")
         .then(r => r.json())
-        .then(d => { if (d?.success && d.message) applyGradientAndMarquee(d.message); })
+        .then(d => { if (!receivedLiveAnnouncement && d?.success && d.message) applyGradientAndMarquee(d.message, d.icon); })
         .catch(() => {});
     }
 
@@ -231,7 +581,7 @@ export default class ChatWidget {
     });
     this.scene.input.on("pointerup", () => { this._isDragging = false; });
 
-    // ── Ô nhập tin nhắn dạng viên thuốc (pill) nằm trong khung ─────
+    // ── Ô nhập tin nhắn dạng viên thuốc (pill) lõm kính 3D ─────────
     const pillX = x + PAD_X;
     const pillY = y + h - PAD_BOT - PILL_H;
     const pillCY = pillY + PILL_H / 2;
@@ -240,9 +590,19 @@ export default class ChatWidget {
     const inputBg = this.scene.add.graphics().setDepth(D + 1);
     const drawInputPill = (focused = false) => {
       inputBg.clear();
-      inputBg.fillStyle(0x031122, 0.78);
+      // Hào quang mảnh khi đang nhập
+      if (focused) {
+        inputBg.lineStyle(3.2, 0x38bdf8, 0.24);
+        inputBg.strokeRoundedRect(pillX - 1, pillY - 1, PILL_W + 2, PILL_H + 2, pillR + 1);
+      }
+      // Lòng tối lõm kính
+      inputBg.fillStyle(0x031328, 0.86);
       inputBg.fillRoundedRect(pillX, pillY, PILL_W, PILL_H, pillR);
-      inputBg.lineStyle(1.4, focused ? 0x58b8ff : 0x4b7da8, focused ? 0.9 : 0.65);
+      // Bóng lõm nhẹ mép trên bên trong
+      inputBg.fillStyle(0x000814, 0.36);
+      inputBg.fillRoundedRect(pillX + 2, pillY + 1, PILL_W - 4, 8, { tl: pillR - 2, tr: pillR - 2, bl: 0, br: 0 });
+      // Viền sáng kính
+      inputBg.lineStyle(1.35, focused ? 0x70d6ff : 0x4b8ec9, focused ? 0.95 : 0.62);
       inputBg.strokeRoundedRect(pillX, pillY, PILL_W, PILL_H, pillR);
     };
     drawInputPill(false);
@@ -257,12 +617,12 @@ export default class ChatWidget {
     const inputMask = inputMaskG.createGeometryMask();
 
     this._placeholder = this.scene.add.text(pillX + 14, pillCY, "Nhập tin nhắn...", {
-      fontFamily: "Signika", fontSize: "13px", color: "#5d8db8"
+      fontFamily: "Signika", fontSize: "13px", color: "#7aa9d4", resolution: 2,
     }).setOrigin(0, 0.5).setDepth(D + 2).setMask(inputMask);
     this._push(this._placeholder);
 
     this._inputDisplay = this.scene.add.text(pillX + 14, pillCY, "", {
-      fontFamily: "Signika", fontSize: "13px", color: "#ffffff"
+      fontFamily: "Signika", fontSize: "13px", color: "#ffffff", resolution: 2,
     }).setOrigin(0, 0.5).setDepth(D + 2).setMask(inputMask);
     this._push(this._inputDisplay);
 
@@ -271,157 +631,72 @@ export default class ChatWidget {
     inputZone.on("pointerdown", () => this._focusInput());
     this._push(inputZone);
 
-    // Helper vẽ nút tròn bóng xanh dương kiểu glossy orb
-    const drawBlueOrb = (g, cx, cy, r, hover) => {
-      g.clear();
-      // Bóng đổ nhẹ
-      g.fillStyle(0x000000, 0.32);
-      g.fillCircle(cx + 1, cy + 2, r);
-      // Vòng nền xanh dương đậm
-      g.fillStyle(hover ? 0x1696f2 : 0x0572d2, 1);
-      g.fillCircle(cx, cy, r);
-      // Lòng xanh cyan sáng phía trên
-      g.fillStyle(hover ? 0x5ad4ff : 0x28b6ff, 0.92);
-      g.fillCircle(cx, cy - 1.5, r - 2.2);
-      // Vệt bóng kính trắng nửa trên
-      g.fillStyle(0xffffff, hover ? 0.42 : 0.30);
-      g.fillEllipse(cx, cy - r * 0.42, r * 1.15, r * 0.55);
-      // Viền sáng mảnh
-      g.lineStyle(1.4, hover ? 0xc2f0ff : 0x7dd8ff, 0.9);
-      g.strokeCircle(cx, cy, r - 0.5);
+    // Helper tạo nút tròn thủy tinh 3D đồng nhất kích thước (BTN_D x BTN_D) & hiệu ứng hover
+    const createUniformOrb = (cx, cy, kind, onClick) => {
+      const rest = buildChatOrbTexture(this.scene, kind, BTN_D, { hover: false, active: true });
+      const over = buildChatOrbTexture(this.scene, kind, BTN_D, { hover: true, active: true });
+      const img = this.scene.add.image(cx, cy, rest.key)
+        .setDisplaySize(rest.cw, rest.ch)
+        .setDepth(D + 2);
+      const baseScale = img.scaleX;
+      this._push(img);
+
+      const zone = this.scene.add.zone(cx, cy, BTN_D, BTN_D)
+        .setInteractive({ cursor: "pointer" }).setDepth(D + 4);
+      zone.on("pointerover", () => {
+        img.setTexture(over.key).setScale(baseScale * 1.07);
+      });
+      zone.on("pointerout", () => {
+        img.setTexture(rest.key).setScale(baseScale);
+      });
+      zone.on("pointerdown", (ptr, lx, ly, ev) => {
+        img.setScale(baseScale * 0.94);
+        this.scene.time.delayedCall(90, () => {
+          if (img?.active) img.setScale(baseScale);
+        });
+        onClick(ptr, lx, ly, ev);
+      });
+      this._push(zone);
+      return { img, zone, baseScale };
     };
 
     // ── Nút tròn 1: Chọn Emoji ─────────────────────────────────────
     const orbR = BTN_D / 2;
     const emojiCX = pillX + PILL_W + 8 + orbR;
     const emojiCY = pillCY;
-    const emojiG = this.scene.add.graphics().setDepth(D + 1);
-    const drawEmojiBtn = (hover) => {
-      drawBlueOrb(emojiG, emojiCX, emojiCY, orbR, hover);
-      // Vẽ icon mặt cười trắng sắc nét trên nền xanh bóng
-      emojiG.fillStyle(0xffffff, 0.96);
-      emojiG.fillCircle(emojiCX, emojiCY, orbR - 5.5);
-      emojiG.lineStyle(1.5, 0x0562b8, 0.95);
-      emojiG.strokeCircle(emojiCX, emojiCY, orbR - 5.5);
-      // 2 mắt
-      emojiG.fillStyle(0x0562b8, 1);
-      emojiG.fillCircle(emojiCX - 3.6, emojiCY - 2.5, 1.5);
-      emojiG.fillCircle(emojiCX + 3.6, emojiCY - 2.5, 1.5);
-      // Miệng cười
-      emojiG.lineStyle(1.7, 0x0562b8, 1);
-      emojiG.beginPath();
-      emojiG.arc(emojiCX, emojiCY - 0.5, 5.2, 0.18 * Math.PI, 0.82 * Math.PI, false);
-      emojiG.strokePath();
-    };
-    drawEmojiBtn(false);
-    this._push(emojiG);
-
-    const emojiZone = this.scene.add.zone(emojiCX, emojiCY, BTN_D, BTN_D)
-      .setInteractive({ cursor: "pointer" }).setDepth(D + 3);
-    emojiZone.on("pointerover", () => drawEmojiBtn(true));
-    emojiZone.on("pointerout",  () => drawEmojiBtn(false));
-    emojiZone.on("pointerdown", (_ptr, _lx, _ly, ev) => {
+    createUniformOrb(emojiCX, emojiCY, "emoji", (_ptr, _lx, _ly, ev) => {
       ev?.stopPropagation?.();
       this._toggleEmojiPicker();
     });
-    this._push(emojiZone);
 
     // ── Nút tròn 2: Gửi tin nhắn (bong bóng chat "...") ────────────
     const sendCX = emojiCX + BTN_D + BTN_GAP;
     const sendCY = pillCY;
-    const sendG = this.scene.add.graphics().setDepth(D + 1);
-    const drawSend = (hover) => {
-      drawBlueOrb(sendG, sendCX, sendCY, orbR, hover);
-      // Bong bóng thoại trắng có 3 dấu chấm ở giữa
-      sendG.fillStyle(0xffffff, 0.96);
-      sendG.fillEllipse(sendCX, sendCY - 1, 18, 13.5);
-      sendG.fillTriangle(sendCX - 5, sendCY + 3.5, sendCX - 1, sendCY + 4.5, sendCX - 6.5, sendCY + 8.5);
-      // 3 chấm xanh bên trong bong bóng
-      sendG.fillStyle(0x0562b8, 1);
-      sendG.fillCircle(sendCX - 4.2, sendCY - 1, 1.45);
-      sendG.fillCircle(sendCX,       sendCY - 1, 1.45);
-      sendG.fillCircle(sendCX + 4.2, sendCY - 1, 1.45);
-    };
-    drawSend(false);
-    this._push(sendG);
+    createUniformOrb(sendCX, sendCY, "send", () => this._sendMessage());
 
-    const sendZone = this.scene.add.zone(sendCX, sendCY, BTN_D, BTN_D)
-      .setInteractive({ cursor: "pointer" }).setDepth(D + 3);
-    sendZone.on("pointerover",  () => drawSend(true));
-    sendZone.on("pointerout",   () => drawSend(false));
-    sendZone.on("pointerdown",  () => this._sendMessage());
-    this._push(sendZone);
-
-    // ── Nút tròn 3: Micro (đồng bộ cùng hàng trong khung) ──────────
+    // ── Nút tròn 3: Micro (đồng bộ 100% kích thước & kiểu cầu kính) ─
     if (this.enableMic) {
       const micCX = sendCX + BTN_D + BTN_GAP;
       const micCY = pillCY;
-      const micG = this.scene.add.graphics().setDepth(D + 1);
-      const micBadgeTxt = this.scene.add.text(micCX + 10, micCY + 10, "×", {
-        fontFamily: "Signika", fontSize: "11px", color: "#ffffff", fontStyle: "bold"
-      }).setOrigin(0.5).setDepth(D + 4).setVisible(false);
-      this._push(micG);
-      this._push(micBadgeTxt);
-
-      let micImg = null;
-      const MIC_ICON = 30;
-      const ensureMicImg = () => {
-        if (micImg || !this.scene?.textures?.exists("icon_mic")) return;
-        micImg = this.scene.add.image(micCX, micCY, "icon_mic")
-          .setDisplaySize(MIC_ICON, MIC_ICON).setDepth(D + 2);
-        this._push(micImg);
-      };
-      if (!this.scene.textures.exists("icon_mic")) {
-        this.scene.load.image("icon_mic", "assets/ui/shared/microphone.png");
-        this.scene.load.once("filecomplete-image-icon_mic", () => {
-          if (!micG?.active) return;
-          ensureMicImg();
-          drawMic();
-        });
-        this.scene.load.start();
-      }
+      const initTex = buildChatOrbTexture(this.scene, "mic", BTN_D, { hover: false, active: false });
+      const micImg = this.scene.add.image(micCX, micCY, initTex.key)
+        .setDisplaySize(initTex.cw, initTex.ch)
+        .setDepth(D + 2);
+      const micBaseScale = micImg.scaleX;
+      this._push(micImg);
 
       let micHovered = false;
       const drawMic = (snap = voiceChat.getSnapshot()) => {
-        if (!micG?.active) return;
+        if (!micImg?.active) return;
         const on = !!snap?.micEnabled;
         const speaking = on && !!snap?.isSpeaking;
-        micG.clear();
-        const R = MIC_ICON / 2;
-
-        micG.fillStyle(0x000000, 0.28);
-        micG.fillCircle(micCX + 1, micCY + 2, R - 1);
-
-        if (speaking) {
-          micG.lineStyle(5, 0x4ade80, 0.28);
-          micG.strokeCircle(micCX, micCY, R + 3);
-          micG.lineStyle(2.2, 0x86efac, 1);
-          micG.strokeCircle(micCX, micCY, R + 1.2);
-        } else if (on) {
-          micG.lineStyle(1.6, 0x93e6ff, 0.65);
-          micG.strokeCircle(micCX, micCY, R + 1.2);
-        }
-
-        ensureMicImg();
-        if (micImg) {
-          const sc = (micHovered ? 1.1 : 1) * (speaking ? 1.06 : 1);
-          micImg.setDisplaySize(MIC_ICON * sc, MIC_ICON * sc);
-          if (on) { micImg.clearTint(); micImg.setAlpha(1); }
-          else    { micImg.setTint(0x9aa8bb); micImg.setAlpha(0.85); }
-        }
-
-        if (!on) {
-          const bx = micCX + 10, by = micCY + 10, br = 6;
-          micG.fillStyle(0x000000, 0.38);
-          micG.fillCircle(bx + 1, by + 1.5, br);
-          micG.fillStyle(0xef4444, 1);
-          micG.fillCircle(bx, by, br);
-          micG.lineStyle(1.4, 0xffffff, 0.95);
-          micG.strokeCircle(bx, by, br);
-          micBadgeTxt.setPosition(bx, by - 0.5).setVisible(true);
-        } else {
-          micBadgeTxt.setVisible(false);
-        }
+        const t = buildChatOrbTexture(this.scene, "mic", BTN_D, {
+          hover: micHovered,
+          active: on,
+          speaking,
+        });
+        const sc = micBaseScale * (micHovered ? 1.07 : 1) * (speaking ? 1.05 : 1);
+        micImg.setTexture(t.key).setScale(sc);
       };
 
       const micZone = this.scene.add.zone(micCX, micCY, BTN_D, BTN_D)
@@ -431,6 +706,7 @@ export default class ChatWidget {
       micZone.on("pointerdown", () => { voiceChat.toggleMic(); });
       this._push(micZone);
 
+      drawMic();
       this._unsubVoice = voiceChat.onStateChange((snap) => drawMic(snap));
     }
 
@@ -489,8 +765,8 @@ export default class ChatWidget {
 
     this._scrollThumb.clear();
     if (total <= this._visibleLines) return; // không cần scrollbar
-    this._scrollThumb.fillStyle(0x4488cc, 0.85);
-    this._scrollThumb.fillRoundedRect(this._sbX, thumbY, this._SCROLL_W, thumbH, 4);
+    this._scrollThumb.fillStyle(0x58b8ff, 0.78);
+    this._scrollThumb.fillRoundedRect(this._sbX, thumbY, this._SCROLL_W, thumbH, 3);
   }
 
   _scroll(delta) {
@@ -846,7 +1122,7 @@ export default class ChatWidget {
     };
     this._onWorldAnnouncement = (data) => {
       if (this.channel === "world" && data?.message && this._setWorldBanner) {
-        this._setWorldBanner(data.message);
+        this._setWorldBanner(data.message, data.icon);
       }
     };
     this.socket.on(`chat:${this.channel}:message`, this._onMessage);

@@ -2,6 +2,7 @@
 // src/scenes/room/RoomSlotRenderer.js — Extracted RoomScene Module
 // =============================================================================
 import { getActiveProfile } from "../../server/utils/playerData.js";
+import { setCharacterWing } from "../../utils/wingAnimation.js";
 import { SERVER_URL } from "../../config.js";
 import ChatWidget from "../components/ChatWidget.js";
 import { showCharacterEmojiBubble } from "../../utils/emojiBubble.js";
@@ -245,7 +246,7 @@ export const RoomSlotRendererMethods = {
           border-radius: 14px;
           padding: 7px 14px;
           color: #ffffff;
-          font-family: 'Signika', 'Segoe UI', sans-serif;
+          font-family: Signika, 'Segoe UI', sans-serif;
           font-size: 14px;
           font-weight: 700;
           line-height: 1.3;
@@ -384,7 +385,7 @@ export const RoomSlotRendererMethods = {
     if (this.isHost) {
       // Nút Bắt Đầu
       const st         = this._allReadyStatus;
-      const minP       = this._isTeam ? 4 : 2;
+      const minP       = this.roomData.roll_limit ? this._maxPlayers : (this._isTeam ? 4 : 2);
       const totalNow   = this.players.filter(p => p !== null).length;
       const hasMin     = totalNow >= minP;
       const allReady   = st.total > 0 && st.ready_count === st.total;
@@ -409,7 +410,7 @@ export const RoomSlotRendererMethods = {
         canStart,
         () => {
           if (canStart) this.socket.emit("room:start");
-          else if (!hasMin) this._showAlert(this._isTeam ? `Team 2v2 cần đủ 4 người!` : `Cần ít nhất 2 người để bắt đầu!`);
+          else if (!hasMin) this._showAlert(this._isTeam ? `Team 2v2 cần đủ 4 người!` : `Cần ít nhất ${minP} người để bắt đầu!`);
           else this._showAlert("Vẫn còn người chưa sẵn sàng!");
         },
         true // lưu tham chiếu
@@ -795,6 +796,7 @@ export const RoomSlotRendererMethods = {
     // Nhân vật chính đứng giữa khung (tỷ lệ gọn chuẩn Túi Đồ)
     const hasChar = player.character_name && player.character_name !== "Unknown" && player.skin_id;
     let avatar;
+    let hasCharacterSprite = false;
     let avatarSize = Math.min(innerW, innerH) * 0.88;
     const avatarCY = Math.round(innerH * 0.02);
 
@@ -807,6 +809,7 @@ export const RoomSlotRendererMethods = {
         const srcImg  = this.textures.get(frame0Key).getSourceImage();
         const sc      = Math.min((innerW - 14) / srcImg.width, (innerH - 14) / srcImg.height) * 0.92;
         avatar = this.add.sprite(0, avatarCY, frame0Key).setScale(sc).setMask(geomMask);
+        hasCharacterSprite = true;
         avatarSize = srcImg.height * sc;
         if (animKey) avatar.play(animKey);
       } else {
@@ -888,6 +891,9 @@ export const RoomSlotRendererMethods = {
       infoIcon,
       ...rightBotItems,
     ]);
+    if (hasCharacterSprite) {
+      setCharacterWing(this, avatar, player.character_name, player.skin_id, player.active_wing_id, player.user_id);
+    }
 
     // Lưu tọa độ ngay phía trên đầu nhân vật & mép trên thẻ để bật Emoji / bong bóng tin nhắn
     this._slotAnchors = this._slotAnchors || {};

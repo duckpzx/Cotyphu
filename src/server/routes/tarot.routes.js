@@ -17,14 +17,15 @@ import {
   TAROT_PITY_STEP,
   TAROT_CRIT_CHANCE,
   TAROT_LUCK_TIERS,
-  TAROT_LV1_COOLDOWN,
-  TAROT_LV2_COOLDOWN,
   tarotCooldownFor,
   parseJsonCol,
   getUserTarotLevels,
 } from "../game/tarotHelpers.js";
 
-export function createTarotRouter() {
+import { requirePlayer } from "./requirePlayer.js";
+import { withLabWallet } from "../services/labTransaction.js";
+
+export function createTarotRouter(secret) {
   const router = express.Router();
 
 router.get("/characters/skills", async (req, res) => {
@@ -60,7 +61,7 @@ router.get("/users/:userId/tarots/active", async (req, res) => {
       const lv = d?.levels || {};
       result.active_tarots = result.active_tarots.map(t => {
         const level = Number(lv[t.id]) >= 2 ? 2 : 1;
-        return { ...t, level, cooldown_seconds: tarotCooldownFor(t.id, level, t.cooldown_seconds) };
+        return { ...t, level, cooldown_seconds: tarotCooldownFor(t, level) };
       });
     }
     res.json(result);
@@ -248,6 +249,7 @@ router.get("/users/:userId/tarots/upgrades", async (req, res) => {
     const uid = Number(req.params.userId);
     const data = await getUserTarotLevels(uid);
     if (!data) return res.json({ success: false, message: "Không tìm thấy user" });
+    const cards = await tarotRepo.getAllTarots();
     const [[bookRow]] = await db.query(
       "SELECT charges FROM user_lab_buffs WHERE user_id = ? AND buff_key = 'tarot_luck' LIMIT 1",
       [uid]
@@ -272,8 +274,8 @@ router.get("/users/:userId/tarots/upgrades", async (req, res) => {
         pity_step: TAROT_PITY_STEP,
         book_bonus: TAROT_BOOK_BONUS,
         tiers: TAROT_LUCK_TIERS,
-        lv1_cooldown: TAROT_LV1_COOLDOWN,
-        lv2_cooldown: TAROT_LV2_COOLDOWN,
+        lv1_cooldown: Object.fromEntries(cards.map(card => [card.id, tarotCooldownFor(card, 1)])),
+        lv2_cooldown: Object.fromEntries(cards.map(card => [card.id, tarotCooldownFor(card, 2)])),
       },
     });
   } catch (err) {
@@ -282,92 +284,96 @@ router.get("/users/:userId/tarots/upgrades", async (req, res) => {
   }
 });
 
-router.post("/users/:userId/tarots/upgrade", async (req, res) => {
+router.post("/users/:userId/tarots/upgrade", requirePlayer(secret), async (req, res) => {
   try {
     const userId  = Number(req.params.userId);
+    if (req.playerId !== userId) return res.status(403).json({ success: false, message: "Sai tài khoản." });
     const tarotId = Number(req.body.tarot_id);
     const highEcoinBoost = Boolean(req.body?.high_ecoin_boost);
     const booksRequested = Math.max(0, Math.min(10, Math.round(Number(req.body?.books_used || 0))));
-    if (!Number.isInteger(tarotId)) {
+    if (!Number.isInteger(tarotId) || !Number.isInteger(booksRequested)) {
       return res.json({ success: false, message: "Dữ liệu không hợp lệ" });
     }
 
     const tarot = await tarotRepo.getTarotsByIds([tarotId]);
     if (!tarot.length) return res.json({ success: false, message: "Thẻ không tồn tại" });
 
-    const data = await getUserTarotLevels(userId);
-    if (!data) return res.json({ success: false, message: "Không tìm thấy user" });
+    const vipTier = await vipService.getUserVipTier(userId);
+    const result = await withLabWallet(userId, async conn => {
+      const data = await getUserTarotLevels(userId, conn);
+      if (!data) return { success: false, message: "Không tìm thấy user" };
 
-    if ((Number(data.levels[tarotId]) || 1) >= 2) {
-      return res.json({ success: false, message: "Thẻ đã đạt cấp tối đa" });
-    }
+      if ((Number(data.levels[tarotId]) || 1) >= 2) {
+        return { success: false, message: "Thẻ đã đạt cấp tối đa" };
+      }
 
-    const [[bookRow]] = await db.query(
-      "SELECT charges FROM user_lab_buffs WHERE user_id = ? AND buff_key = 'tarot_luck' LIMIT 1",
-      [userId]
-    ).catch(() => [[{ charges: 0 }]]);
-    const currentBooks = Number(bookRow?.charges || 0);
-
-    const vipTier = await vipService.getUserVipTier(userId).catch(() => null);
-    const vipPerks = getVipPerks(vipTier);
-    const costDiscFactor = (100 - (vipPerks.upgrade_cost_discount_pct || 0)) / 100;
-    const rawCost = highEcoinBoost ? TAROT_HIGH_ECOIN_COST : TAROT_UPGRADE_BASE_COST;
-    const cost = Math.max(0, Math.round(rawCost * costDiscFactor));
-    const booksToUse = highEcoinBoost ? 0 : booksRequested;
-
-    if (booksToUse > currentBooks) {
-      return res.json({ success: false, message: `Bạn chỉ còn ${currentBooks} Sách Cổ May Mắn!` });
-    }
-    if (data.ecoin < cost) {
-      return res.json({ success: false, message: `Không đủ Ecoin (cần ${cost.toLocaleString("vi-VN")} Ecoin)` });
-    }
-
-    if (booksToUse > 0) {
-      await db.query(
-        "UPDATE user_lab_buffs SET charges = GREATEST(0, charges - ?) WHERE user_id = ? AND buff_key = 'tarot_luck'",
-        [booksToUse, userId]
+      const [[bookRow]] = await conn.query(
+        "SELECT charges FROM user_lab_buffs WHERE user_id = ? AND buff_key = 'tarot_luck' LIMIT 1",
+        [userId]
       );
-    }
+      const currentBooks = Number(bookRow?.charges || 0);
 
-    const pity = Number(data.pity[tarotId]) || 0;
-    const ecoinPart = highEcoinBoost
-      ? TAROT_ECOIN_MAX_RATE
-      : Math.max(5, Math.min(TAROT_ECOIN_MAX_RATE, TAROT_BASE_RATE + pity));
-    const chance = Math.min(100, ecoinPart + (vipPerks.upgrade_rate_bonus_pct || 0) + booksToUse * TAROT_BOOK_BONUS);
+      const vipPerks = getVipPerks(vipTier);
+      const costDiscFactor = (100 - (vipPerks.upgrade_cost_discount_pct || 0)) / 100;
+      const rawCost = highEcoinBoost ? TAROT_HIGH_ECOIN_COST : TAROT_UPGRADE_BASE_COST;
+      const cost = Math.max(0, Math.round(rawCost * costDiscFactor));
+      const booksToUse = highEcoinBoost ? 0 : booksRequested;
 
-    const roll = Math.random() * 100;
-    const success = roll < chance;
-    const critical = success && Math.random() < TAROT_CRIT_CHANCE;
-    const refund = critical ? Math.floor(cost / 2) : 0;
+      if (booksToUse > currentBooks) {
+        return { success: false, message: `Bạn chỉ còn ${currentBooks} Sách Cổ May Mắn!` };
+      }
+      if (data.ecoin < cost) {
+        return { success: false, message: `Không đủ Ecoin (cần ${cost.toLocaleString("vi-VN")} Ecoin)` };
+      }
 
-    if (success) {
-      data.levels[tarotId] = 2;
-      data.pity[tarotId] = 0;
-    } else {
-      data.pity[tarotId] = Math.min(TAROT_ECOIN_MAX_RATE - TAROT_BASE_RATE, pity + TAROT_PITY_STEP);
-    }
-    const newEcoin = data.ecoin - cost + refund;
-    const remainingBooks = Math.max(0, currentBooks - booksToUse);
+      if (booksToUse > 0) {
+        await conn.query(
+          "UPDATE user_lab_buffs SET charges = GREATEST(0, charges - ?) WHERE user_id = ? AND buff_key = 'tarot_luck'",
+          [booksToUse, userId]
+        );
+      }
 
-    await db.query(
-      "UPDATE users SET ecoin = ?, tarot_levels = ?, tarot_luck_pity = ? WHERE id = ?",
-      [newEcoin, JSON.stringify(data.levels), JSON.stringify(data.pity), userId]
-    );
+      const pity = Number(data.pity[tarotId]) || 0;
+      const ecoinPart = highEcoinBoost
+        ? TAROT_ECOIN_MAX_RATE
+        : Math.max(5, Math.min(TAROT_ECOIN_MAX_RATE, TAROT_BASE_RATE + pity));
+      const chance = Math.min(100, ecoinPart + (vipPerks.upgrade_rate_bonus_pct || 0) + booksToUse * TAROT_BOOK_BONUS);
 
-    res.json({
-      success: true,
-      upgraded: success,
-      critical,
-      chance: Math.round(chance),
-      cost,
-      refund,
-      ecoin: newEcoin,
-      books: remainingBooks,
-      levels: data.levels,
-      pity: data.pity,
-      tarot_id: tarotId,
-      new_pity: data.pity[tarotId] || 0,
+      const roll = Math.random() * 100;
+      const success = roll < chance;
+      const critical = success && Math.random() < TAROT_CRIT_CHANCE;
+      const refund = critical ? Math.floor(cost / 2) : 0;
+
+      if (success) {
+        data.levels[tarotId] = 2;
+        data.pity[tarotId] = 0;
+      } else {
+        data.pity[tarotId] = Math.min(TAROT_ECOIN_MAX_RATE - TAROT_BASE_RATE, pity + TAROT_PITY_STEP);
+      }
+      const newEcoin = data.ecoin - cost + refund;
+      const remainingBooks = Math.max(0, currentBooks - booksToUse);
+
+      await conn.query(
+        "UPDATE users SET ecoin = ?, tarot_levels = ?, tarot_luck_pity = ? WHERE id = ?",
+        [newEcoin, JSON.stringify(data.levels), JSON.stringify(data.pity), userId]
+      );
+
+      return {
+        success: true,
+        upgraded: success,
+        critical,
+        chance: Math.round(chance),
+        cost,
+        refund,
+        ecoin: newEcoin,
+        books: remainingBooks,
+        levels: data.levels,
+        pity: data.pity,
+        tarot_id: tarotId,
+        new_pity: data.pity[tarotId] || 0,
+      };
     });
+    res.json(result);
   } catch (err) {
     logger.err("TAROT", "POST tarot upgrade failed", err);
     res.status(500).json({ success: false, message: "Server error" });

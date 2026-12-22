@@ -2,6 +2,8 @@
  * Hiển thị bong bóng cảm xúc Emoji sắc nét (96x96 Bicubic) ngay trên đầu nhân vật.
  * Hỗ trợ bám theo targetSprite (nếu nhân vật đang di chuyển) hoặc tọa độ cố định (x, y).
  */
+import { seasonImageUrl } from "../shared/rankSeasonCosmetics.js";
+
 export function extractEmojiId(message) {
   const m = String(message || "").match(/\[e:(\d{1,2})\]/);
   if (!m) return null;
@@ -12,6 +14,7 @@ export function extractEmojiId(message) {
 export function showCharacterEmojiBubble(scene, {
   userId,
   emojiId,
+  sticker = null,
   x,
   y,
   targetSprite = null,
@@ -20,11 +23,12 @@ export function showCharacterEmojiBubble(scene, {
   depth = 260,
   size = 64,
 }) {
-  if (!scene || !emojiId) return;
+  if (!scene) return;
+  const artwork = seasonImageUrl(sticker?.icon_url);
   const id = Number(emojiId);
-  if (id < 1 || id > 50) return;
+  if (!artwork && (!Number.isInteger(id) || id < 1 || id > 50)) return;
 
-  const key = `chat_emoji_${id}`;
+  const key = artwork ? `chat_guardian_${artwork}` : `chat_emoji_${id}`;
   const spawn = () => {
     if (!scene?.sys?.isActive?.() || !scene.textures?.exists(key)) return;
 
@@ -123,8 +127,8 @@ export function showCharacterEmojiBubble(scene, {
   if (scene.textures?.exists(key)) {
     spawn();
   } else if (scene.load) {
-    scene.load.image(key, `assets/gameplay/emojis/PNG/thumbs_96/${id}.png`);
+    scene.load.image(key, artwork || `assets/gameplay/emojis/PNG/thumbs_96/${id}.png`);
     scene.load.once(`filecomplete-image-${key}`, spawn);
-    scene.load.start();
+    if (!scene.load.isLoading()) scene.load.start();
   }
 }

@@ -218,8 +218,5 @@ export function createAdminEconomySupportRouter({ deps }) {
     } catch { res.status(500).json({ success: false, message: "Lỗi lưu cấu hình SLA" }); }
   });
 
-  // ── PHÁT THÔNG BÁO CHẠY CHỮ CHAT THẾ GIỚI ───────────────────────
-  const DEFAULT_WORLD_MSG = "🔥 [HỆ THỐNG] CHÀO MỪNG ĐẾN VỚI CHAT THẾ GIỚI — CỜ TỶ PHÚ ONLINE • GIAO LƯU VĂN MINH & CHÚC BẠN CHƠI VUI! 🔥";
-
   return router;
 }

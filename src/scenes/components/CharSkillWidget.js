@@ -1,33 +1,14 @@
-// Map icon (assets/gameplay/skills/1..50.png) phù hợp với từng loại kỹ năng
-const PASSIVE_ICON_MAP = {
-  start_bonus_percent:    35, // Tia lướt tốc độ xanh dương — Bước Chân Thần / Thưởng qua START
-  build_discount_percent: 38, // Vòng đá kiến tạo nâu vàng — Giảm chi phí xây dựng
-  rent_bonus_percent:     20, // Quả cầu vàng rực tài phú — Tăng tiền thuê thu được
-  rent_discount_percent:  16, // Xoáy gió xanh bảo hộ — Giảm tiền thuê phải trả
-  touch_tax_percent:      48, // Quả cầu điện vàng — Thuế va chạm
-  revive_cash_percent:     4, // Ngọn lửa xanh hồi sinh — Hồi sinh / cứu nguy
-  siphon_rent_percent:    28, // Hố đen tím hút năng lượng — Hút lợi tức
-};
-
-const ACTIVE_ICON_MAP = {
-  weaken_cell_rent: 27, // Mũi tên xanh phát sáng — Mũi Tên Phá Thuế
-  dice_bias:        43, // Ma pháp nguyên tử xanh — Định mệnh xúc xắc
-  rent_shield:      19, // Quả cầu hộ thuẫn xanh — Khiên chắn tiền thuê
-  push_back_enemy:  46, // Lốc xoáy xanh dương — Đẩy lùi đối thủ
-  curse_enemy:      45, // Vòng xoáy ma thuật tím — Yểm lời nguyền
-  soul_mark:        49, // Ấn ký sao tím rực — Dấu ấn linh hồn
-  poison_trap:      31, // Vũng độc xanh bốc khói — Đặt bẫy độc
-};
+import { getCharacterSkillIcon } from "../../shared/characterSkillIcons.js";
+import { formatSkinPerksShort } from "../../shared/skinPerks.js";
 
 export default class CharSkillWidget {
   constructor(scene) {
     this.scene = scene;
     this.myState = null;
     this.allPlayers = [];
-    this.traps = {};
     this._objs = [];
     this._modalObjs = [];
-    this._trapMarkers = {};
+    this._fateObjs = [];
     this._tooltip = null;
     this._built = false;
   }
@@ -110,55 +91,20 @@ export default class CharSkillWidget {
       this._btnG, this._activeIconImg, this._activeDimG, this._activeBorderG,
       this._barG, this._energyTxt, this._zone, aMaskG
     );
-    this._createAnims();
-  }
-
-  _createAnims() {
-    const sc = this.scene;
-    if (!sc.anims.exists("fx_water_ball")) {
-      const f = [];
-      for (let i = 1; i <= 12; i++) {
-        const k = `water_ball_${String(i).padStart(2, "0")}`;
-        if (sc.textures.exists(k)) f.push({ key: k });
-      }
-      if (f.length) sc.anims.create({ key: "fx_water_ball", frames: f, frameRate: 18, repeat: -1 });
-    }
-    if (!sc.anims.exists("fx_fire_ball")) {
-      const f = [];
-      for (let i = 1; i <= 8; i++) {
-        const k = `fire_ball_${String(i).padStart(2, "0")}`;
-        if (sc.textures.exists(k)) f.push({ key: k });
-      }
-      if (f.length) sc.anims.create({ key: "fx_fire_ball", frames: f, frameRate: 16, repeat: -1 });
-    }
-    if (!sc.anims.exists("fx_water4_impact")) {
-      const f = [];
-      for (let i = 0; i <= 15; i++) {
-        const k = `fx_water4_${String(i).padStart(2, "0")}`;
-        if (sc.textures.exists(k)) f.push({ key: k });
-      }
-      if (f.length) sc.anims.create({ key: "fx_water4_impact", frames: f, frameRate: 24, repeat: 0 });
-    }
-    if (!sc.anims.exists("fx_flame2_impact")) {
-      const f = [];
-      for (let i = 0; i <= 15; i++) {
-        const k = `fx_flame2_${String(i).padStart(2, "0")}`;
-        if (sc.textures.exists(k)) f.push({ key: k });
-      }
-      if (f.length) sc.anims.create({ key: "fx_flame2_impact", frames: f, frameRate: 24, repeat: 0 });
-    }
   }
 
   syncState(data) {
     if (!data) return;
     this._buildUI();
-    this.allPlayers = data.players || [];
-    this.traps = data.traps || {};
-
     const myUid = Number(this.scene._myUserId?.());
+    const previous = this.myState;
+    this.allPlayers = data.players || [];
     this.myState = this.allPlayers.find(p => Number(p.user_id) === myUid) || null;
     this.refresh();
-    this._renderTraps();
+    const maxEnergy = Number(this.myState?.max_energy || 100);
+    if (previous && previous.energy < maxEnergy && this.myState?.energy >= maxEnergy) {
+      this.scene.abilityVfx?.rageReady(this._pos);
+    }
   }
 
   refresh() {
@@ -168,10 +114,10 @@ export default class CharSkillWidget {
     const skill = this.myState.skill;
     const energy = Number(this.myState.energy || 0);
     const maxE = Number(this.myState.max_energy || 100);
-    const ready = energy >= maxE && !this.myState.used_skill_this_turn && sc.isMyTurn && sc.canRoll;
+    const ready = energy >= maxE && !this.myState.used_skill_this_turn && !this.myState.skill_recharge_left && sc.isMyTurn && sc.canRoll;
 
     // ── Icon Nội tại / Kỹ năng phụ (phía trên) ──
-    const pIconId = PASSIVE_ICON_MAP[skill?.passive_type] || 35;
+    const pIconId = getCharacterSkillIcon(skill?.passive_type, "passive");
     const pKey = `skill_icon_${pIconId}`;
     const pCd = Number(this.myState.passive_cooldown_left || 0);
     const pActive = Number(this.myState.passive_active_turns || 0);
@@ -229,7 +175,7 @@ export default class CharSkillWidget {
     }
 
     // ── Icon Kỹ năng Nộ (phía dưới) ──
-    const aIconId = ACTIVE_ICON_MAP[skill?.active_type] || 27;
+    const aIconId = getCharacterSkillIcon(skill?.active_type, "active");
     const aKey = `skill_icon_${aIconId}`;
     if (sc.textures.exists(aKey)) {
       this._activeIconImg.setTexture(aKey)
@@ -279,6 +225,8 @@ export default class CharSkillWidget {
 
     if (ready) {
       this._energyTxt.setText("DÙNG NỘ!").setColor("#fde047");
+    } else if (this.myState.skill_recharge_left > 0) {
+      this._energyTxt.setText(`Hồi chiêu · ${this.myState.skill_recharge_left} lượt`).setColor("#7dd3fc");
     } else if (energy >= maxE && !this.myState.used_skill_this_turn) {
       this._energyTxt.setText(`${energy}/${maxE} • Chờ lượt`).setColor("#7dd3fc");
     } else {
@@ -294,7 +242,7 @@ export default class CharSkillWidget {
     const { bx, by, bw, py, S, D } = this._pos;
     const energy = Number(this.myState.energy || 0);
     const maxE = Number(this.myState.max_energy || 100);
-    const ready = energy >= maxE && !this.myState.used_skill_this_turn && sc.isMyTurn && sc.canRoll;
+    const ready = energy >= maxE && !this.myState.used_skill_this_turn && !this.myState.skill_recharge_left && sc.isMyTurn && sc.canRoll;
 
     const tw = Math.round(340 * S);
     const padX = Math.round(14 * S);
@@ -302,20 +250,28 @@ export default class CharSkillWidget {
 
     const pCd = Number(this.myState.passive_cooldown_left || 0);
     const pActive = Number(this.myState.passive_active_turns || 0);
+    const pCdMax = Number(this.myState.passive_cooldown_turns || skill.passive_cooldown_turns || 3);
+    const pDur = Number(this.myState.passive_duration_turns || skill.passive_duration_turns || 2);
+    const skinNum = Number(this.myState.skin_number || skill.skin_number || 1);
     const passiveStatus = pActive > 0
-      ? `🔥 Đang bật (còn ${pActive} lượt)`
+      ? `Đang bật (còn ${pActive} lượt)`
       : pCd > 0
-      ? `⏳ Hồi chiêu: ${pCd} lượt`
-      : "⚡ Nhấn để bật (2 lượt)";
-    const statusLine = ready
-      ? "✅ Đủ Nộ — Nhấn để kích hoạt!"
+      ? `Hồi chiêu: ${pCd}/${pCdMax} lượt`
+      : `Nhấn để bật (${pDur} lượt • hồi ${pCdMax} lượt)`;
+    const statusLine = this.myState.skill_recharge_left > 0
+      ? `Hồi chiêu trong ${this.myState.skill_recharge_left} lượt của bạn`
+      : ready
+      ? "Đủ Nộ — Nhấn để kích hoạt!"
       : energy >= maxE
-      ? "⏳ Đủ Nộ — Chờ tới lượt tung xúc xắc"
-      : `⚡ Nộ: ${energy}/${maxE}`;
+      ? "Đủ Nộ — Chờ tới lượt tung xúc xắc"
+      : `Nộ: ${energy}/${maxE}`;
+    const perkLine = skinNum >= 2 && !this.myState.solo_duel
+      ? `\n\n${formatSkinPerksShort(skinNum, skill.base_energy_cost || 100)}`
+      : "";
 
     // Tạo text trước để đo chiều cao thực tế, tránh tràn khung
     const txt = sc.add.text(0, 0,
-      `🛡 Nội tại — ${skill.passive_name} (${passiveStatus}):\n${skill.passive_desc}\n\n🔥 Nộ — ${skill.active_name} (${statusLine}):\n${skill.active_desc}`,
+      `Nội tại — ${skill.passive_name} (${passiveStatus}):\n${skill.passive_desc}\n\nNộ — ${skill.active_name} (${statusLine}):\n${skill.active_desc}${perkLine}`,
       {
         fontFamily: "Signika", fontSize: Math.max(11, Math.floor(13 * S)) + "px",
         color: "#eef6ff", wordWrap: { width: tw - padX * 2 }, lineSpacing: 3,
@@ -361,12 +317,33 @@ export default class CharSkillWidget {
     if (!st?.skill) return;
     if (!sc.isMyTurn || !sc.canRoll) return sc._showSkillToast?.("Chỉ dùng kỹ năng trước khi tung xúc xắc!");
     if (st.used_skill_this_turn) return sc._showSkillToast?.("Mỗi lượt chỉ dùng kỹ năng 1 lần!");
-    if ((st.energy || 0) < (st.skill.energy_cost || 100)) {
-      return sc._showSkillToast?.(`Chưa đủ Nộ (${st.energy || 0}/${st.skill.energy_cost || 100})!`);
+    if (st.skill_recharge_left > 0) return sc._showSkillToast?.("Chiêu Nộ đang hồi.");
+    const maxE = Number(st.max_energy || st.skill.energy_cost || 100);
+    if ((st.energy || 0) < maxE) {
+      return sc._showSkillToast?.(`Chưa đủ Nộ (${st.energy || 0}/${maxE})!`);
     }
 
     const mode = st.skill.target_mode;
-    if (mode === "self") {
+    const myUid = Number(sc._myUserId?.());
+    const self = sc.gamePlayers?.find(p => Number(p.user_id) === myUid);
+    if (st.skill.active_type === "remote_upgrade") {
+      const myCells = Object.entries(sc.cellStates || {}).filter(([, c]) => Number(c.owner_user_id) === myUid);
+      const options = myCells.filter(([, c]) => Number(c.level || 1) === 1).map(([idx]) => ({
+        label: `Ô #${Number(idx) + 1}`, sub: "Lv1 → Lv2", val: { target_cell_index: Number(idx) },
+      }));
+      if (!options.length) return sc._showSkillToast?.("Bạn chưa có Tinh Cầu Lv1!");
+      this._openSelectModal("Chọn Tinh Cầu cần nâng cấp", options);
+    } else if (st.skill.active_type === "fate_choice") {
+      this._emitUse({});
+    } else if (st.skill.active_type === "escort_shield") {
+      const allies = (sc.gamePlayers || []).filter(p => Number(p.user_id) !== myUid && !p.eliminated
+        && sc._matchMode === "team_2v2" && self?.team_id != null && self.team_id === p.team_id);
+      if (!allies.length) return this._emitUse({});
+      this._openSelectModal("Chọn người nhận Khiên Hộ Tống", [
+        { label: "Bản thân", val: {} },
+        ...allies.map(p => ({ label: p.name || "Đồng đội", val: { target_user_id: p.user_id } })),
+      ]);
+    } else if (mode === "self") {
       this._emitUse({});
     } else if (mode === "none" && st.skill.active_type === "dice_bias") {
       this._openSelectModal("Chọn tầm 2 xúc xắc lượt này", [
@@ -416,10 +393,11 @@ export default class CharSkillWidget {
     const push = (o) => { this._modalObjs.push(o); return o; };
 
     push(sc.add.rectangle(width / 2, height / 2, width, height, 0x000000, 0.55).setDepth(D).setInteractive());
-    const PW = Math.min(540, width - 40);
-    const cols = 2;
+    const cols = options.length > 12 ? 4 : 2;
+    const PW = Math.min(cols > 2 ? 720 : 540, width - 40);
     const rows = Math.ceil(options.length / cols);
-    const PH = 120 + rows * 62;
+    const rowHeight = Math.min(62, (height - 144) / rows);
+    const PH = 120 + rows * rowHeight;
     const px = width / 2 - PW / 2, py = height / 2 - PH / 2;
 
     const g = push(sc.add.graphics().setDepth(D + 1));
@@ -430,11 +408,11 @@ export default class CharSkillWidget {
       fontFamily: "Signika", fontSize: "20px", color: "#4a2000", fontStyle: "bold",
     }).setOrigin(0.5).setDepth(D + 2));
 
-    const bw = Math.floor((PW - 54) / cols), bh = 50;
+    const bw = Math.floor((PW - 40 - (cols - 1) * 14) / cols), bh = Math.min(50, rowHeight - 5);
     options.forEach((opt, i) => {
       const col = i % cols, row = Math.floor(i / cols);
       const bx = px + 20 + col * (bw + 14) + bw / 2;
-      const by = py + 82 + row * 62;
+      const by = py + 60 + rowHeight / 2 + row * rowHeight;
       const bg = push(sc.add.graphics().setDepth(D + 2));
       bg.fillGradientStyle(0x1a8fc0, 0x1a8fc0, 0x0a4a7a, 0x0a4a7a, 1);
       bg.fillRoundedRect(bx - bw / 2, by - bh / 2, bw, bh, 12);
@@ -467,132 +445,63 @@ export default class CharSkillWidget {
     this._modalObjs = [];
   }
 
+  closeFateChoice() {
+    this._fateTimer?.remove();
+    this._fateTimer = null;
+    this._fateObjs.forEach(obj => obj.destroy());
+    this._fateObjs = [];
+  }
+
+  showFateChoice(data) {
+    this.closeFateChoice();
+    const sc = this.scene;
+    const { width, height } = sc.scale;
+    const scale = Math.min(width / 1920, height / 1080);
+    const depth = 397;
+    const add = obj => { this._fateObjs.push(obj); return obj.setDepth(depth); };
+    const textStyle = (size, color) => ({ fontFamily: "Signika", fontSize: `${size * scale}px`, fontStyle: "bold", color });
+    const expiresAt = Date.now() + data.deadline - data.server_now_ms;
+    const select = option => {
+      if (Date.now() >= expiresAt) return this.closeFateChoice();
+      sc.socket.emit("game:fate_select", { room_id: data.room_id, turn_number: data.turn_number, cell_index: option.cell_index });
+      this.closeFateChoice();
+    };
+
+    const cx = width * 0.5;
+    const cy = height * 0.83;
+    add(sc.add.rectangle(cx, cy, 490 * scale, 106 * scale, 0x0c1d31, 0.95).setStrokeStyle(2 * scale, 0xffd56e));
+    const timer = add(sc.add.text(cx, cy - 27 * scale, "", textStyle(21, "#ffe6a1")).setOrigin(0.5));
+    data.options.forEach((option, index) => {
+      const tile = sc.boardPath[option.cell_index];
+      if (!tile) return;
+      const color = index === 0 ? 0xffd56e : 0x54dcff;
+      const x = tile.x * width;
+      const y = tile.y * height;
+      const ring = add(sc.add.ellipse(x, y, 68 * scale, 42 * scale, color, 0.4).setStrokeStyle(3 * scale, color));
+      add(sc.add.zone(x, y, 68 * scale, 45 * scale).setInteractive({ useHandCursor: true }))
+        .on("pointerover", () => ring.setFillStyle(color, 0.8))
+        .on("pointerout", () => ring.setFillStyle(color, 0.4))
+        .on("pointerup", () => select(option));
+
+      const buttonX = cx + (index === 0 ? -118 : 118) * scale;
+      const buttonY = cy + 17 * scale;
+      add(sc.add.rectangle(buttonX, buttonY, 214 * scale, 41 * scale, 0x164469, 1).setStrokeStyle(2 * scale, color));
+      add(sc.add.text(buttonX, buttonY, `${option.steps} bước · Ô ${option.cell_index + 1}`, textStyle(19, "#ffffff")).setOrigin(0.5));
+      add(sc.add.zone(buttonX, buttonY, 214 * scale, 41 * scale).setInteractive({ useHandCursor: true }))
+        .on("pointerup", () => select(option));
+    });
+    const update = () => {
+      const remaining = Math.ceil((expiresAt - Date.now()) / 1000);
+      if (remaining <= 0) return this.closeFateChoice();
+      timer.setText(`NGÃ RẼ ĐỊNH MỆNH · ${remaining}s`);
+    };
+    this._fateTimer = sc.time.addEvent({ delay: 100, loop: true, callback: update });
+    update();
+  }
+
   _emitUse(extra) {
     const sc = this.scene;
     const roomId = sc.gameRoomId ?? sc.room_id;
-    sc.socket?.emit("game:use_char_skill", { room_id: roomId, ...extra });
-  }
-
-  _getSpriteByUid(uid) {
-    const sc = this.scene;
-    const myUid = Number(sc._myUserId?.());
-    if (Number(uid) === myUid) return sc.player;
-    return Object.values(sc.otherPlayers || {}).find(o => Number(o?.user_id) === Number(uid)) || null;
-  }
-
-  playImpactAt(x, y, element = "flame") {
-    const sc = this.scene;
-    const S = Math.min(sc.scale.width / 1920, sc.scale.height / 1080);
-    const isWater = element === "water" || element === "water_ball";
-    const animKey = isWater && sc.anims.exists("fx_water4_impact")
-      ? "fx_water4_impact"
-      : sc.anims.exists("fx_flame2_impact")
-      ? "fx_flame2_impact"
-      : null;
-    if (!animKey) return;
-
-    const firstTex = animKey === "fx_water4_impact" ? "fx_water4_00" : "fx_flame2_00";
-    const srcImg = sc.textures.exists(firstTex) ? sc.textures.get(firstTex).getSourceImage() : null;
-    const targetW = 135 * S;
-    const impactScale = srcImg?.width ? (targetW / srcImg.width) : 0.35 * S;
-
-    const impact = sc.add.sprite(x, y - 22 * S, firstTex)
-      .setDepth(360)
-      .setScale(impactScale)
-      .setAlpha(0.75)
-      .setBlendMode(Phaser.BlendModes.ADD);
-    impact.play(animKey);
-    sc.tweens.add({
-      targets: impact,
-      alpha: 0.18,
-      duration: 580,
-      ease: "Sine.easeOut",
-    });
-    impact.once("animationcomplete", () => {
-      try { impact.destroy(); } catch (e) {}
-    });
-  }
-
-  playImpactOnUser(uid, element = "flame") {
-    const sp = this._getSpriteByUid(uid);
-    if (sp) this.playImpactAt(sp.x, sp.y, element);
-  }
-
-  playImpactOnCell(cellIdx, element = "flame") {
-    const sc = this.scene;
-    const pt = sc.boardPath?.[Number(cellIdx)];
-    if (!pt) return;
-    this.playImpactAt(pt.x * sc.scale.width, pt.y * sc.scale.height, element);
-  }
-
-  playSkillFX(data) {
-    const sc = this.scene;
-    if (data.message) sc._showSkillToast?.(data.message);
-
-    // Tìm tọa độ xuất phát và đích chuẩn trên màn hình
-    const fromPlayer = this._getSpriteByUid(data.user_id);
-    const sx = fromPlayer?.x ?? sc.scale.width / 2;
-    const sy = fromPlayer?.y ?? sc.scale.height / 2;
-
-    let tx = sx, ty = sy;
-    if (data.target_user_id) {
-      const tp = this._getSpriteByUid(data.target_user_id);
-      if (tp) { tx = tp.x; ty = tp.y; }
-    } else if (data.target_cell_index !== null && data.target_cell_index !== undefined && sc.boardPath?.[data.target_cell_index]) {
-      const pt = sc.boardPath[data.target_cell_index];
-      tx = pt.x * sc.scale.width;
-      ty = pt.y * sc.scale.height;
-    }
-
-    const isWater = data.fx_type === "water_ball";
-    const animKey = isWater && sc.anims.exists("fx_water_ball")
-      ? "fx_water_ball"
-      : (sc.anims.exists("fx_fire_ball") ? "fx_fire_ball" : null);
-    if (!animKey) {
-      this.playImpactAt(tx, ty, isWater ? "water" : "flame");
-      return;
-    }
-
-    const S = Math.min(sc.scale.width / 1920, sc.scale.height / 1080);
-    const tex0 = animKey === "fx_water_ball" ? "water_ball_01" : "fire_ball_01";
-    const fx = sc.add.sprite(sx, sy - 20 * S, tex0)
-      .setDepth(350)
-      .setScale(0.28 * S)
-      .setAlpha(0.82)
-      .setBlendMode(Phaser.BlendModes.ADD);
-    fx.play(animKey);
-    fx.setRotation(Phaser.Math.Angle.Between(sx, sy, tx, ty));
-
-    sc.tweens.add({
-      targets: fx,
-      x: tx,
-      y: ty - 15 * S,
-      duration: sx === tx && sy === ty ? 420 : 580,
-      ease: "Quad.easeOut",
-      onComplete: () => {
-        sc.cameras.main.shake(120, 0.0025);
-        this.playImpactAt(tx, ty, isWater ? "water" : "flame");
-        sc.tweens.add({
-          targets: fx, scale: 0.45 * S, alpha: 0, duration: 180,
-          onComplete: () => fx.destroy(),
-        });
-      },
-    });
-  }
-
-  _renderTraps() {
-    const sc = this.scene;
-    Object.values(this._trapMarkers).forEach(o => { try { o.destroy(); } catch (e) {} });
-    this._trapMarkers = {};
-    if (!sc.boardPath) return;
-
-    Object.entries(this.traps || {}).forEach(([idx]) => {
-      const pt = sc.boardPath[Number(idx)];
-      if (!pt) return;
-      const m = sc.add.text(pt.x, pt.y - 8, "☠", {
-        fontFamily: "Signika", fontSize: "22px", color: "#88ff44", stroke: "#000000", strokeThickness: 4,
-      }).setOrigin(0.5).setDepth(65);
-      this._trapMarkers[idx] = m;
-    });
+    sc.socket?.emit("game:use_char_skill", { room_id: roomId, turn_number: sc.currentTurnNumber, ...extra });
   }
 }

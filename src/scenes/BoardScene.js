@@ -1,12 +1,16 @@
+import { boardLayout } from "../shared/boardLayout.js";
 // =============================================================================
 // src/scenes/BoardScene.js — Match Scene Coordinator (Lifecycle + Module Wiring)
 // =============================================================================
 import PowerDiceSystem   from "./components/PowerDiceSystem.js";
 import TarotModalSystem  from "./components/TarotModalSystem.js";
 import CharSkillWidget   from "./components/CharSkillWidget.js";
+import BoardAbilityVfx, { preloadAbilityImpacts } from "./board/BoardAbilityVfx.js";
 import TarotButtonWidget from "./components/TarotButtonWidget.js";
 import CardSystem        from "./components/CardSystem.js";
 import { SERVER_URL }    from "../config.js";
+import { attachLiveOpsSocket } from "../utils/liveOpsClient.js";
+import { CHARACTER_SKIN_NAMES } from "../shared/characterCatalog.js";
 import { getActiveProfile, getPlayerData } from "../server/utils/playerData.js";
 import { createLoadingOverlay } from "../utils/loadingOverlay.js";
 import { getTarotLevel, tarotImagePath, prepareLevelTexture, markLevelTexture, tarotLevelKey, ensureTarotLevelTexture } from "../utils/tarotLevel.js";
@@ -21,6 +25,9 @@ import { getGrayscaleTexture } from "../utils/settingsBar.js";
 import { mountBoardDemoSandbox } from "../utils/boardDemoSandbox.js";
 import { createMatchChatBar } from "../utils/matchChatBar.js";
 import { showMatchResultOverlay, closeMatchResultOverlay } from "../utils/matchResultOverlay.js";
+import { ANNOUNCEMENT_ICONS_PATH, registerPhaserGameIconFrames } from "../utils/gameIcons.js";
+import { preloadWingAnimation } from "../utils/wingAnimation.js";
+import { fetchPlayerWings } from "../utils/playerWings.js";
 import {
   playBoardBuySound, playBoardErrSound, playBoardHunterSound,
   playBoardIncreaseSound, playBoardTeacherSound, playBoardSkillSound,
@@ -37,6 +44,7 @@ import { BoardBankruptcyModalsMethods } from "./board/BoardBankruptcyModals.js";
 import { BoardHudAndChatMethods } from "./board/BoardHudAndChat.js";
 import { BoardMapAndDiceMethods } from "./board/BoardMapAndDice.js";
 import { BoardLoadingScreenMethods } from "./board/BoardLoadingScreen.js";
+import { BoardCellInfoModalMethods } from "./board/BoardCellInfoModal.js";
 
 export default class BoardScene extends Phaser.Scene {
   constructor() {
@@ -45,22 +53,28 @@ export default class BoardScene extends Phaser.Scene {
     this.originalHeight = 1080;
     this.canRoll        = true;
     this.otherPlayers   = {};
-    this.characters     = [
-      'Dark_Oracle','Forest_Ranger','Golem','Minotaur',
-      'Necromancer_of_the_Shadow','Reaper_Man','Zombie_Villager'
-    ];
+    this.characterSkins = new Map();
     this.isMyTurn            = false;
     this.myTurnOrder         = null;
     this.myPlanetColor       = null;
     this.gameRoomId          = null;
     this.gamePlayers         = [];
     this.currentTurnSocketId = null;
+    this.currentTurnNumber   = 1;
+    this._lastPingRttMs      = null;
+    this._pingInterval       = null;
+    this._disconnectTicker   = null;
 
     this.serverClockOffsetMs = 0;
     this.tarotCardsByUserId  = {};
     this.tarotStateByUserId  = {};
     this._tarotUiTimer       = null;
     this._tarotModalObjs     = [];
+  }
+
+  init(data) {
+    this.gameRoomId = data?.roomData?.id || null;
+    if (data?.roomData?.bet_ecoin) this.betEcoin = Number(data.roomData.bet_ecoin);
   }
 
   preload() {
@@ -71,6 +85,11 @@ export default class BoardScene extends Phaser.Scene {
     this.load.on("progress", this._onPreloadProgress);
 
     this.load.image("bg", "./assets/scenes/bg_board_default.jpg");
+    preloadWingAnimation(this);
+    this.load.image("board_game_icons", ANNOUNCEMENT_ICONS_PATH);
+    this.load.once("filecomplete-image-board_game_icons", () => {
+      registerPhaserGameIconFrames(this, "board_game_icons");
+    });
 
     // Nạp cấu hình bản đồ theo mùa (ưu tiên snapshot của phòng đang đấu nếu đang reconnect)
     this._activeMapConfig = null;
@@ -92,23 +111,34 @@ export default class BoardScene extends Phaser.Scene {
       }
     });
 
-    this.characters.forEach(character => {
-      for (let skin = 1; skin <= 3; skin++) {
-        const image = `${character}_${skin}`;
-        for (let i = 0; i < 18; i++) {
-          const num = String(i).padStart(3, "0");
-          this.load.image(`${character}_${skin}_idle_${num}`,
-            `./assets/characters/${character}/${image}/PNG/PNG Sequences/Idle/0_${character}_Idle_${num}.png`);
+    // Mỗi trang phục có một atlas chứa các frame của trận đấu.
+    this.characterSkins.clear();
+    const queueCharacterAtlas = (character, skin) => {
+      if (!this.characterSkins.has(character)) this.characterSkins.set(character, new Set());
+      const skins = this.characterSkins.get(character);
+      if (!skins.has(skin)) {
+        skins.add(skin);
+        const atlasKey = `${character}_${skin}_atlas`;
+        if (!this.textures.exists(atlasKey)) {
+          this.load.atlas(
+            atlasKey,
+            `./assets/atlases/characters/${character}_${skin}.webp`,
+            `./assets/atlases/characters/${character}_${skin}.json`
+          );
         }
-        for (let i = 0; i < 12; i++) {
-          const num = String(i).padStart(3, "0");
-          this.load.image(`${character}_${skin}_run_throw_${i}`,
-            `./assets/characters/${character}/${image}/PNG/PNG Sequences/Run Throwing/0_${character}_Run Throwing_${num}.png`);
-        }
-        for (let i = 0; i < 12; i++) {
-          const num = String(i).padStart(3, "0");
-          this.load.image(`${character}_${skin}_hurt_${num}`,
-            `./assets/characters/${character}/${image}/PNG/PNG Sequences/Hurt/0_${character}_Hurt_${num}.png`);
+      }
+    };
+    for (const [character, skins] of Object.entries(CHARACTER_SKIN_NAMES)) {
+      for (const skin of Object.keys(skins)) queueCharacterAtlas(character, Number(skin));
+    }
+    if (this.cache.json.exists("board_character_skins")) this.cache.json.remove("board_character_skins");
+    this.load.json("board_character_skins", "/shop/skins");
+    this.load.once("filecomplete-json-board_character_skins", (_key, _type, payload) => {
+      for (const skin of payload?.skins || []) {
+        const name = skin.character_name;
+        const number = Number(skin.skin_number);
+        if (/^[A-Za-z][A-Za-z0-9_]{1,47}$/.test(name) && Number.isInteger(number) && number >= 1 && number <= 3) {
+          queueCharacterAtlas(name, number);
         }
       }
     });
@@ -199,6 +229,8 @@ export default class BoardScene extends Phaser.Scene {
     this.load.image("coinm",        "./assets/ui/shared/coinm.png");
     this.load.image("close_btn",    "./assets/ui/shared/close.png");
     this.load.image("close_icon",   "./assets/ui/shared/close.png");
+    this.load.image("ls_versus",    "./assets/ui/shared/versus3.png");
+    this.load.image("ls_bg_default","./assets/ui/backgrounds/bg_00.png");
 
     // Fire arrow frames for ô 28 skill effect
     for (let i = 1; i <= 8; i++) {
@@ -220,20 +252,14 @@ export default class BoardScene extends Phaser.Scene {
     }
 
     // Hoạt ảnh tác động Nước (Water4 - 16 frames) & Lửa/Nổ (flame2 - 16 frames)
-    for (let i = 0; i <= 15; i++) {
-      const idx2 = String(i).padStart(2, "0");
-      this.load.image(`fx_water4_${idx2}`,
-        `./assets/vfx/water/Water4/Png/water400${idx2}.png`);
-      this.load.image(`fx_flame2_${idx2}`,
-        `./assets/vfx/flame/flame2/png/${idx2}.png`);
-    }
+    preloadAbilityImpacts(this);
 
     // Skill icons pack (50 RPG icons)
     for (let i = 1; i <= 50; i++) {
-      this.load.image(`skill_icon_${i}`, `./assets/gameplay/skills/${i}.png`);
+      const key = `skill_icon_${i}`;
+      if (!this.textures.exists(key)) this.load.image(key, `./assets/gameplay/skills/${i}.png`);
     }
 
-    this.load.image("card_slot_small", "./assets/ui/tarot/card.png");
     this.load.image("chat_btn",        "./assets/ui/lobby/chat.png");
     this.load.image("add_friend",      "./assets/ui/shared/friend.png");
     this.load.image("icon_setting",    "./assets/ui/shared/setting.png");
@@ -269,25 +295,39 @@ export default class BoardScene extends Phaser.Scene {
   create(data) {
     const { width, height } = this.scale;
 
-    let playerData = getPlayerData(this);
-    if (!playerData && data?.demoMode) {
-      playerData = {
-        token: "demo_token",
-        user: { id: 1, name: data.name || "Đức Phạm", active_avatar_id: 1, ecoin: 100000 },
-      };
-      this.registry.set("playerData", playerData);
-    }
+    const playerData = getPlayerData(this);
     if (!playerData) { this.scene.start("LoginScene"); return; }
 
     setupClickSound(this);
     this.events.once("shutdown", () => this.shutdown());
 
     this.gameRoomId = data?.roomData?.id || null;
+    this._quickDuel = data?.roomData?.quick_duel || null;
+    this._rollLimit = Number(data?.roomData?.roll_limit) || 0;
+    this._rollCount = 0;
+    this._soloDuel = null;
+    this._soloClockText = null;
+    this._soloClockTimer = null;
+    this._intentionalExit = false;
+    this._quickGuideTip = null;
+    this._quickGuide = null;
+    this._quickRoundsText = null;
+    if (this._quickDuel && !data?._reconnecting) {
+      this.currentIndex = 0;
+      try {
+        const key = `quick-duel-guide:${playerData.user?.id}`;
+        if (!localStorage.getItem(key)) this._quickGuide = { key, shown: new Set() };
+      } catch {}
+    }
+    this.gamePlayers = [];
+    this._boardEliminations = new Map();
     this._isIntroRunning = false;
     this._introPlayedOnce = false;
     this._introTimers = [];
 
     const activeProfile = getActiveProfile(this);
+    this.myWingId = activeProfile.active_wing_id;
+    this._ownWingFromApi = null;
 
     if (data?.characterName) {
       this.playerName    = data.name || playerData?.user?.name || "Player";
@@ -315,12 +355,27 @@ export default class BoardScene extends Phaser.Scene {
       this._hideLoadingScreen();
     }, 15000);
 
-    const saved = localStorage.getItem("gameState");
+    this._isDemoMode = Boolean(data?.demoMode);
+    this._demoRecovering = false;
+    this._demoRecoverAttempts = 0;
+    if (this._demoRecoveryTimer) {
+      clearTimeout(this._demoRecoveryTimer);
+      this._demoRecoveryTimer = null;
+    }
+    if (this._isDemoMode) {
+      // Nếu trận demo hết hạn lúc đang tải ngầm (tab nền) hoặc server vừa restart -> tự khởi tạo lại trận mới thay vì treo ở "- LƯỢT"
+      this._demoRecoveryTimer = setTimeout(() => {
+        this._demoRecoveryTimer = null;
+        if (this.scene?.isActive?.() && this._isDemoMode && !this._hasMatchSnapshot) {
+          this._recoverDemoMatchIfNeeded?.("startup_timeout");
+        }
+      }, 5000);
+    }
+    const saved = this._isDemoMode ? null : localStorage.getItem("gameState");
     if (saved) { try { this.currentIndex = JSON.parse(saved).currentIndex||0; } catch(e){} }
-    this.currentIndex = this.currentIndex || 0;
+    this.currentIndex = this._isDemoMode ? 0 : this.currentIndex || 0;
 
     const token = playerData?.token;
-    this._isDemoMode = Boolean(data?.demoMode);
     this.socket = io(SERVER_URL, {
       transports:['websocket','polling'],
       reconnection:true,
@@ -330,12 +385,14 @@ export default class BoardScene extends Phaser.Scene {
       timeout:20000,
       auth:{ token }
     });
+    attachLiveOpsSocket(this.socket);
     if (this._isDemoMode) {
       mountBoardDemoSandbox(this);
     }
 
     // ── Flag reconnect (vào lại từ ván đang dở) ───────────────────
     this._isReconnecting = !!(data?._reconnecting);
+    this._hasMatchSnapshot = false;
 
     this.socket.on("connect", () => {
       this.socket.emit("join", {
@@ -346,39 +403,31 @@ export default class BoardScene extends Phaser.Scene {
         skin:          this.mySkin || 1
       });
       if (this.gameRoomId) {
-        // Dù là lần đầu hay reconnect, luôn request state từ server
-        setTimeout(() => {
+        // Bắt đầu đo Ping real-time (3s/lần)
+        this._startPingMonitor?.();
+        if (this._isReconnecting || this._hasMatchSnapshot || this._isDemoMode) {
           this.socket.emit("game:request_state", { room_id: this.gameRoomId });
-        }, 400);
+        } else {
+          this.socket.emit("game:load_progress", { room_id: this.gameRoomId, progress: 100 });
+          this.socket.emit("game:client_ready", { room_id: this.gameRoomId });
+        }
       }
     });
 
     // Xử lý mất kết nối trong ván — tự động thử lại
     this.socket.on("disconnect", (reason) => {
       console.warn("⚠ Socket disconnect trong ván:", reason);
+      this._isReconnecting = true;
+      this.canRoll = false;
+      this._stopTurnRollTimer();
       this._showReconnectingIndicator();
     });
-    this.socket.on("reconnect", (attempt) => {
-      console.log(`✅ Socket reconnected (attempt ${attempt}), re-requesting game state`);
-      this._hideReconnectingIndicator();
-      this.socket.emit("join", {
-        room_id:       this.gameRoomId,
-        name:          playerData?.user?.name || "Player",
-        user_id:       playerData?.user?.id,
-        characterName: this.characterName || "Dark_Oracle",
-        skin:          this.mySkin || 1
-      });
-      if (this.gameRoomId) {
-        setTimeout(() => {
-          this.socket.emit("game:request_state", { room_id: this.gameRoomId });
-        }, 400);
-      }
-    });
-    this.socket.on("reconnect_failed", () => {
+    this._onReconnectFailed = () => {
       console.error("❌ Reconnect failed");
       this._hideReconnectingIndicator();
       this._showAlert("Mất kết nối - vui lòng reload trang", "#ff4444", 5000);
-    });
+    };
+    this.socket.io.on("reconnect_failed", this._onReconnectFailed);
 
     this.setupSocketEvents();
 
@@ -424,11 +473,12 @@ export default class BoardScene extends Phaser.Scene {
       { index:36, x:0.274, y:0.52,  hw:0.0261,hh:0.0258,name:"Cell 36", type:"land"  },
     ];
 
-    // Ghi đè tọa độ 37 ô nếu Admin đang kích hoạt bản đồ tùy biến
-    if (Array.isArray(this._activeMapConfig?.board_path) && this._activeMapConfig.board_path.length === 37) {
+    // Dùng tọa độ thuộc bản đồ của trận hiện tại
+    if (this._activeMapConfig?.board_path?.length) {
       this.boardPath = this._activeMapConfig.board_path.map(c => ({ ...c }));
     }
 
+    this.mapLayout = boardLayout(this.boardPath);
     this.createLandTiles(minRatio);
     this.createBloodyAnimation();
 
@@ -437,8 +487,9 @@ export default class BoardScene extends Phaser.Scene {
 this.input.keyboard.on("keydown-T", () => {
   console.log("TEST ô 24");
 
-  this.currentIndex = 24;
   const cell = this.boardPath[24];
+  if (!cell || !this.player) return;
+  this.currentIndex = 24;
   const x = cell.x * this.scale.width;
   const y = cell.y * this.scale.height;
 
@@ -457,8 +508,9 @@ this.input.keyboard.on("keydown-T", () => {
 this.input.keyboard.on("keydown-Y", () => {
   console.log("TEST ô 14");
 
-  this.currentIndex = 14;
   const cell = this.boardPath[14];
+  if (!cell || !this.player) return;
+  this.currentIndex = 14;
   const x = cell.x * this.scale.width;
   const y = cell.y * this.scale.height;
 
@@ -481,7 +533,7 @@ this.input.keyboard.on("keydown-Y", () => {
       ? `Fantasy_Monster_custom_${mCfgSpawn.version || 0}_idle_000`
       : "Fantasy_Monster_1_idle_000";
     const mScaleMult = Number(mCfgSpawn?.scale) || 1;
-    const c28 = this.boardPath[28];
+    const c28 = this.boardPath[this.mapLayout.monster];
     const hx = c28.x * width;
     const tileY = c28.y * height + 2 * minRatio;
     const hy = tileY + 25 * minRatio;
@@ -500,7 +552,7 @@ this.input.keyboard.on("keydown-Y", () => {
       ? `Fantasy_Teacher_custom_${tCfgSpawn.version || 0}_idle_000`
       : "Fantasy_Teacher_idle_000";
     const tScaleMult = Number(tCfgSpawn?.scale) || 1;
-    const c18 = this.boardPath[18];
+    const c18 = this.boardPath[this.mapLayout.teacher];
     const tx=c18.x*(width-4), ty=c18.y*(height-17);
     this.teacher = this.add.sprite(tx, ty, tKey0)
       .setScale(0.22 * tScaleMult * minRatio).setOrigin(0.5,0.8).setDepth(6);
@@ -515,7 +567,7 @@ this.input.keyboard.on("keydown-Y", () => {
     const trCustomKey0 = `Fantasy_Treasure_custom_${trVer}_idle_000`;
     const trUseCustom = !!(trCfgSpawn?.is_custom && this.textures.exists(trCustomKey0));
     const trScaleMult = Number(trCfgSpawn?.scale) || 1;
-    const c9 = this.boardPath[9];
+    const c9 = this.boardPath[this.mapLayout.chest];
     const trx=c9.x*(width-5), try_=c9.y*(height-7);
     if (trUseCustom && this.anims.exists("Fantasy_Treasure_custom_idle")) {
       this.treasure = this.add.sprite(trx, try_, trCustomKey0)
@@ -530,9 +582,19 @@ this.input.keyboard.on("keydown-Y", () => {
       this.spawnLightningBolt(trx,try_+16*minRatio,minRatio,38*minRatio,13*minRatio,1800,(i/4)*Math.PI*2,0xffaa00,0xffdd55,0xffcc00);
     this.tweens.add({ targets:this.treasure, y:try_-4, duration:1200, yoyo:true, repeat:-1, ease:"Sine.easeInOut" });
 
-    this.enableCoordinateDebug();
+    if (typeof window !== "undefined" && window.location.search.includes("debug=1")) {
+      this.enableCoordinateDebug();
+    }
     this.createAllAnimations();
     this.initPlayer(minRatio);
+    const boardActor = this.player;
+    if (playerData?.user?.id) {
+      fetchPlayerWings(playerData.user.id).then(({ active_wing_id }) => {
+        if (!boardActor.scene || this.player !== boardActor) return;
+        this._ownWingFromApi = Number(active_wing_id || 0);
+        this._setSpriteWing(boardActor, this._ownWingFromApi);
+      }).catch(() => {});
+    }
     this.createDiceAnimations();
     this.createDiceSprite(minRatio);
     this.createUI(minRatio);
@@ -556,6 +618,7 @@ this.input.keyboard.on("keydown-Y", () => {
 
     // ── Character Skill Widget ──
     this.charSkillWidget = new CharSkillWidget(this);
+    this.abilityVfx = new BoardAbilityVfx(this);
     this._showSkillToast = (msg) => this._showToast(msg, "#ffe066", 2400);
 
     // Target arrow
@@ -570,7 +633,8 @@ this.input.keyboard.on("keydown-Y", () => {
 
     if (this._onDemoKeyDown) window.removeEventListener("keydown", this._onDemoKeyDown);
     this._onDemoKeyDown = (e) => {
-      if (e.key === "F9") {
+      if (this._isDemoMode && e.key === "F9" && !e.repeat && !document.querySelector("#cp-demo-dialog[open]") &&
+          !e.target?.closest?.("input, textarea, select, [contenteditable]")) {
         e.preventDefault();
         this._toggleDemoPanel();
       }
@@ -579,6 +643,8 @@ this.input.keyboard.on("keydown-Y", () => {
   }
 
   shutdown() {
+    this.abilityVfx?.destroy();
+    this.abilityVfx = null;
     // Dừng nhạc nền board & xóa intro timers
     try { this.sound.get("board_bgm")?.stop(); } catch(e) {}
     try {
@@ -590,6 +656,9 @@ this.input.keyboard.on("keydown-Y", () => {
       this._onDemoKeyDown = null;
     }
     this._closeDemoPanel();
+    this._closeCellInfoModal?.();
+    this.tarotModal?.close();
+    this.charSkillWidget?.closeFateChoice();
     this._profilePanel?.destroy();
     this._profilePanel = null;
     if (this._skillHideTimer) {
@@ -604,8 +673,18 @@ this.input.keyboard.on("keydown-Y", () => {
     this._introTimers = [];
     this._isIntroRunning = false;
     this._stopTurnRollTimer();
+    this._stopPingMonitor?.();
+    if (this._disconnectTicker) {
+      clearInterval(this._disconnectTicker);
+      this._disconnectTicker = null;
+    }
     this._loadingFallbackTimer && clearTimeout(this._loadingFallbackTimer);
     this._loadingFallbackTimer = null;
+    if (this._demoRecoveryTimer) {
+      clearTimeout(this._demoRecoveryTimer);
+      this._demoRecoveryTimer = null;
+    }
+    this._demoRecovering = false;
     if (this._onGameChatMsg) {
       this.socket?.off("chat:game:message", this._onGameChatMsg);
       this._onGameChatMsg = null;
@@ -622,6 +701,10 @@ this.input.keyboard.on("keydown-Y", () => {
     this._matchChatBar?.destroy();
     this._matchChatBar = null;
     this._hideAfkReclaimBanner();
+    this._clearBankruptcyUI();
+    this._clearBankruptcyResult();
+    this._closeQuickGuide();
+    this._matchResultOverlay?.destroy?.();
     closeMatchResultOverlay();
     this._matchResultOverlay = null;
     if (this._unsubVoiceHud) { try { this._unsubVoiceHud(); } catch {} this._unsubVoiceHud = null; }
@@ -631,6 +714,7 @@ this.input.keyboard.on("keydown-Y", () => {
     this._gameChatBtnObjs = [];
     if (this.socket) {
       try {
+        this.socket.io.off("reconnect_failed", this._onReconnectFailed);
         this.socket.removeAllListeners();
         this.socket.disconnect();
       } catch (e) {}
@@ -638,7 +722,7 @@ this.input.keyboard.on("keydown-Y", () => {
     }
     // Chỉ xóa session reconnect khi người dùng chủ động thoát (flag _intentionalExit = true)
     // Không xóa khi trang bị reload/unload — để SplashScene có thể reconnect
-    if (this._intentionalExit) {
+    if (this._intentionalExit && !this._isDemoMode) {
       try { localStorage.removeItem("activeGame"); } catch(e) {}
     }
   }
@@ -652,5 +736,6 @@ Object.assign(
   BoardBankruptcyModalsMethods,
   BoardHudAndChatMethods,
   BoardMapAndDiceMethods,
-  BoardLoadingScreenMethods
+  BoardLoadingScreenMethods,
+  BoardCellInfoModalMethods
 );

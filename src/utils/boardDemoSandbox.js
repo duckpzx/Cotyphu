@@ -3,11 +3,14 @@
  * Chạy trên trận 1v1 THẬT với đối thủ Bot AI từ server (có thể bật/tắt AFK Bot cho chính mình).
  */
 
+import { getPlayerData } from "../server/utils/playerData.js";
+
 export function mountBoardDemoSandbox(scene) {
   const existing = document.getElementById("board-demo-toolbar");
   if (existing) existing.remove();
 
-  const myUid = Number(scene._myUserId?.() || 1);
+  const { user, token } = getPlayerData(scene);
+  const myUid = Number(user.id);
 
   const bar = document.createElement("div");
   bar.id = "board-demo-toolbar";
@@ -17,7 +20,7 @@ export function mountBoardDemoSandbox(scene) {
     "left: 50%",
     "transform: translateX(-50%)",
     "z-index: 99999",
-    "display: flex",
+    "display: none",
     "flex-wrap: wrap",
     "align-items: center",
     "gap: 5px",
@@ -26,7 +29,7 @@ export function mountBoardDemoSandbox(scene) {
     "border: 1.5px solid rgba(56, 189, 248, 0.7)",
     "border-radius: 10px",
     "box-shadow: 0 6px 20px rgba(0,0,0,0.45)",
-    "font-family: 'Signika', 'Segoe UI', sans-serif",
+    "font-family: Signika, 'Segoe UI', sans-serif",
     "font-size: 12px",
     "color: #f8fafc",
     "max-width: 96vw",
@@ -61,8 +64,8 @@ export function mountBoardDemoSandbox(scene) {
         try {
           const res = await fetch("/api/demo/toggle-afk", {
             method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ room_id: scene.gameRoomId, user_id: myUid }),
+            headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+            body: JSON.stringify({ room_id: scene.gameRoomId }),
           });
           const j = await res.json();
           if (j.success) {
@@ -125,17 +128,16 @@ export function mountBoardDemoSandbox(scene) {
     {
       text: "🏆 Test Thắng",
       run: () => {
-        const myUid = Number(scene._myUserId?.() || scene.gamePlayers?.[0]?.user_id || 999001);
-        const oppUid = Number(scene.gamePlayers?.[1]?.user_id || 999002);
+        const oppUid = Number(scene.gamePlayers?.[1]?.user_id || -1);
         scene._showGameOverScreen?.(true, {
           winner_ids: [myUid],
           winner_user_id: myUid,
-          winner_names: [scene.gamePlayers?.[0]?.name || "Đức Phạm"],
+          winner_names: [user.name || user.username],
           win_amount: 5000,
           bet_ecoin: 5000,
           players_summary: [
-            { user_id: myUid,  name: scene.gamePlayers?.[0]?.name || "Đức Phạm",   active_avatar_id: 1, is_winner: true,  ecoin_delta: 5000,  stars: 32, cups: 20 },
-            { user_id: oppUid, name: scene.gamePlayers?.[1]?.name || "Mirana",     active_avatar_id: 2, is_winner: false, ecoin_delta: -5000, stars: 20, cups: 0  },
+            { user_id: myUid,  name: user.name || user.username,   active_avatar_id: user.active_avatar_id || 1, is_winner: true,  ecoin_delta: 5000,  stars: 32, cups: 20 },
+            { user_id: oppUid, name: scene.gamePlayers?.[1]?.name || "Đối thủ [BOT]",     active_avatar_id: 2, is_winner: false, ecoin_delta: -5000, stars: 20, cups: 0  },
           ],
         }, false, [myUid]);
       },
@@ -143,17 +145,16 @@ export function mountBoardDemoSandbox(scene) {
     {
       text: "💔 Test Thua",
       run: () => {
-        const myUid = Number(scene._myUserId?.() || scene.gamePlayers?.[0]?.user_id || 999001);
-        const oppUid = Number(scene.gamePlayers?.[1]?.user_id || 999002);
+        const oppUid = Number(scene.gamePlayers?.[1]?.user_id || -1);
         scene._showGameOverScreen?.(false, {
           winner_ids: [oppUid],
           winner_user_id: oppUid,
-          winner_names: [scene.gamePlayers?.[1]?.name || "Mirana"],
+          winner_names: [scene.gamePlayers?.[1]?.name || "Đối thủ [BOT]"],
           win_amount: 5000,
           bet_ecoin: 5000,
           players_summary: [
-            { user_id: oppUid, name: scene.gamePlayers?.[1]?.name || "Mirana",     active_avatar_id: 2, is_winner: true,  ecoin_delta: 5000,  stars: 32, cups: 20 },
-            { user_id: myUid,  name: scene.gamePlayers?.[0]?.name || "Đức Phạm",   active_avatar_id: 1, is_winner: false, ecoin_delta: -5000, stars: 20, cups: 0  },
+            { user_id: oppUid, name: scene.gamePlayers?.[1]?.name || "Đối thủ [BOT]",     active_avatar_id: 2, is_winner: true,  ecoin_delta: 5000,  stars: 32, cups: 20 },
+            { user_id: myUid,  name: user.name || user.username,   active_avatar_id: user.active_avatar_id || 1, is_winner: false, ecoin_delta: -5000, stars: 20, cups: 0  },
           ],
         }, false, [oppUid]);
       },
@@ -178,8 +179,8 @@ export function mountBoardDemoSandbox(scene) {
 
   document.body.appendChild(bar);
 
-  // Phím F8: Ẩn / Hiện thanh công cụ Demo để quay video hoặc test toàn màn hình sạch sẽ
-  let isHidden = false;
+  // Phím F8 (Fn + F8 trên laptop): mặc định ẨN, bấm F8 để bật/tắt thanh công cụ Demo
+  let isHidden = true;
   const onToggleF8 = (e) => {
     if (e.key === "F8") {
       e.preventDefault();

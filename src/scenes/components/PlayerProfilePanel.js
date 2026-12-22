@@ -130,7 +130,9 @@ export default class PlayerProfilePanel {
     });
 
     if (player.character_name && player.character_name !== "Unknown") {
-      this._view.setCharacter(player.character_name, player.skin_id || 1, { animate: false });
+      this._view.setCharacter(player.character_name, player.skin_id || 1, {
+        animate: false, wingId: player.active_wing_id ?? player.wing_id,
+      });
     }
     if (player.active_bg_id) {
       const bgKey = `bg_${player.active_bg_id}`;
@@ -141,13 +143,15 @@ export default class PlayerProfilePanel {
 
     if (!isSelf) {
       this._onFriendSent = () => {
-        this._view?.setFriendDisabled(true);
+        this._view?.setFriendState?.("pending_sent");
         showPanelToast("Đã gửi lời mời kết bạn!", "#44ff88");
         this.scene._showToast?.("Đã gửi lời mời kết bạn!");
       };
       this._onFriendError = (d) => {
-        if (d.message && (d.message.includes("Đã gửi") || d.message.includes("đã là bạn"))) {
-          this._view?.setFriendDisabled(true);
+        if (d.message && d.message.includes("đã là bạn")) {
+          this._view?.setFriendState?.("accepted");
+        } else if (d.message && d.message.includes("Đã gửi")) {
+          this._view?.setFriendState?.("pending_sent");
         }
         showPanelToast(d.message || "Lỗi", "#ff6666");
         this.scene._showToast?.(d.message);
@@ -179,17 +183,22 @@ export default class PlayerProfilePanel {
       if (data.name || data.username) {
         this._view?.setIdentity(data.name || this._player?.name, data.username || "", data.user_id);
       }
-      if (data.friend_status === "pending_sent" || data.friend_status === "accepted") {
-        this._view?.setFriendDisabled(true);
+      if (data.friend_status === "accepted" || data.friend_status === "pending_sent") {
+        this._view?.setFriendState?.(data.friend_status);
       }
       if (data.character_name && data.character_name !== "Unknown") {
-        this._view?.setCharacter(data.character_name, data.skin_id || 1, { animate: false });
+        this._view?.setCharacter(data.character_name, data.skin_id || 1, {
+          animate: false, wingId: data.active_wing_id,
+        });
       }
       if (data.active_bg_id && data.active_bg_path) {
         this._view?.setBackground(`bg_${data.active_bg_id}`, data.active_bg_path);
       } else {
         this._view?.setBackground(null, null);
       }
+      this._view?.setSeasonCosmetic(data.season_cosmetic);
+      this._view?.setTopBadges(data.top_badges);
+      if (data.season_tier) this._view?.setRankTier(data.season_tier, data.season_exp);
       this._view?.setStats({
         totalGames: data.total_games || 0,
         totalWins:  data.total_wins  || 0,

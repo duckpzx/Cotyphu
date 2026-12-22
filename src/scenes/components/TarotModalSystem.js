@@ -6,6 +6,172 @@
 import { playBoardTarotSound } from "../../utils/clickSound.js";
 import { getTarotLevel, tarotLevelKey, ensureTarotLevelTexture } from "../../utils/tarotLevel.js";
 import { createCandyPillButton } from "../../utils/candyButton.js";
+
+/** Mũi tên xanh lá 3D bóng bẩy chỉ xuống (HiDPI 2x) giống hệt ảnh mẫu Hoán đổi / Giải tỏa */
+function buildGreenTargetArrowTex(scene, width = 36, height = 44, hovered = false) {
+  const w = Math.max(24, Math.round(width));
+  const h = Math.max(28, Math.round(height));
+  const pad = 10;
+  const cw = w + pad * 2;
+  const ch = h + pad * 2;
+  const key = `tarot_green_arrow_v1_${w}x${h}_${hovered ? 1 : 0}`;
+  if (scene.textures.exists(key)) return { key, w: cw, h: ch, pad };
+
+  const dpr = 2;
+  const cvs = document.createElement("canvas");
+  cvs.width = cw * dpr;
+  cvs.height = ch * dpr;
+  const ctx = cvs.getContext("2d");
+  ctx.scale(dpr, dpr);
+
+  const cx = cw / 2;
+  const topY = pad + 2;
+  const botY = pad + h - 2;
+  const shaftW = w * 0.44;
+  const headW = w * 0.96;
+  const headStartY = topY + (botY - topY) * 0.48;
+
+  const traceArrow = () => {
+    ctx.beginPath();
+    ctx.moveTo(cx - shaftW / 2, topY);
+    ctx.lineTo(cx + shaftW / 2, topY);
+    ctx.lineTo(cx + shaftW / 2, headStartY);
+    ctx.lineTo(cx + headW / 2, headStartY);
+    ctx.lineTo(cx, botY);
+    ctx.lineTo(cx - headW / 2, headStartY);
+    ctx.lineTo(cx - shaftW / 2, headStartY);
+    ctx.closePath();
+  };
+
+  // 1. Đổ bóng mềm + hào quang xanh khi hover
+  ctx.save();
+  ctx.shadowColor = hovered ? "rgba(154, 255, 56, 0.85)" : "rgba(10, 38, 4, 0.65)";
+  ctx.shadowBlur = hovered ? 12 : 7;
+  ctx.shadowOffsetY = hovered ? 2 : 3;
+  traceArrow();
+  ctx.fillStyle = "#225c04";
+  ctx.fill();
+  ctx.restore();
+
+  // 2. Viền tối đậm bên ngoài giúp mũi tên tách rõ cả trên nền tuyết trắng lẫn nền tối
+  ctx.save();
+  ctx.lineJoin = "round";
+  ctx.lineCap = "round";
+  traceArrow();
+  ctx.strokeStyle = hovered ? "#eaffb8" : "#1d5204";
+  ctx.lineWidth = hovered ? 4.4 : 4.2;
+  ctx.stroke();
+  ctx.restore();
+
+  // 3. Thân mũi tên xanh lá mạ chuyển sắc 3D căng bóng
+  ctx.save();
+  traceArrow();
+  const bodyG = ctx.createLinearGradient(0, topY, 0, botY);
+  if (hovered) {
+    bodyG.addColorStop(0.0, "#e5ff70");
+    bodyG.addColorStop(0.45, "#92ee1f");
+    bodyG.addColorStop(1.0, "#4fb807");
+  } else {
+    bodyG.addColorStop(0.0, "#c8ff4a");
+    bodyG.addColorStop(0.46, "#78d912");
+    bodyG.addColorStop(1.0, "#3b9904");
+  }
+  ctx.fillStyle = bodyG;
+  ctx.fill();
+  ctx.clip();
+
+  // Dải sáng kính nửa trên thân mũi tên
+  const glossG = ctx.createLinearGradient(0, topY, 0, headStartY + 4);
+  glossG.addColorStop(0.0, "rgba(255, 255, 255, 0.65)");
+  glossG.addColorStop(0.65, "rgba(255, 255, 255, 0.14)");
+  glossG.addColorStop(1.0, "rgba(255, 255, 255, 0)");
+  ctx.fillStyle = glossG;
+  ctx.fillRect(pad, topY, w, (botY - topY) * 0.56);
+
+  // Vệt sáng cạnh trái tạo khối 3D
+  ctx.fillStyle = "rgba(255, 255, 255, 0.34)";
+  ctx.fillRect(cx - shaftW / 2 + 1.2, topY + 1, shaftW * 0.28, headStartY - topY);
+  ctx.restore();
+
+  // 4. Viền nội vi trắng ánh vàng mảnh giống mũi tên chuẩn game
+  ctx.save();
+  ctx.lineJoin = "round";
+  traceArrow();
+  ctx.strokeStyle = "rgba(255, 255, 255, 0.82)";
+  ctx.lineWidth = 1.4;
+  ctx.stroke();
+  ctx.restore();
+
+  scene.textures.addCanvas(key, cvs);
+  return { key, w: cw, h: ch, pad };
+}
+
+/** Dải banner hướng dẫn chọn mục tiêu ở giữa phía trên ("Chọn nhà đối phương" / "Chọn nhà của mình") */
+function buildTargetPromptRibbonTex(scene, width = 540, height = 56) {
+  const w = Math.max(260, Math.round(width));
+  const h = Math.max(40, Math.round(height));
+  const key = `tarot_prompt_ribbon_v1_${w}x${h}`;
+  if (scene.textures.exists(key)) return { key, w, h };
+
+  const dpr = 2;
+  const cvs = document.createElement("canvas");
+  cvs.width = w * dpr;
+  cvs.height = h * dpr;
+  const ctx = cvs.getContext("2d");
+  ctx.scale(dpr, dpr);
+
+  // Nền kính tối xanh hoàng gia tan mờ mượt về 2 đầu giống ảnh mẫu
+  const bg = ctx.createLinearGradient(0, 0, w, 0);
+  bg.addColorStop(0.00, "rgba(4, 14, 30, 0)");
+  bg.addColorStop(0.18, "rgba(5, 19, 42, 0.78)");
+  bg.addColorStop(0.50, "rgba(4, 17, 38, 0.88)");
+  bg.addColorStop(0.82, "rgba(5, 19, 42, 0.78)");
+  bg.addColorStop(1.00, "rgba(4, 14, 30, 0)");
+  ctx.fillStyle = bg;
+  ctx.fillRect(0, 0, w, h);
+
+  // Đường viền ánh sáng xanh băng trên & dưới mờ dần 2 đầu
+  const line = ctx.createLinearGradient(0, 0, w, 0);
+  line.addColorStop(0.00, "rgba(56, 189, 248, 0)");
+  line.addColorStop(0.18, "rgba(56, 189, 248, 0.65)");
+  line.addColorStop(0.50, "rgba(186, 236, 255, 0.92)");
+  line.addColorStop(0.82, "rgba(56, 189, 248, 0.65)");
+  line.addColorStop(1.00, "rgba(56, 189, 248, 0)");
+  ctx.fillStyle = line;
+  ctx.fillRect(0, 1, w, 1.8);
+  ctx.fillRect(0, h - 2.8, w, 1.8);
+
+  scene.textures.addCanvas(key, cvs);
+  return { key, w, h };
+}
+
+/** Vầng sáng spotlight mềm dưới chân Tinh Cầu mục tiêu */
+function buildTargetOrbSpotTex(scene, size = 110, rgb = [132, 242, 62]) {
+  const s = Math.max(64, Math.round(size));
+  const key = `tarot_orb_spot_v1_${s}_${rgb.join("_")}`;
+  if (scene.textures.exists(key)) return { key, size: s };
+
+  const dpr = 2;
+  const cvs = document.createElement("canvas");
+  cvs.width = s * dpr;
+  cvs.height = s * dpr;
+  const ctx = cvs.getContext("2d");
+  ctx.scale(dpr, dpr);
+
+  const cx = s / 2;
+  const cy = s / 2;
+  const r = s / 2;
+  const rg = ctx.createRadialGradient(cx, cy, r * 0.08, cx, cy, r);
+  rg.addColorStop(0.00, `rgba(255, 255, 255, 0.55)`);
+  rg.addColorStop(0.38, `rgba(${rgb[0]}, ${rgb[1]}, ${rgb[2]}, 0.44)`);
+  rg.addColorStop(0.72, `rgba(${rgb[0]}, ${rgb[1]}, ${rgb[2]}, 0.14)`);
+  rg.addColorStop(1.00, `rgba(${rgb[0]}, ${rgb[1]}, ${rgb[2]}, 0)`);
+  ctx.fillStyle = rg;
+  ctx.fillRect(0, 0, s, s);
+
+  scene.textures.addCanvas(key, cvs);
+  return { key, size: s };
+}
 //
 //  Thay thế hoàn toàn file TarotModalSystem.js cũ.
 // ═══════════════════════════════════════════════════════════════════════════
@@ -22,10 +188,12 @@ export default class TarotModalSystem {
     // Targeting state
     this._targetingListener   = null;
     this._secondaryListener   = null;
+    this._targetingEscHandler = null;
     this._targetingMode       = null;
     this._selectedEnemyCell   = null;
     this._swapCard            = null;
     this._enemyCells          = [];
+    this._elevatedOrbRefs     = [];
   }
 
   // ─────────────────────────────────────────────────────────────────────────
@@ -33,7 +201,7 @@ export default class TarotModalSystem {
   // ─────────────────────────────────────────────────────────────────────────
 
   open(focusTarotId = null) {
-    if (this._open) { this.close(); return; }
+    if (this._open || this._targetingMode) { this.close(); return; }
 
     const sc    = this.scene;
     const myUid = sc._myUserId();
@@ -88,6 +256,30 @@ export default class TarotModalSystem {
     this._startLiveCooldownTicker(cards, myUid);
   }
 
+  /** Đóng giao diện chọn thẻ nhưng giữ nguyên trạng thái ẩn PowerDice khi chuyển sang chọn mục tiêu trên bàn cờ */
+  _closePickerKeepTargeting() {
+    this._hideCardTooltip();
+    if (this._progressTween) {
+      try { this._progressTween.stop(); } catch {}
+      this._progressTween = null;
+    }
+    this._objs.forEach(o => { try { o?.destroy?.(); } catch {} });
+    this._objs = [];
+    this._cardUIs = [];
+    if (this._timer) { clearInterval(this._timer); this._timer = null; }
+    this._open = false;
+  }
+
+  _restorePowerDiceIfHidden() {
+    if (this._hidPowerDice) {
+      this._hidPowerDice = false;
+      const sc = this.scene;
+      if (sc?.isMyTurn && sc?.canRoll && !sc._quizPanelOpen && sc?.powerDice && !sc.powerDice.rolling) {
+        sc.powerDice.showForMyTurn();
+      }
+    }
+  }
+
   close() {
     this._hideCardTooltip();
     this._cleanupTargetingListeners();
@@ -103,13 +295,7 @@ export default class TarotModalSystem {
     // Tắt hiệu ứng tối map
     this.scene._stopDarkMapEffect?.();
     // Hiện lại nút tung xúc xắc nếu vẫn đang đến lượt và chưa tung
-    if (this._hidPowerDice) {
-      this._hidPowerDice = false;
-      const sc = this.scene;
-      if (sc?.isMyTurn && sc?.canRoll && sc?.powerDice && !sc.powerDice.rolling) {
-        sc.powerDice.showForMyTurn();
-      }
-    }
+    this._restorePowerDiceIfHidden();
   }
 
   isOpen() { return this._open; }
@@ -276,10 +462,10 @@ export default class TarotModalSystem {
     const lv = card.level != null ? (Number(card.level) >= 2 ? 2 : 1) : getTarotLevel(sc, card.id);
 
     // Ảnh thẻ lớn full-bleed (để thẻ bài tự tỏa sáng đúng thiết kế gốc)
-    const lvlKey = tarotLevelKey(card.id, lv, false);
+    const lvlKey = tarotLevelKey(card.id, lv, false, card);
     const fallbackKey = sc.textures.exists(lvlKey)
       ? lvlKey
-      : (sc.textures.exists(`tarot_${card.id}`) && sc.textures.get(`tarot_${card.id}`).customData?.tarotLevel === lv
+      : (!(lv >= 2 ? card.art_lv2 : card.art_lv1) && sc.textures.exists(`tarot_${card.id}`) && sc.textures.get(`tarot_${card.id}`).customData?.tarotLevel === lv
         ? `tarot_${card.id}`
         : null);
 
@@ -317,7 +503,7 @@ export default class TarotModalSystem {
         if (!img.scene) return;
         fitCardImage(loadedKey || `tarot_${card.id}`);
         popInCard();
-      });
+      }, card);
     }
     ui.img = img;
 
@@ -567,7 +753,8 @@ export default class TarotModalSystem {
 
       // Bảo Vệ — chọn tinh cầu của mình để bọc khiên
       case 'protect_planet_turns':
-        this._enterProtectTargeting(card);
+      case 'tarot_liquidation':
+        this._enterOwnPlanetTargeting(card);
         return;
 
       // Các thẻ không cần target: gửi thẳng
@@ -686,339 +873,425 @@ export default class TarotModalSystem {
   }
 
   // ─────────────────────────────────────────────────────────────────────────
-  //  TARGETING: GIẢI TỎA — chọn tinh cầu đối thủ để phá
+  //  SPOTLIGHT TARGETING CHUNG (Hoán Đổi / Giải Tỏa / Bảo Vệ)
+  //  Làm tối bàn cờ + làm sáng nổi bật các Tinh Cầu hợp lệ + Mũi tên xanh 3D nhấp nhô
   // ─────────────────────────────────────────────────────────────────────────
 
-  _addTargetingDarkBackdrop() {
+  _getEligibleTargetCells(kind = "enemy", { excludeProtected = true } = {}) {
     const sc = this.scene;
-    const { width, height } = sc.scale;
-    this._highlightObjs = this._highlightObjs || [];
-    const dim = sc.add.rectangle(width / 2, height / 2, width, height, 0x000000, 0.58)
-      .setDepth(450).setAlpha(0);
-    sc.tweens.add({ targets: dim, alpha: 1, duration: 200, ease: 'Power2' });
-    this._highlightObjs.push(dim);
-  }
+    const myUid = Number(sc._myUserId());
+    const myPlayer = (sc.gamePlayers || []).find(p => Number(p.user_id) === myUid);
+    const isTeam2v2 = sc._matchMode === "team_2v2" && myPlayer?.team_id != null;
+    const cells = [];
+    let skippedProtected = 0;
 
-  _enterDestroyTargeting(card) {
-    const sc    = this.scene;
-    const myUid = sc._myUserId();
-    this.close();
+    Object.entries(sc.cellStates || {}).forEach(([rawIdx, cell]) => {
+      const idx = Number(rawIdx);
+      const ownerUid = Number(cell?.owner_user_id || 0);
+      if (!ownerUid) return;
 
-    this._addTargetingDarkBackdrop();
-
-    const enemyCells = [];
-    // Dùng overlay riêng — KHÔNG gọi paintCellGlowAnimated để không đổi màu gốc
-    this._highlightObjs = this._highlightObjs || [];
-    Object.entries(sc.cellStates || {}).forEach(([idx, cell]) => {
-      if (Number(cell.owner_user_id) !== Number(myUid)) {
-        enemyCells.push(Number(idx));
-        const cellObj = sc.boardPath?.[Number(idx)];
-        if (cellObj) {
-          const x = cellObj.x * sc.scale.width;
-          const y = cellObj.y * sc.scale.height;
-          const S = sc.minRatio || 1;
-          const ring = sc.add.graphics().setDepth(500);
-          ring.lineStyle(3 * S, 0xff2200, 1);
-          ring.strokeCircle(x, y, 28 * S);
-          ring.fillStyle(0xff2200, 0.25);
-          ring.fillCircle(x, y, 28 * S);
-          this._highlightObjs.push(ring);
-          // Pulse
-          sc.tweens.add({ targets: ring, alpha: { from: 1, to: 0.4 }, duration: 500, yoyo: true, repeat: -1 });
+      if (kind === "enemy") {
+        if (ownerUid === myUid) return;
+        if (isTeam2v2) {
+          const ownerPlayer = (sc.gamePlayers || []).find(p => Number(p.user_id) === ownerUid);
+          if (ownerPlayer && ownerPlayer.team_id === myPlayer.team_id) return;
         }
+      } else {
+        if (ownerUid !== myUid) return;
       }
+
+      if (excludeProtected && Number(cell.protected_turns || 0) > 0) {
+        skippedProtected++;
+        return;
+      }
+      if (sc.boardPath?.[idx]) cells.push(idx);
     });
 
+    return { cells, skippedProtected };
+  }
+
+  _showPlanetSpotlightTargeting({ cellIndexes = [], promptText = "Chọn nhà đối phương", selectedEnemyIdx = null, onSelect, onCancel } = {}) {
+    const sc = this.scene;
+    const { width, height } = sc.scale;
+    const S = sc.minRatio || 1;
+
+    this._clearHighlightObjs();
+    this._highlightObjs = [];
+    this._elevatedOrbRefs = [];
+    const pushH = (o) => { this._highlightObjs.push(o); return o; };
+
+    // 1. Lớp tối mờ bàn cờ đặt ở depth 40 -> giữ nguyên HUD người chơi & số lượt (depth 50..65) luôn sáng rõ như ảnh mẫu
+    const dim = pushH(
+      sc.add.rectangle(width / 2, height / 2, width, height, 0x030814, 0.58)
+        .setDepth(40)
+        .setInteractive()
+        .setAlpha(0)
+    );
+    sc.tweens.add({ targets: dim, alpha: 1, duration: 170, ease: "Quad.easeOut" });
+
+    // 2. Dải hướng dẫn kính mờ giữa phía trên ngay dưới "X LƯỢT" ("Chọn nhà đối phương" / "Chọn nhà của mình")
+    const ribW = Math.min(width * 0.56, Math.round(580 * S));
+    const ribH = Math.round(54 * S);
+    const ribY = Math.round(88 * S);
+    const ribSpec = buildTargetPromptRibbonTex(sc, ribW, ribH);
+    const ribImg = pushH(
+      sc.add.image(width / 2, ribY - 10 * S, ribSpec.key)
+        .setDisplaySize(ribSpec.w, ribSpec.h)
+        .setDepth(520)
+        .setAlpha(0)
+    );
+    const promptTxt = pushH(
+      sc.add.text(width / 2, ribY - 10 * S, promptText, {
+        fontFamily: "Signika, Arial, sans-serif",
+        fontSize: Math.floor(28 * S) + "px",
+        color: "#ffffff",
+        fontStyle: "bold",
+        stroke: "#04162e",
+        strokeThickness: Math.max(3.5, Math.round(4.5 * S)),
+        shadow: { offsetX: 0, offsetY: 2, color: "rgba(0, 12, 32, 0.85)", blur: 5, fill: true },
+        padding: { top: 6, bottom: 6, left: 8, right: 8 },
+        resolution: 2,
+      }).setOrigin(0.5).setDepth(521).setAlpha(0)
+    );
+    sc.tweens.add({
+      targets: [ribImg, promptTxt],
+      y: ribY,
+      alpha: 1,
+      duration: 200,
+      ease: "Cubic.easeOut",
+    });
+
+    // 3. Nút Hủy gọn phía dưới (trên thanh chat) + phím ESC để thoát an toàn
+    const handleCancel = () => {
+      this._cleanupTargetingListeners();
+      this._restorePowerDiceIfHidden();
+      if (typeof onCancel === "function") onCancel();
+    };
+
+    const cancelBtn = createCandyPillButton(sc, {
+      x: Math.round(width / 2),
+      y: Math.round(height - 114 * S),
+      w: Math.round(126 * S),
+      h: Math.round(38 * S),
+      label: "HỦY",
+      variant: "orange",
+      depth: 522,
+      zoneDepth: 525,
+      onClick: handleCancel,
+    });
+    pushH(cancelBtn.img);
+    pushH(cancelBtn.zone);
+
+    if (this._targetingEscHandler) {
+      window.removeEventListener("keydown", this._targetingEscHandler);
+    }
+    this._targetingEscHandler = (e) => {
+      if (e.key === "Escape") handleCancel();
+    };
+    window.addEventListener("keydown", this._targetingEscHandler);
+
+    // 4. Ở Bước 2 Hoán Đổi: giữ dấu khóa nhẹ trên nhà đối thủ đã chọn ở Bước 1 để dễ đối chiếu
+    if (selectedEnemyIdx != null && sc.boardPath?.[selectedEnemyIdx]) {
+      const selCell = sc.boardPath[selectedEnemyIdx];
+      const sx = selCell.x * width;
+      const sy = selCell.y * height;
+      const selRing = pushH(sc.add.graphics().setDepth(41.2));
+      selRing.lineStyle(3 * S, 0xfde047, 0.92);
+      selRing.strokeEllipse(sx, sy, 68 * S, 36 * S);
+      selRing.fillStyle(0xfde047, 0.16);
+      selRing.fillEllipse(sx, sy, 68 * S, 36 * S);
+      sc.tweens.add({
+        targets: selRing,
+        alpha: { from: 0.95, to: 0.45 },
+        duration: 700,
+        yoyo: true,
+        repeat: -1,
+        ease: "Sine.easeInOut",
+      });
+      pushH(
+        sc.add.text(sx, sy + 24 * S, "ĐÃ CHỌN", {
+          fontFamily: "Signika, Arial, sans-serif",
+          fontSize: Math.floor(13 * S) + "px",
+          color: "#fef08a",
+          fontStyle: "bold",
+          stroke: "#2b1600",
+          strokeThickness: Math.max(2.5, Math.round(3 * S)),
+          resolution: 2,
+        }).setOrigin(0.5).setDepth(46)
+      );
+    }
+
+    // 5. Nâng nổi bật từng Tinh Cầu hợp lệ lên trên màn tối + gắn Mũi Tên Xanh 3D nhấp nhô ngay phía trên
+    const arrowW = Math.round(34 * S);
+    const arrowH = Math.round(42 * S);
+    const arrowBaseSpec  = buildGreenTargetArrowTex(sc, arrowW, arrowH, false);
+    const arrowHoverSpec = buildGreenTargetArrowTex(sc, arrowW, arrowH, true);
+    const spotSpec       = buildTargetOrbSpotTex(sc, Math.round(108 * S), [132, 242, 62]);
+
+    const elevateObj = (obj, newDepth) => {
+      if (!obj?.active) return;
+      this._elevatedOrbRefs.push({
+        obj,
+        depth: obj.depth,
+        scaleX: obj.scaleX,
+        scaleY: obj.scaleY,
+      });
+      obj.setDepth(newDepth);
+    };
+
+    cellIndexes.forEach((idx, i) => {
+      const cellObj = sc.boardPath?.[idx];
+      if (!cellObj) return;
+      const cellState = sc.cellStates?.[idx];
+      const lv = Math.max(1, Math.min(2, Number(cellState?.level || 1)));
+      const cx = cellObj.x * width;
+      const cy = cellObj.y * height;
+
+      // Nâng Tinh Cầu thực trên bàn cờ vượt lên trên lớp tối để quả cầu sáng rực y hệt ảnh mẫu
+      elevateObj(cellObj.orbShadow, 42);
+      elevateObj(cellObj.orb, 44);
+      elevateObj(cellObj.comboBadge, 45);
+
+      const orbCenterY = cellObj.orb?.active
+        ? cellObj.orb.y
+        : (cy - (lv >= 2 ? 25 : 18) * S);
+      const orbHalfH = cellObj.orb?.active
+        ? Math.max(20 * S, cellObj.orb.displayHeight * 0.5)
+        : (lv >= 2 ? 36 : 26) * S;
+      const orbBaseSX = cellObj.orb?.active ? (cellObj._orbTargetScale || cellObj.orb.scaleX) : 1;
+      const orbBaseSY = cellObj.orb?.active ? (cellObj._orbTargetScale || cellObj.orb.scaleY) : 1;
+
+      // Vầng sáng spotlight mềm dưới Tinh Cầu
+      const spotImg = pushH(
+        sc.add.image(cx, orbCenterY + 6 * S, spotSpec.key)
+          .setDisplaySize(spotSpec.size * (lv >= 2 ? 1.18 : 0.94), spotSpec.size * (lv >= 2 ? 1.18 : 0.94))
+          .setDepth(41.5)
+          .setBlendMode(Phaser.BlendModes.ADD)
+          .setAlpha(0.62)
+      );
+      sc.tweens.add({
+        targets: spotImg,
+        alpha: { from: 0.48, to: 0.78 },
+        duration: 850,
+        yoyo: true,
+        repeat: -1,
+        ease: "Sine.easeInOut",
+        delay: i * 55,
+      });
+
+      // Mũi tên xanh lá 3D bóng chỉ thẳng xuống đầu Tinh Cầu & nhấp nhô mềm mại
+      const arrowBaseY = Math.round(orbCenterY - orbHalfH - 22 * S);
+      const arrowImg = pushH(
+        sc.add.image(cx, arrowBaseY, arrowBaseSpec.key)
+          .setDisplaySize(arrowBaseSpec.w, arrowBaseSpec.h)
+          .setDepth(47)
+      );
+      const arrowBaseSX = arrowImg.scaleX;
+      const arrowBaseSY = arrowImg.scaleY;
+
+      sc.tweens.add({
+        targets: arrowImg,
+        y: arrowBaseY - 10 * S,
+        duration: 480,
+        yoyo: true,
+        repeat: -1,
+        ease: "Sine.easeInOut",
+        delay: i * 45,
+      });
+
+      // Vùng bấm rộng bao trọn cả Tinh Cầu lẫn Mũi Tên Xanh phía trên
+      const hitW = Math.round((lv >= 2 ? 104 : 78) * S);
+      const hitTop = arrowBaseY - arrowH * 0.65;
+      const hitBot = cy + 28 * S;
+      const hitH = Math.max(Math.round(92 * S), Math.round(hitBot - hitTop));
+      const hitCY = Math.round((hitTop + hitBot) / 2);
+
+      const zone = pushH(
+        sc.add.zone(cx, hitCY, hitW, hitH)
+          .setDepth(49)
+          .setInteractive({ useHandCursor: true })
+      );
+
+      zone.on("pointerover", () => {
+        if (arrowImg.active) {
+          arrowImg.setTexture(arrowHoverSpec.key);
+          arrowImg.setScale(arrowBaseSX * 1.14, arrowBaseSY * 1.14);
+        }
+        if (spotImg.active) spotImg.setAlpha(0.95);
+        if (cellObj.orb?.active) {
+          cellObj.orb.setScale(orbBaseSX * 1.12, orbBaseSY * 1.12);
+        }
+      });
+
+      zone.on("pointerout", () => {
+        if (arrowImg.active) {
+          arrowImg.setTexture(arrowBaseSpec.key);
+          arrowImg.setScale(arrowBaseSX, arrowBaseSY);
+        }
+        if (spotImg.active) spotImg.setAlpha(0.62);
+        if (cellObj.orb?.active) {
+          cellObj.orb.setScale(orbBaseSX, orbBaseSY);
+        }
+      });
+
+      zone.on("pointerdown", () => {
+        if (typeof onSelect === "function") onSelect(idx, cellObj);
+      });
+    });
+  }
+
+  // ─────────────────────────────────────────────────────────────────────────
+  //  TARGETING: GIẢI TỎA — 1 bước: hiện mũi tên xanh trên nhà đối phương để phá
+  // ─────────────────────────────────────────────────────────────────────────
+
+  _enterDestroyTargeting(card) {
+    const sc = this.scene;
+    this._closePickerKeepTargeting();
+
+    const { cells: enemyCells, skippedProtected } = this._getEligibleTargetCells("enemy", { excludeProtected: true });
     if (!enemyCells.length) {
-      this._clearHighlightObjs();
-      sc._showToast("Không có tinh cầu đối thủ để phá hủy!", "#ff8888");
-      sc._stopDarkMapEffect?.();
+      this._restorePowerDiceIfHidden();
+      sc._showToast(
+        skippedProtected > 0
+          ? "Tất cả nhà đối phương đang được bảo vệ!"
+          : "Không có nhà đối phương để giải tỏa!",
+        "#ff8888",
+        2200
+      );
       return;
     }
 
-    sc._showToast("Chọn tinh cầu đối thủ để phá hủy", "#ff4444", 0);
-
-    this._targetingListener = (pointer) => {
-      const hitCell = this._getCellAtPointer(pointer);
-      if (!hitCell || !enemyCells.includes(hitCell.index)) return;
-
-      // Clean up highlights
-      sc.input.off("pointerdown", this._targetingListener);
-      this._targetingListener = null;
-      this._clearHighlightObjs();
-      sc._stopDarkMapEffect?.();
-      sc._clearToasts?.();
-
-      // Gửi server
-      sc.socket.emit('game:use_tarot', {
-        room_id:           sc.gameRoomId,
-        tarot_id:          card.id,
-        target_cell_index: hitCell.index
-      });
-
-      // Hiệu ứng phá hủy ở client
-      this._playDestroyEffect(hitCell);
-    };
-
-    sc.input.on("pointerdown", this._targetingListener);
-  }
-
-  _playDestroyEffect(cell) {
-    const sc   = this.scene;
-    const x    = cell.x * sc.scale.width;
-    const y    = cell.y * sc.scale.height;
-    const S    = sc.minRatio || 1;
-
-    // Rung ô
-    sc.tweens.add({
-      targets: { x: 0 }, x: 1, duration: 40, repeat: 5, yoyo: true,
-      onUpdate: (tween) => {
-        const ox = Math.sin(tween.totalProgress * Math.PI * 8) * 8 * S;
-        // rung visual nếu cell có sprite
-        if (cell.sprite) { cell.sprite.x = x + ox; }
-      }
+    this._targetingMode = "destroy";
+    this._showPlanetSpotlightTargeting({
+      cellIndexes: enemyCells,
+      promptText: "Chọn nhà đối phương",
+      onSelect: (chosenIdx) => {
+        this._cleanupTargetingListeners();
+        this._restorePowerDiceIfHidden();
+        sc.socket.emit("game:use_tarot", {
+          room_id:           sc.gameRoomId,
+          tarot_id:          card.id,
+          target_cell_index: chosenIdx,
+        });
+      },
     });
-
-    // Flash đỏ
-    const flash = sc.add.circle(x, y, 60 * S, 0xff2200, 0.7).setDepth(800);
-    sc.tweens.add({ targets: flash, alpha: 0, scaleX: 2.5, scaleY: 2.5, duration: 400,
-      onComplete: () => flash.destroy() });
-
-    // Particle-like stars
-    for (let i = 0; i < 8; i++) {
-      const angle  = (i / 8) * Math.PI * 2;
-      const dist   = 70 * S;
-      const star   = sc.add.text(x, y, "💥", { fontSize: Math.floor(20 * S) + "px" })
-        .setOrigin(0.5).setDepth(801);
-      sc.tweens.add({
-        targets: star,
-        x: x + Math.cos(angle) * dist,
-        y: y + Math.sin(angle) * dist,
-        alpha: 0, scaleX: 0, scaleY: 0,
-        duration: 500, ease: 'Quad.easeOut',
-        onComplete: () => star.destroy()
-      });
-    }
   }
 
   // ─────────────────────────────────────────────────────────────────────────
-  //  TARGETING: HOÁN ĐỔI — 2 bước
+  //  TARGETING: HOÁN ĐỔI — 2 bước:
+  //    Bước 1: "Chọn nhà đối phương" (mũi tên xanh trên nhà địch)
+  //    Bước 2: "Chọn nhà của mình"   (mũi tên xanh trên nhà mình)
   // ─────────────────────────────────────────────────────────────────────────
 
   _enterSwapTargeting(card) {
-    const sc    = this.scene;
-    const myUid = sc._myUserId();
-    this.close();
+    const sc = this.scene;
+    this._closePickerKeepTargeting();
 
-    this._targetingMode = 'swap_step1';
-    this._swapCard      = card;
-
-    this._addTargetingDarkBackdrop();
-
-    // Step 1: highlight tinh cầu đối thủ bằng overlay ring — không đổi màu gốc
-    this._enemyCells = [];
-    this._highlightObjs = this._highlightObjs || [];
-    Object.entries(sc.cellStates || {}).forEach(([idx, cell]) => {
-      if (Number(cell.owner_user_id) !== Number(myUid)) {
-        this._enemyCells.push(Number(idx));
-        const cellObj = sc.boardPath?.[Number(idx)];
-        if (cellObj) {
-          const x = cellObj.x * sc.scale.width;
-          const y = cellObj.y * sc.scale.height;
-          const S = sc.minRatio || 1;
-          const ring = sc.add.graphics().setDepth(500);
-          ring.lineStyle(3 * S, 0xffaa00, 1);
-          ring.strokeCircle(x, y, 28 * S);
-          ring.fillStyle(0xffaa00, 0.22);
-          ring.fillCircle(x, y, 28 * S);
-          this._highlightObjs.push(ring);
-          sc.tweens.add({ targets: ring, alpha: { from: 1, to: 0.4 }, duration: 500, yoyo: true, repeat: -1 });
-        }
-      }
-    });
-
-    if (!this._enemyCells.length) {
-      this._clearHighlightObjs();
-      sc._showToast("Không có tinh cầu đối thủ!", "#ff8888");
-      sc._stopDarkMapEffect?.();
+    const { cells: enemyCells, skippedProtected: enemyProt } = this._getEligibleTargetCells("enemy", { excludeProtected: true });
+    if (!enemyCells.length) {
+      this._restorePowerDiceIfHidden();
+      sc._showToast(
+        enemyProt > 0
+          ? "Tất cả nhà đối phương đang được bảo vệ!"
+          : "Không có nhà đối phương để hoán đổi!",
+        "#ff8888",
+        2200
+      );
       return;
     }
 
-    sc._showToast("Bước 1/2 — Chọn tinh cầu của đối thủ", "#ffaa00", 0);
+    const { cells: ownCellsCheck, skippedProtected: ownProt } = this._getEligibleTargetCells("own", { excludeProtected: true });
+    if (!ownCellsCheck.length) {
+      this._restorePowerDiceIfHidden();
+      sc._showToast(
+        ownProt > 0
+          ? "Tinh cầu của bạn đang được bảo vệ nên chưa thể hoán đổi!"
+          : "Bạn cần có ít nhất 1 nhà để hoán đổi!",
+        "#ff8888",
+        2200
+      );
+      return;
+    }
 
-    this._targetingListener = (pointer) => {
-      const hitCell = this._getCellAtPointer(pointer);
-      if (!hitCell || !this._enemyCells.includes(hitCell.index)) return;
+    this._targetingMode = "swap_step1";
+    this._swapCard = card;
+    this._enemyCells = enemyCells;
 
-      this._selectedEnemyCell = hitCell.index;
-      this._targetingMode     = 'swap_step2';
-
-      // Chuyển sang step 2: highlight tinh cầu của mình
-      sc.input.off("pointerdown", this._targetingListener);
-      this._clearHighlightObjs();
-      sc._stopDarkMapEffect?.();
-      sc._clearToasts?.();
-      this._addTargetingDarkBackdrop();
-
-      const myCells = [];
-      Object.entries(sc.cellStates || {}).forEach(([idx, cell]) => {
-        if (Number(cell.owner_user_id) === Number(myUid)) {
-          myCells.push(Number(idx));
-          const cellObj = sc.boardPath?.[Number(idx)];
-          if (cellObj) {
-            const x = cellObj.x * sc.scale.width;
-            const y = cellObj.y * sc.scale.height;
-            const S = sc.minRatio || 1;
-            const ring = sc.add.graphics().setDepth(500);
-            ring.lineStyle(3 * S, 0x44ff88, 1);
-            ring.strokeCircle(x, y, 28 * S);
-            ring.fillStyle(0x44ff88, 0.22);
-            ring.fillCircle(x, y, 28 * S);
-            this._highlightObjs.push(ring);
-            sc.tweens.add({ targets: ring, alpha: { from: 1, to: 0.4 }, duration: 500, yoyo: true, repeat: -1 });
-          }
+    this._showPlanetSpotlightTargeting({
+      cellIndexes: enemyCells,
+      promptText: "Chọn nhà đối phương",
+      onSelect: (chosenEnemyIdx) => {
+        const { cells: myCells, skippedProtected: myProt } = this._getEligibleTargetCells("own", { excludeProtected: true });
+        if (!myCells.length) {
+          this._cleanupTargetingListeners();
+          this._restorePowerDiceIfHidden();
+          sc._showToast(
+            myProt > 0
+              ? "Tinh cầu của bạn đang được bảo vệ!"
+              : "Bạn không có nhà để hoán đổi!",
+            "#ff8888",
+            2200
+          );
+          return;
         }
-      });
 
-      if (!myCells.length) {
-        this._clearHighlightObjs();
-        sc._showToast("Bạn không có tinh cầu để hoán đổi!", "#ff8888");
-        sc._stopDarkMapEffect?.();
-        return;
-      }
+        this._selectedEnemyCell = chosenEnemyIdx;
+        this._targetingMode = "swap_step2";
 
-      sc._showToast("Bước 2/2 — Chọn tinh cầu của bạn", "#44ff88", 0);
+        this._showPlanetSpotlightTargeting({
+          cellIndexes: myCells,
+          promptText: "Chọn nhà của mình",
+          selectedEnemyIdx: chosenEnemyIdx,
+          onSelect: (chosenMyIdx) => {
+            const enemyIdx = this._selectedEnemyCell;
+            this._cleanupTargetingListeners();
+            this._restorePowerDiceIfHidden();
+            sc.socket.emit("game:use_tarot", {
+              room_id:           sc.gameRoomId,
+              tarot_id:          card.id,
+              target_cell_index: enemyIdx,
+              my_cell_index:     chosenMyIdx,
+            });
+          },
+        });
+      },
+    });
+  }
 
-      this._secondaryListener = (pointer2) => {
-        const hitCell2 = this._getCellAtPointer(pointer2);
-        if (!hitCell2 || !myCells.includes(hitCell2.index)) return;
+  // ─────────────────────────────────────────────────────────────────────────
+  //  TARGETING: BẢO VỆ / THANH LÝ — 1 bước: chọn nhà của mình (đồng bộ mũi tên xanh)
+  // ─────────────────────────────────────────────────────────────────────────
 
-        // Clean up
-        sc.input.off("pointerdown", this._secondaryListener);
-        this._secondaryListener = null;
-        this._clearHighlightObjs();
-        sc._stopDarkMapEffect?.();
-        sc._clearToasts?.();
+  _enterOwnPlanetTargeting(card) {
+    const selling = card.effect_type === "tarot_liquidation";
+    const sc = this.scene;
+    this._closePickerKeepTargeting();
 
-        // Gửi server
-        sc.socket.emit('game:use_tarot', {
+    const { cells: myCells } = this._getEligibleTargetCells("own", { excludeProtected: false });
+    if (!myCells.length) {
+      this._restorePowerDiceIfHidden();
+      sc._showToast(
+        selling ? "Bạn chưa có Tinh Cầu để bán." : "Bạn chưa có nhà nào để bảo vệ!",
+        "#ff8888",
+        2000
+      );
+      return;
+    }
+
+    this._targetingMode = selling ? "liquidation" : "protect";
+    this._showPlanetSpotlightTargeting({
+      cellIndexes: myCells,
+      promptText: selling ? "Chọn nhà muốn bán" : "Chọn nhà của mình",
+      onSelect: (chosenIdx) => {
+        this._cleanupTargetingListeners();
+        this._restorePowerDiceIfHidden();
+        sc.socket.emit("game:use_tarot", {
           room_id:           sc.gameRoomId,
           tarot_id:          card.id,
-          target_cell_index: this._selectedEnemyCell,   // ô đối thủ
-          my_cell_index:     hitCell2.index              // ô của mình
+          target_cell_index: chosenIdx,
         });
-
-        // Animation hoán đổi
-        this._playSwapAnimation(
-          sc.boardPath[this._selectedEnemyCell],
-          hitCell2,
-          () => {}
-        );
-      };
-
-      sc.input.on("pointerdown", this._secondaryListener);
-    };
-
-    sc.input.on("pointerdown", this._targetingListener);
-  }
-
-  _playSwapAnimation(cellA, cellB, onDone) {
-    const sc = this.scene;
-    const ax = cellA.x * sc.scale.width,  ay = cellA.y * sc.scale.height;
-    const bx = cellB.x * sc.scale.width,  by = cellB.y * sc.scale.height;
-    const S  = sc.minRatio || 1;
-
-    // Dùng icon trung tính thay vì màu cứng
-    const iconA = sc.add.text(ax, ay, "⭐", { fontSize: Math.floor(28 * S) + "px" }).setOrigin(0.5).setDepth(900);
-    const iconB = sc.add.text(bx, by, "⭐", { fontSize: Math.floor(28 * S) + "px" }).setOrigin(0.5).setDepth(900);
-
-    sc.tweens.add({ targets: iconA, x: bx, y: by, duration: 600, ease: 'Quad.easeInOut' });
-    sc.tweens.add({
-      targets: iconB, x: ax, y: ay, duration: 600, ease: 'Quad.easeInOut',
-      onComplete: () => {
-        iconA.destroy(); iconB.destroy();
-        if (onDone) onDone();
-      }
+      },
     });
-
-    [{ x: ax, y: ay }, { x: bx, y: by }].forEach(pos => {
-      const fl = sc.add.circle(pos.x, pos.y, 50 * S, 0xffffff, 0.5).setDepth(899);
-      sc.tweens.add({ targets: fl, alpha: 0, scaleX: 1.8, scaleY: 1.8, duration: 500,
-        onComplete: () => fl.destroy() });
-    });
-  }
-
-  // ─────────────────────────────────────────────────────────────────────────
-  //  TARGETING: BẢO VỆ — chọn tinh cầu của mình để bọc khiên
-  // ─────────────────────────────────────────────────────────────────────────
-
-  _enterProtectTargeting(card) {
-    const sc    = this.scene;
-    const myUid = sc._myUserId();
-    this.close();
-
-    this._addTargetingDarkBackdrop();
-
-    const myCells = [];
-    Object.entries(sc.cellStates || {}).forEach(([idx, cell]) => {
-      if (Number(cell.owner_user_id) === Number(myUid)) {
-        myCells.push(Number(idx));
-        const cellObj = sc.boardPath?.[Number(idx)];
-        if (cellObj) {
-          const x = cellObj.x * sc.scale.width;
-          const y = cellObj.y * sc.scale.height;
-          const S = sc.minRatio || 1;
-          const ring = sc.add.graphics().setDepth(500);
-          ring.lineStyle(3 * S, 0x33ccff, 1);
-          ring.strokeCircle(x, y, 28 * S);
-          ring.fillStyle(0x33ccff, 0.25);
-          ring.fillCircle(x, y, 28 * S);
-          this._highlightObjs.push(ring);
-          sc.tweens.add({ targets: ring, alpha: { from: 1, to: 0.4 }, duration: 500, yoyo: true, repeat: -1 });
-        }
-      }
-    });
-
-    if (!myCells.length) {
-      this._clearHighlightObjs();
-      sc._showToast("Bạn chưa có tinh cầu nào để bảo vệ!", "#ff8888");
-      return;
-    }
-
-    sc._showToast("🛡 Chọn tinh cầu của bạn để bảo vệ (3 lượt)", "#66ddff", 0);
-
-    this._targetingListener = (pointer) => {
-      const hitCell = this._getCellAtPointer(pointer);
-      if (!hitCell || !myCells.includes(hitCell.index)) return;
-
-      sc.input.off("pointerdown", this._targetingListener);
-      this._targetingListener = null;
-      this._clearHighlightObjs();
-      sc._clearToasts?.();
-
-      sc.socket.emit('game:use_tarot', {
-        room_id:           sc.gameRoomId,
-        tarot_id:          card.id,
-        target_cell_index: hitCell.index
-      });
-    };
-
-    sc.input.on("pointerdown", this._targetingListener);
-  }
-
-  // ─────────────────────────────────────────────────────────────────────────
-  //  HIT TEST — tìm cell tại pointer
-  // ─────────────────────────────────────────────────────────────────────────
-
-  _getCellAtPointer(pointer) {
-    const sc      = this.scene;
-    const radius  = 50 * (sc.minRatio || 1);
-    for (const cell of (sc.boardPath || [])) {
-      const cx = cell.x * sc.scale.width;
-      const cy = cell.y * sc.scale.height;
-      if (Math.hypot(pointer.x - cx, pointer.y - cy) < radius) return cell;
-    }
-    return null;
   }
 
   // ─────────────────────────────────────────────────────────────────────────
@@ -1035,6 +1308,10 @@ export default class TarotModalSystem {
       sc.input.off("pointerdown", this._secondaryListener);
       this._secondaryListener = null;
     }
+    if (this._targetingEscHandler) {
+      window.removeEventListener("keydown", this._targetingEscHandler);
+      this._targetingEscHandler = null;
+    }
     this._clearHighlightObjs();
     sc._stopDarkMapEffect?.();
     sc._clearToasts?.();
@@ -1045,7 +1322,22 @@ export default class TarotModalSystem {
   }
 
   _clearHighlightObjs() {
-    (this._highlightObjs || []).forEach(o => { try { o?.destroy?.(); } catch {} });
+    const sc = this.scene;
+    (this._elevatedOrbRefs || []).forEach(({ obj, depth, scaleX, scaleY }) => {
+      try {
+        if (obj?.active) {
+          obj.setDepth(depth);
+          if (typeof scaleX === "number" && typeof scaleY === "number") {
+            obj.setScale(scaleX, scaleY);
+          }
+        }
+      } catch {}
+    });
+    this._elevatedOrbRefs = [];
+    (this._highlightObjs || []).forEach(o => {
+      try { sc?.tweens?.killTweensOf?.(o); } catch {}
+      try { o?.destroy?.(); } catch {}
+    });
     this._highlightObjs = [];
   }
 

@@ -286,47 +286,6 @@ export const assetItemsMethods = {
   },
 
   // ═══════════════════════════════════════════════════════════════
-  //  3. ẢNH THẺ BÀI TAROT (Ghi trực tiếp vào Tarot_1 / Tarot_2 + resize)
-  // ═══════════════════════════════════════════════════════════════
-  async uploadTarotImage(tarotId, { image_data_url, level = 1, name, cooldown_seconds, description }) {
-    const tid = Number(tarotId);
-    const lv = Number(level) >= 2 ? 2 : 1;
-    const [[existing]] = await db.query("SELECT * FROM tarots WHERE id = ? LIMIT 1", [tid]);
-    if (!existing) return { success: false, message: "Không tìm thấy thẻ Tarot" };
-
-    let iconPath = existing.icon || `assets/gameplay/tarot/lv1/card_${tid}.png`;
-    if (image_data_url && String(image_data_url).startsWith("data:image/")) {
-      const decoded = decodeDataUrlImage(image_data_url);
-      if (!decoded) return { success: false, message: "Ảnh thẻ không hợp lệ (PNG/WebP/JPG ≤ 6MB)" };
-
-      const lvDir = path.join(PROJECT_ROOT, "assets", "gameplay", "tarot", `lv${lv}`);
-      const resizeDir = path.join(lvDir, "resize");
-      ensureDir(lvDir);
-      ensureDir(resizeDir);
-
-      const filename = `card_${tid}.png`;
-      fs.writeFileSync(path.join(lvDir, filename), decoded.buffer);
-      fs.writeFileSync(path.join(resizeDir, filename), decoded.buffer);
-      if (lv === 1) {
-        iconPath = `assets/gameplay/tarot/lv1/${filename}`;
-      }
-    }
-
-    await db.query(
-      `UPDATE tarots SET name = ?, cooldown_seconds = ?, description = ?, icon = ? WHERE id = ?`,
-      [
-        name !== undefined && String(name).trim() ? String(name).trim() : existing.name,
-        cooldown_seconds !== undefined ? Number(cooldown_seconds) || 0 : existing.cooldown_seconds,
-        description !== undefined ? String(description).trim() : existing.description,
-        iconPath,
-        tid,
-      ]
-    );
-
-    return { success: true, message: `Đã cập nhật thẻ Tarot #${tid} (Cấp ${lv})`, icon: iconPath };
-  },
-
-  // ═══════════════════════════════════════════════════════════════
   //  4. PHÔNG NỀN (BACKGROUNDS)
   // ═══════════════════════════════════════════════════════════════
   async listBackgrounds() {

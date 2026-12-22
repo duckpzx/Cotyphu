@@ -1,0 +1,128 @@
+<!doctype html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>So màu bộ thẻ Tarot</title>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Signika:wght@400..700&display=swap">
+  <style>
+    * { box-sizing: border-box; }
+    body { margin: 0; font-family: Signika, sans-serif; color: #fff5de; background: radial-gradient(ellipse at 50% 0, #295585, #142a50 72%); }
+    main { max-width: 1270px; margin: auto; padding: 20px 16px; }
+    header { display: flex; justify-content: space-between; align-items: end; flex-wrap: wrap; gap: 12px; margin-bottom: 14px; }
+    h1 { margin: 0 0 4px; font-size: clamp(24px, 3.3vw, 31px); }
+    p { margin: 0; color: #d4e4f7; font-size: 15px; }
+    .views { display: flex; gap: 4px; padding: 4px; border: 1px solid #5c7898; border-radius: 10px; background: #102640; }
+    button { padding: 5px 11px; border: 1px solid transparent; border-radius: 7px; font: inherit; font-weight: 700; color: #e3edf8; background: transparent; cursor: pointer; }
+    button[aria-pressed="true"] { color: #4a2b12; border-color: #fff0c8; background: linear-gradient(#fff6da, #eec678); }
+    button:focus-visible { outline: 2px solid #a8eeff; outline-offset: 2px; }
+    .tray { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 3fr); gap: 16px; padding: 13px; border: 1px solid #fff8e5; border-radius: 16px; background: linear-gradient(145deg, #fff3d5, #ead19c); box-shadow: 0 7px 22px #08172d78; }
+    h2 { margin: 0 0 8px; color: #5b3919; font-size: 16px; }
+    .reference { padding-inline-end: 13px; border-inline-end: 1px solid #b88c44; }
+    .pairs { display: grid; gap: 8px; align-items: start; }
+    .reference .pairs { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .trial .pairs { grid-template-columns: repeat(6, minmax(0, 1fr)); }
+    .pair { display: grid; gap: 8px; }
+    .card { position: relative; aspect-ratio: 2 / 3; min-width: 0; filter: drop-shadow(1px 2px 2px #62421b70); }
+    .face { width: 100%; height: 100%; display: block; }
+    .art {
+      position: absolute;
+      inset: 17.32% 5.02% 15.65%;
+      background: url("tarot-ban-duyet-mau-bo-cu.webp") no-repeat;
+      background-size: 600% 200%;
+      background-position: var(--x) var(--y);
+      pointer-events: none;
+    }
+    [data-view="live"] .art { visibility: hidden; }
+    .level { position: absolute; bottom: 16.4%; left: 9%; font-size: clamp(14px, 1.6vw, 21px); font-style: italic; color: #ffe278; font-weight: 700; text-shadow: 1px 2px #341d0e, -1px -1px #341d0e, 1px -1px #341d0e; }
+    .stats { position: absolute; inset: auto 5% 3.7%; height: 12.5%; display: flex; justify-content: space-between; align-items: center; padding: 0 5px; background: #170e09ed; border-top: 1px solid #b78c50; border-radius: 1px 1px 4px 4px; font-size: clamp(10px, 1.05vw, 13px); font-weight: 700; }
+    .stars { color: #ffd476; white-space: nowrap; }
+    @media (max-width: 980px) {
+      .tray { grid-template-columns: minmax(0, 1fr) minmax(0, 3fr); }
+      .reference .pairs { grid-template-columns: 1fr; }
+      .trial .pairs { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+    }
+    @media (max-width: 565px) {
+      main { padding: 14px 9px; }
+      .tray { grid-template-columns: minmax(0, 1fr); padding: 8px; gap: 11px; }
+      .trial { grid-row: 1; }
+      .trial .pairs { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+      .reference { padding-inline-end: 0; border: 0; }
+      .reference .pairs { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    }
+  </style>
+</head>
+<body>
+  <main>
+    <header>
+      <div>
+        <h1>Đối chiếu màu thẻ Tarot</h1>
+        <p>LV1 ở trên · LV2 ở dưới mỗi cặp. Thẻ gốc đặt cạnh bản thử để đối chiếu màu.</p>
+      </div>
+      <div class="views" aria-label="Chọn phối màu">
+        <button type="button" data-view="draft" aria-pressed="true">Màu đề xuất</button>
+        <button type="button" data-view="live" aria-pressed="false">Đang dùng</button>
+      </div>
+    </header>
+    <div class="tray">
+      <section class="reference">
+        <h2>Thẻ gốc tham chiếu</h2>
+        <div class="pairs" id="reference"></div>
+      </section>
+      <section class="trial">
+        <h2>Sáu thẻ mới</h2>
+        <div class="pairs" id="pairs" data-view="draft"></div>
+      </section>
+    </div>
+  </main>
+  <script>
+    const cards = [
+      { id: 11, name: "Phiếu Xây Dựng", turns: [5, 3] },
+      { id: 12, name: "Khiên Hộ Tống", turns: [6, 4] },
+      { id: 13, name: "Thanh Khoản", turns: [5, 3] },
+      { id: 14, name: "Xúc Xắc Cân Bằng", turns: [5, 3] },
+      { id: 15, name: "Học Bổng", turns: [4, 2] },
+      { id: 16, name: "Vé Qua Trạm", turns: [5, 3] },
+    ];
+    const references = [
+      [{ id: 9, name: "Tài Phú", turns: [5] }, { id: 1, name: "Công An", turns: [6, 3] }],
+      [{ id: 10, name: "Bảo Vệ", turns: [6] }, { id: 7, name: "Giải Tỏa", turns: [7, 4] }],
+    ];
+
+    function face(card, level, column = null) {
+      const node = document.createElement("article");
+      node.className = "card";
+      const query = column == null ? "classic-frame-1" : "vip-lit-backdrop-1";
+      node.innerHTML = `<img class="face" src="../../assets/gameplay/tarot/lv${level}/card_${card.id}.png?v=${query}" alt="${card.name} LV${level}">
+        ${column == null ? "" : `<span class="art" style="--x:${column * 20}%;--y:${(level - 1) * 100}%" aria-hidden="true"></span>`}
+        <span class="level">LV ${level}</span>
+        <span class="stats"><span>${card.turns[level - 1]} lượt</span><span class="stars">${level === 1 ? "★★" : "★★★"}</span></span>`;
+      return node;
+    }
+
+    const grid = document.getElementById("pairs");
+    const referenceGrid = document.getElementById("reference");
+    for (const [column, card] of cards.entries()) {
+      const pair = document.createElement("div");
+      pair.className = "pair";
+      pair.append(face(card, 1, column), face(card, 2, column));
+      grid.append(pair);
+    }
+    for (const [lv1, lv2] of references) {
+      const pair = document.createElement("div");
+      pair.className = "pair";
+      pair.append(face(lv1, 1), face(lv2, 2));
+      referenceGrid.append(pair);
+    }
+    const buttons = document.querySelectorAll(".views button");
+    buttons.forEach(button => button.addEventListener("click", () => {
+      grid.dataset.view = button.dataset.view;
+      buttons.forEach(item => item.setAttribute("aria-pressed", item === button));
+    }));
+    const atlas = new Image();
+    atlas.src = "tarot-ban-duyet-mau-bo-cu.webp";
+    Promise.all([...document.images, atlas].map(image => image.decode()).concat(document.fonts.ready))
+      .then(() => { document.body.dataset.test = "PASS"; });
+  </script>
+</body>
+</html>
